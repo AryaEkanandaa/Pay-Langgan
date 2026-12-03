@@ -1,5 +1,7 @@
 package models
 
+import "time"
+
 type SignupRequest struct {
 	BusinessName string `json:"business_name" validate:"required"`
 	Name         string `json:"name" validate:"required"`
@@ -24,18 +26,24 @@ type LoginResponse struct {
 }
 
 type MeResponse struct {
-	UserID     int    `json:"user_id"`
+	UserID     string `json:"user_id"`
 	BusinessID string `json:"business_id"`
 	Email      string `json:"email"`
 	Role       string `json:"role"`
 }
 
 type UserDTO struct {
-	ID         int    `json:"id"`
-	BusinessID string `json:"business_id"`
-	Name       string `json:"name"`
-	Email      string `json:"email"`
-	Role       string `json:"role"`
+	ID            string     `json:"id"`
+	BusinessID    string     `json:"business_id"`
+	Name          string     `json:"name"`
+	Email         string     `json:"email"`
+	Role          string     `json:"role"`
+	Active        bool       `json:"active"`
+	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
+}
+
+type UpdateUserRoleRequest struct {
+	Role string `json:"role"`
 }
 
 type CreateStaffRequest struct {

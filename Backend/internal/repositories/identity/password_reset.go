@@ -8,8 +8,8 @@ import (
 )
 
 type PasswordResetJob struct {
-	ID        int64  `db:"id"`
-	UserID    int    `db:"user_id"`
+	ID        string `db:"id"`
+	UserID    string `db:"user_id"`
 	Recipient string `db:"recipient"`
 	Nonce     []byte `db:"nonce"`
 	TokenHash []byte `db:"token_hash"`
@@ -22,8 +22,8 @@ func (r *AuthRepository) QueuePasswordReset(ctx context.Context, email string, h
 		return err
 	}
 	defer tx.Rollback()
-	var id int
-	err = tx.GetContext(ctx, &id, `SELECT id FROM users WHERE lower(email)=$1 FOR UPDATE`, email)
+	var id string
+	err = tx.GetContext(ctx, &id, `SELECT id FROM users WHERE lower(email)=$1 AND deactivated_at IS NULL FOR UPDATE`, email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -55,7 +55,7 @@ func (r *AuthRepository) ConsumePasswordReset(ctx context.Context, hash []byte, 
 		return err
 	}
 	defer tx.Rollback()
-	var userID int
+	var userID string
 	// Lock the user first so two different links for the same account cannot both succeed.
 	err = tx.GetContext(ctx, &userID, `SELECT u.id FROM users u JOIN password_reset_requests p ON p.user_id=u.id WHERE p.token_hash=$1 AND p.recipient=lower(u.email) FOR UPDATE OF u`, hash)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -84,7 +84,7 @@ func (r *AuthRepository) ConsumePasswordReset(ctx context.Context, hash []byte, 
 	return tx.Commit()
 }
 
-func (r *AuthRepository) PasswordVersion(ctx context.Context, userID int) (int, error) {
+func (r *AuthRepository) PasswordVersion(ctx context.Context, userID string) (int, error) {
 	var version int
 	err := r.db.GetContext(ctx, &version, `SELECT password_version FROM users WHERE id=$1`, userID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -103,7 +103,7 @@ func (r *AuthRepository) ClaimPasswordReset(ctx context.Context) (*PasswordReset
 		return nil, err
 	}
 	job := &PasswordResetJob{}
-	err = r.db.GetContext(ctx, job, `UPDATE password_reset_requests SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=(SELECT p.id FROM password_reset_requests p JOIN users u ON u.id=p.user_id WHERE p.status IN ('queued','sending') AND p.used_at IS NULL AND p.expires_at>NOW() AND p.next_attempt_at<=NOW() AND p.attempts<3 AND lower(u.email)=p.recipient ORDER BY p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1) RETURNING id,user_id,recipient,nonce,token_hash,attempts`)
+	err = r.db.GetContext(ctx, job, `UPDATE password_reset_requests SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=(SELECT p.id FROM password_reset_requests p JOIN users u ON u.id=p.user_id WHERE p.status IN ('queued','sending') AND p.used_at IS NULL AND p.expires_at>NOW() AND p.next_attempt_at<=NOW() AND p.attempts<3 AND lower(u.email)=p.recipient ORDER BY p.created_at, p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1) RETURNING id,user_id,recipient,nonce,token_hash,attempts`)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

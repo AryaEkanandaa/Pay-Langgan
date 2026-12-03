@@ -5,9 +5,9 @@ import (
 )
 
 type AuditLog struct {
-	ID         int       `db:"id" json:"id"`
+	ID         string    `db:"id" json:"id"`
 	BusinessID string    `db:"business_id" json:"business_id"`
-	UserID     *int      `db:"user_id" json:"user_id"`
+	UserID     *string   `db:"user_id" json:"user_id"`
 	Action     string    `db:"action" json:"action"`
 	EntityType string    `db:"entity_type" json:"entity_type"`
 	EntityID   *string   `db:"entity_id" json:"entity_id"`

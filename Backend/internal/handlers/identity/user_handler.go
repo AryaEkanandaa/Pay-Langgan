@@ -5,6 +5,7 @@ import (
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
+	identityrepo "pay-langgan/internal/repositories/identity"
 	identitysvc "pay-langgan/internal/services/identity"
 	"pay-langgan/internal/utils"
 
@@ -45,4 +46,39 @@ func (h *UserHandler) CreateStaff(c echo.Context) error {
 		}
 	}
 	return utils.SuccessCreated(c, "Staff user created successfully", user)
+}
+
+func (h *UserHandler) UpdateRole(c echo.Context) error {
+	var req models.UpdateUserRoleRequest
+	if err := c.Bind(&req); err != nil {
+		return utils.BadRequest(c, "invalid request body")
+	}
+	user, err := h.userService.ChangeRole(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), c.Param("id"), req.Role)
+	if err != nil {
+		return memberError(c, err, "Peran anggota belum dapat diubah.")
+	}
+	return utils.Success(c, "Peran anggota berhasil diubah", user)
+}
+
+func (h *UserHandler) Deactivate(c echo.Context) error {
+	user, err := h.userService.Deactivate(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), c.Param("id"))
+	if err != nil {
+		return memberError(c, err, "Akses anggota belum dapat dicabut.")
+	}
+	return utils.Success(c, "Akses anggota berhasil dicabut", user)
+}
+
+func memberError(c echo.Context, err error, fallback string) error {
+	switch {
+	case errors.Is(err, identityrepo.ErrMemberSelf), errors.Is(err, identityrepo.ErrActorNotAdmin):
+		return utils.Forbidden(c, err.Error())
+	case errors.Is(err, identityrepo.ErrMemberLastAdmin), errors.Is(err, identityrepo.ErrMemberInactive), errors.Is(err, identityrepo.ErrMemberSameRole):
+		return utils.Conflict(c, err.Error())
+	case errors.Is(err, utils.ErrNotFound):
+		return utils.NotFound(c, "Anggota tim tidak ditemukan.")
+	case errors.Is(err, utils.ErrBadRequest):
+		return utils.BadRequest(c, "Peran harus admin, sales, atau finance.")
+	default:
+		return utils.InternalError(c, fallback)
+	}
 }

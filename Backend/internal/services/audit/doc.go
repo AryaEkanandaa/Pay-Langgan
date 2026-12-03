@@ -1,2 +1,2 @@
-// Package audit will hold business logic for audit log querying (fitur #10).
+// Package audit holds the business logic for the team activity log.
 package audit

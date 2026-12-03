@@ -65,7 +65,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, token, password, confir
 	return s.authRepo.ConsumePasswordReset(ctx, tokenHash[:], hash)
 }
 
-func (s *AuthService) VerifySession(ctx context.Context, userID, version int) error {
+func (s *AuthService) VerifySession(ctx context.Context, userID string, version int) error {
 	current, err := s.authRepo.PasswordVersion(ctx, userID)
 	if err != nil {
 		return err
@@ -120,10 +120,10 @@ func (s *AuthService) RunPasswordResetBatch(ctx context.Context) error {
 		if s.cfg.EmailDeliveryMode == "preview" {
 			err = os.MkdirAll(s.cfg.EmailPreviewDir, 0700)
 			if err == nil {
-				err = os.WriteFile(filepath.Join(s.cfg.EmailPreviewDir, fmt.Sprintf("password-reset-%d.html", job.ID)), []byte(body), 0600)
+				err = os.WriteFile(filepath.Join(s.cfg.EmailPreviewDir, fmt.Sprintf("password-reset-%s.html", job.ID)), []byte(body), 0600)
 			}
 		} else if s.cfg.EmailDeliveryMode == "smtp" {
-			err = mailer.Send(ctx, s.cfg, job.Recipient, "", "Atur ulang password PayLanggan", body, fmt.Sprintf("password-reset-%d", job.ID))
+			err = mailer.Send(ctx, s.cfg, job.Recipient, "", "Atur ulang password PayLanggan", body, fmt.Sprintf("password-reset-%s", job.ID))
 		} else {
 			err = fmt.Errorf("invalid email mode")
 		}

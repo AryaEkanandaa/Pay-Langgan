@@ -27,4 +27,12 @@ func registerIdentityRoutes(g *echo.Group, h *AllHandlers) {
 		middlewares.RequireTenantUser,
 		middlewares.RequireRoles(models.RoleAdmin),
 	)
+	g.PATCH("/users/:id", h.User.UpdateRole,
+		middlewares.RequireTenantUser,
+		middlewares.RequireRoles(models.RoleAdmin),
+	)
+	g.POST("/users/:id/deactivate", h.User.Deactivate,
+		middlewares.RequireTenantUser,
+		middlewares.RequireRoles(models.RoleAdmin),
+	)
 }

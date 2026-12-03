@@ -17,7 +17,7 @@ func NewAuthRepository(db *database.DB) *AuthRepository {
 }
 
 func (r *AuthRepository) FindUserByEmail(email string) (*models.User, error) {
-	query := `SELECT id, business_id, name, email, password, role, created_at, updated_at, password_version
+	query := `SELECT id, business_id, name, email, password, role, created_at, updated_at, password_version, deactivated_at
 		FROM users WHERE email = $1`
 
 	var user models.User
@@ -53,10 +53,11 @@ func (r *AuthRepository) CreateBusinessAndUserTx(business *models.Business, user
 	}
 	defer tx.Rollback()
 
-	bizQuery := `INSERT INTO businesses (id, name, status, deleted, created_at, updated_at, meta)
-		VALUES ($1, $2, 'active', FALSE, NOW(), NOW(), '{}'::jsonb)`
+	bizQuery := `INSERT INTO businesses (name, status, deleted, created_at, updated_at, meta)
+		VALUES ($1, 'active', FALSE, NOW(), NOW(), '{}'::jsonb)
+		RETURNING id`
 
-	_, err = tx.Exec(bizQuery, business.ID, business.Name)
+	err = tx.QueryRow(bizQuery, business.Name).Scan(&business.ID)
 	if err != nil {
 		return fmt.Errorf("insert business: %w", err)
 	}

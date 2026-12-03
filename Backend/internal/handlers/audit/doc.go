@@ -1,2 +1,2 @@
-// Package audit will hold HTTP handlers for audit log querying (fitur #10).
+// Package audit holds the HTTP handler for the team activity log.
 package audit

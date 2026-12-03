@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
@@ -10,6 +11,10 @@ import (
 	"pay-langgan/internal/repositories/identity"
 	"pay-langgan/internal/utils"
 )
+
+// ErrAccessRevoked is returned by Login for a member whose access an admin
+// revoked. Its text is shown on the login page.
+var ErrAccessRevoked = errors.New("Akses akun ini telah dicabut oleh admin bisnis Anda.")
 
 type AuthService struct {
 	authRepo *identity.AuthRepository
@@ -55,7 +60,6 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 	}
 
 	business := &models.Business{
-		ID:   utils.GenerateBusinessID(),
 		Name: req.BusinessName,
 	}
 
@@ -92,6 +96,7 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 			Name:       user.Name,
 			Email:      user.Email,
 			Role:       user.Role,
+			Active:     true,
 		},
 		Business: models.BusinessDTO{
 			ID:     business.ID,
@@ -120,6 +125,11 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 
 	if !utils.CheckPassword(req.Password, user.Password) {
 		return nil, utils.ErrUnauthorized
+	}
+	// Checked after the password so the message does not reveal which
+	// addresses belong to a revoked account.
+	if user.DeactivatedAt != nil {
+		return nil, ErrAccessRevoked
 	}
 
 	if !models.IsValidRole(user.Role) {
@@ -165,11 +175,12 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 			Name:       user.Name,
 			Email:      user.Email,
 			Role:       user.Role,
+			Active:     true,
 		},
 	}, nil
 }
 
-func (s *AuthService) GetMe(userID int, businessID, email, role string) (*models.MeResponse, error) {
+func (s *AuthService) GetMe(userID string, businessID, email, role string) (*models.MeResponse, error) {
 	if role == string(models.RoleSuperAdmin) && businessID == "" {
 		return &models.MeResponse{
 			UserID:     userID,

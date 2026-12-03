@@ -56,6 +56,8 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		switch {
 		case errors.Is(err, utils.ErrBadRequest):
 			return utils.BadRequest(c, err.Error())
+		case errors.Is(err, identity.ErrAccessRevoked):
+			return utils.Forbidden(c, err.Error())
 		case errors.Is(err, utils.ErrUnauthorized):
 			return utils.Unauthorized(c, "invalid email or password")
 		default:

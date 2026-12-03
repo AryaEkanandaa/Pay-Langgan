@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"fmt"
 	"net/mail"
 	"strings"
@@ -80,16 +81,40 @@ func (s *UserService) CreateStaff(businessID string, req models.CreateStaffReque
 	return &dto, nil
 }
 
+func (s *UserService) ChangeRole(ctx context.Context, businessID, actorID, targetID, role string) (*models.UserDTO, error) {
+	role = strings.ToLower(strings.TrimSpace(role))
+	if !models.IsTenantRole(role) {
+		return nil, fmt.Errorf("%w: peran harus admin, sales, atau finance", utils.ErrBadRequest)
+	}
+	user, err := s.userRepo.ChangeMember(ctx, businessID, actorID, targetID, identityrepo.MemberChange{Role: role})
+	if err != nil {
+		return nil, err
+	}
+	dto := toUserDTO(user)
+	return &dto, nil
+}
+
+func (s *UserService) Deactivate(ctx context.Context, businessID, actorID, targetID string) (*models.UserDTO, error) {
+	user, err := s.userRepo.ChangeMember(ctx, businessID, actorID, targetID, identityrepo.MemberChange{Deactivate: true})
+	if err != nil {
+		return nil, err
+	}
+	dto := toUserDTO(user)
+	return &dto, nil
+}
+
 func toUserDTO(user *models.User) models.UserDTO {
 	businessID := ""
 	if user.BusinessID != nil {
 		businessID = *user.BusinessID
 	}
 	return models.UserDTO{
-		ID:         user.ID,
-		BusinessID: businessID,
-		Name:       user.Name,
-		Email:      user.Email,
-		Role:       user.Role,
+		ID:            user.ID,
+		BusinessID:    businessID,
+		Name:          user.Name,
+		Email:         user.Email,
+		Role:          user.Role,
+		Active:        user.DeactivatedAt == nil,
+		DeactivatedAt: user.DeactivatedAt,
 	}
 }

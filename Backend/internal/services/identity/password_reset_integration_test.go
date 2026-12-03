@@ -68,10 +68,10 @@ func resetTestService(t *testing.T) (*service.AuthService, *database.DB, *config
 		}
 	}
 	hash, _ := utils.HashPassword("old-password")
-	if _, err = db.Exec(`INSERT INTO businesses(id,name) VALUES('reset-test','Reset Test')`); err != nil {
+	if _, err = db.Exec(`INSERT INTO businesses(id,name) VALUES('09d26f49-bfa1-5f47-8a40-0c9b9cbce64e','Reset Test')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Exec(`INSERT INTO users(id,business_id,name,email,password,role) VALUES(1,'reset-test','Admin','admin@example.invalid',$1,'admin'),(2,'reset-test','Other','other@example.invalid',$1,'admin')`, hash); err != nil {
+	if _, err = db.Exec(`INSERT INTO users(id,business_id,name,email,password,role) VALUES('00000000-0000-4000-8000-000000000001','09d26f49-bfa1-5f47-8a40-0c9b9cbce64e','Admin','admin@example.invalid',$1,'admin'),('00000000-0000-4000-8000-000000000002','09d26f49-bfa1-5f47-8a40-0c9b9cbce64e','Other','other@example.invalid',$1,'admin')`, hash); err != nil {
 		t.Fatal(err)
 	}
 	cfg.EmailDeliveryMode = "preview"
@@ -82,9 +82,9 @@ func resetTestService(t *testing.T) (*service.AuthService, *database.DB, *config
 	return service.NewAuthService(repo.NewAuthRepository(db), cfg), db, cfg
 }
 
-func resetTokenFromPreview(t *testing.T, cfg *config.Config, id int64) string {
+func resetTokenFromPreview(t *testing.T, cfg *config.Config, id string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("password-reset-%d.html", id)))
+	data, err := os.ReadFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("password-reset-%s.html", id)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestPasswordResetPostgres(t *testing.T) {
 	if count != 1 {
 		t.Fatal("cooldown failed")
 	}
-	var id int64
+	var id string
 	db.Get(&id, `SELECT id FROM password_reset_requests`)
 	var expires time.Time
 	db.Get(&expires, `SELECT expires_at FROM password_reset_requests`)
@@ -153,7 +153,7 @@ func TestPasswordResetPostgres(t *testing.T) {
 	if err = svc.RequestPasswordReset(ctx, "admin@example.invalid"); err != nil {
 		t.Fatal(err)
 	}
-	db.Get(&id, `SELECT max(id) FROM password_reset_requests`)
+	db.Get(&id, `SELECT id FROM password_reset_requests ORDER BY created_at DESC, id DESC LIMIT 1`)
 	if err = svc.RunPasswordResetBatch(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -173,10 +173,10 @@ func TestPasswordResetPostgres(t *testing.T) {
 	}
 	oldClaims, _ := utils.ParseToken(cfg.JWTSecret, before.Token)
 	newClaims, _ := utils.ParseToken(cfg.JWTSecret, after.Token)
-	if err = svc.VerifySession(ctx, 1, oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
+	if err = svc.VerifySession(ctx, "00000000-0000-4000-8000-000000000001", oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
 		t.Fatal("old JWT not revoked", err)
 	}
-	if err = svc.VerifySession(ctx, 1, newClaims.PasswordVersion); err != nil {
+	if err = svc.VerifySession(ctx, "00000000-0000-4000-8000-000000000001", newClaims.PasswordVersion); err != nil {
 		t.Fatal("new JWT invalid", err)
 	}
 	if _, err = svc.Login(models.LoginRequest{Email: "other@example.invalid", Password: "old-password"}); err != nil {
@@ -190,7 +190,7 @@ func TestPasswordResetPostgres(t *testing.T) {
 		if err = svc.RequestPasswordReset(ctx, "admin@example.invalid"); err != nil {
 			t.Fatal(err)
 		}
-		db.Get(&id, `SELECT max(id) FROM password_reset_requests`)
+		db.Get(&id, `SELECT id FROM password_reset_requests ORDER BY created_at DESC, id DESC LIMIT 1`)
 		if err = svc.RunPasswordResetBatch(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -283,8 +283,8 @@ func TestPasswordResetHTTPPostgres(t *testing.T) {
 	if err := svc.RunPasswordResetBatch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	var id int64
-	db.Get(&id, `SELECT max(id) FROM password_reset_requests`)
+	var id string
+	db.Get(&id, `SELECT id FROM password_reset_requests ORDER BY created_at DESC, id DESC LIMIT 1`)
 	token := resetTokenFromPreview(t, cfg, id)
 	if strings.Contains(known, token) {
 		t.Fatal("token leaked in response")
