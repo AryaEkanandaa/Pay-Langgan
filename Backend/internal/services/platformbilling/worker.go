@@ -38,11 +38,11 @@ func (s *Service) RunOnce(ctx context.Context, limit int) (BatchResult, error) {
 		result.InvoicesCreated++
 	}
 	var sessions []struct {
-		ID        int64  `db:"id"`
+		ID        string `db:"id"`
 		SessionID string `db:"provider_session_id"`
 	}
 	if err := s.db.SelectContext(ctx, &sessions, `SELECT id,provider_session_id FROM platform_checkout_sessions
- WHERE status='active' AND provider_session_id IS NOT NULL ORDER BY id LIMIT $1`, limit); err != nil {
+ WHERE status='active' AND provider_session_id IS NOT NULL ORDER BY created_at, id LIMIT $1`, limit); err != nil {
 		return result, err
 	}
 	for _, row := range sessions {
@@ -73,12 +73,12 @@ func (s *Service) RunOnce(ctx context.Context, limit int) (BatchResult, error) {
 		}
 	}
 	var charges []struct {
-		ID        int64  `db:"id"`
+		ID        string `db:"id"`
 		RequestID string `db:"provider_request_id"`
 	}
 	if err := s.db.SelectContext(ctx, &charges, `SELECT id,provider_request_id FROM platform_autopay_charges
  WHERE status IN ('pending','review_required') AND provider_request_id IS NOT NULL
- AND next_check_at <= (NOW() AT TIME ZONE 'UTC') ORDER BY id LIMIT $1`, limit); err != nil {
+ AND next_check_at <= (NOW() AT TIME ZONE 'UTC') ORDER BY next_check_at, id LIMIT $1`, limit); err != nil {
 		return result, err
 	}
 	for _, row := range charges {
@@ -170,7 +170,7 @@ func (s *Service) renewOne(ctx context.Context) (bool, error) {
 }
 
 type chargeWork struct {
-	ID      int64
+	ID      string
 	Request provider.RecurringChargeRequest
 }
 
@@ -181,7 +181,7 @@ func (s *Service) claimCharge(ctx context.Context) (*chargeWork, error) {
 	}
 	defer tx.Rollback()
 	var row struct {
-		InvoiceID int64     `db:"invoice_id"`
+		InvoiceID string    `db:"invoice_id"`
 		Token     string    `db:"payment_token_id"`
 		Amount    int64     `db:"amount"`
 		Expiry    time.Time `db:"auto_renew_consent_expires_at"`
@@ -206,7 +206,7 @@ func (s *Service) claimCharge(ctx context.Context) (*chargeWork, error) {
 		return nil, err
 	}
 	reference := "platform_autopay_" + hex.EncodeToString(random)
-	var id int64
+	var id string
 	if err = tx.GetContext(ctx, &id, `INSERT INTO platform_autopay_charges(invoice_id,reference_id,status)
  VALUES($1,$2,'creating') RETURNING id`, row.InvoiceID, reference); err != nil {
 		return nil, err
@@ -218,7 +218,7 @@ func (s *Service) claimCharge(ctx context.Context) (*chargeWork, error) {
 		Amount: row.Amount, ReturnURL: s.returnURL + "/dashboard/tagihan-platform", FrequencyDays: 30, ConsentExpiresAt: row.Expiry}}, nil
 }
 
-func (s *Service) applyCharge(ctx context.Context, id int64, response *provider.RecurringChargeResponse) error {
+func (s *Service) applyCharge(ctx context.Context, id string, response *provider.RecurringChargeResponse) error {
 	if response == nil || response.PaymentRequestID == "" {
 		return fmt.Errorf("missing payment request identity")
 	}
@@ -228,7 +228,7 @@ func (s *Service) applyCharge(ctx context.Context, id int64, response *provider.
 	}
 	defer tx.Rollback()
 	var row struct {
-		InvoiceID     int64     `db:"invoice_id"`
+		InvoiceID     string    `db:"invoice_id"`
 		BusinessID    string    `db:"business_id"`
 		Reference     string    `db:"reference_id"`
 		RequestID     *string   `db:"provider_request_id"`

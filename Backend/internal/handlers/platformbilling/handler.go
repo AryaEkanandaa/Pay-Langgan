@@ -65,6 +65,20 @@ func (h *Handler) Cancel(c echo.Context) error {
 	return utils.Success(c, "Platform subscription cancelled", nil)
 }
 
+func (h *Handler) ResumeRenewal(c echo.Context) error {
+	var body struct {
+		Consent bool `json:"auto_renew_consent"`
+	}
+	if err := c.Bind(&body); err != nil {
+		return utils.BadRequest(c, "invalid request body")
+	}
+	item, err := h.Service.ResumeRenewal(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), body.Consent)
+	if err != nil {
+		return handleError(c, err)
+	}
+	return utils.Success(c, "Platform auto-renewal resumed", item)
+}
+
 func (h *Handler) Webhook(c echo.Context) error {
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 1<<20)
 	body, err := io.ReadAll(c.Request().Body)
@@ -79,6 +93,8 @@ func (h *Handler) Webhook(c echo.Context) error {
 
 func handleError(c echo.Context, err error) error {
 	switch {
+	case service.RenewalConflict(err):
+		return utils.Conflict(c, err.Error())
 	case errors.Is(err, utils.ErrBadRequest):
 		return utils.BadRequest(c, err.Error())
 	case errors.Is(err, utils.ErrUnauthorized):

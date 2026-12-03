@@ -47,28 +47,28 @@ func (f *fakeProvider) GetRecurringCharge(_ context.Context, _ string) (*provide
 	return nil, fmt.Errorf("unexpected poll")
 }
 
-func TestPlatformCheckoutAndRenewalPostgres(t *testing.T) {
-	if os.Getenv("PLATFORM_BILLING_INTEGRATION") != "1" {
-		t.Skip("set PLATFORM_BILLING_INTEGRATION=1 to run isolated PostgreSQL integration test")
-	}
+// platformTestDB runs every migration in a fresh schema that is dropped when
+// the test ends.
+func platformTestDB(t *testing.T) *database.DB {
+	t.Helper()
 	_ = godotenv.Load("../../../.env")
 	cfg := config.Load()
 	admin, err := database.New(cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(func() { _ = admin.Close() })
 	schema := fmt.Sprintf("platform_test_%d", time.Now().UnixNano())
 	if _, err = admin.Exec("CREATE SCHEMA " + pq.QuoteIdentifier(schema)); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _, _ = admin.Exec("DROP SCHEMA " + pq.QuoteIdentifier(schema) + " CASCADE") }()
+	t.Cleanup(func() { _, _ = admin.Exec("DROP SCHEMA " + pq.QuoteIdentifier(schema) + " CASCADE") })
 	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s search_path=%s", cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode, schema)
 	pool, err := sqlx.Connect("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(func() { _ = pool.Close() })
 	db := &database.DB{DB: pool}
 	files, err := filepath.Glob("../../../../Migrations/*.sql")
 	if err != nil || len(files) == 0 {
@@ -84,8 +84,16 @@ func TestPlatformCheckoutAndRenewalPostgres(t *testing.T) {
 			t.Fatalf("migration %s: %v", filepath.Base(file), err)
 		}
 	}
-	if _, err := db.Exec(`INSERT INTO businesses(id,name) VALUES ('one','One'),('two','Two');
-INSERT INTO users(id,business_id,name,email,password,role) VALUES (1,'one','Owner','owner@example.com','unused','admin')`); err != nil {
+	return db
+}
+
+func TestPlatformCheckoutAndRenewalPostgres(t *testing.T) {
+	if os.Getenv("PLATFORM_BILLING_INTEGRATION") != "1" {
+		t.Skip("set PLATFORM_BILLING_INTEGRATION=1 to run isolated PostgreSQL integration test")
+	}
+	db := platformTestDB(t)
+	if _, err := db.Exec(`INSERT INTO businesses(id,name) VALUES ('88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2','One'),('c0b96150-8769-5628-ac16-7eb8a0923c3c','Two');
+INSERT INTO users(id,business_id,name,email,password,role) VALUES ('00000000-0000-4000-8000-000000000001','88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2','Owner','owner@example.com','unused','admin')`); err != nil {
 		t.Fatal(err)
 	}
 	fake := &fakeProvider{sessions: map[string]*provider.XenditSessionResponse{}}
@@ -94,10 +102,10 @@ INSERT INTO users(id,business_id,name,email,password,role) VALUES (1,'one','Owne
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := svc.Start(ctx, "one", 1, false); err == nil {
+	if _, err := svc.Start(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2", "00000000-0000-4000-8000-000000000001", false); err == nil {
 		t.Fatal("checkout without consent accepted")
 	}
-	checkout, err := svc.Start(ctx, "one", 1, true)
+	checkout, err := svc.Start(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2", "00000000-0000-4000-8000-000000000001", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,14 +116,14 @@ INSERT INTO users(id,business_id,name,email,password,role) VALUES (1,'one','Owne
 	if err := db.Get(&link, `SELECT payment_link_url FROM platform_checkout_sessions WHERE invoice_id=$1`, checkout.InvoiceID); err != nil || link != nil {
 		t.Fatalf("embedded checkout stored a redirect link: %v %v", link, err)
 	}
-	resumed, err := svc.Resume(ctx, "one")
+	resumed, err := svc.Resume(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2")
 	if err != nil || resumed.PaymentSessionID != checkout.PaymentSessionID || resumed.ComponentsSDKKey == "" {
 		t.Fatalf("cannot resume checkout: %+v %v", resumed, err)
 	}
-	if _, err := svc.Resume(ctx, "two"); err == nil {
+	if _, err := svc.Resume(ctx, "c0b96150-8769-5628-ac16-7eb8a0923c3c"); err == nil {
 		t.Fatal("cross tenant resume accepted")
 	}
-	if _, err := svc.Start(ctx, "two", 1, true); err == nil {
+	if _, err := svc.Start(ctx, "c0b96150-8769-5628-ac16-7eb8a0923c3c", "00000000-0000-4000-8000-000000000001", true); err == nil {
 		t.Fatal("cross tenant checkout accepted")
 	}
 	var reference string
@@ -133,11 +141,11 @@ INSERT INTO users(id,business_id,name,email,password,role) VALUES (1,'one','Owne
 	if err := svc.Webhook(ctx, "test-token", event); err != nil {
 		t.Fatal("duplicate webhook:", err)
 	}
-	status, err := svc.Status(ctx, "one")
+	status, err := svc.Status(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2")
 	if err != nil || status.Status != "active" || !status.AutoRenew {
 		t.Fatalf("invalid paid status: %+v %v", status, err)
 	}
-	other, err := svc.Status(ctx, "two")
+	other, err := svc.Status(ctx, "c0b96150-8769-5628-ac16-7eb8a0923c3c")
 	if err != nil || other.Status != "not_subscribed" {
 		t.Fatalf("tenant data leaked: %+v %v", other, err)
 	}
@@ -145,7 +153,7 @@ INSERT INTO users(id,business_id,name,email,password,role) VALUES (1,'one','Owne
 	if _, err := db.Exec(`UPDATE platform_subscriptions SET billing_anchor=(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 month'+INTERVAL '1 hour',
 paid_through=(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 second',
 next_billing_date=(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 second',
-auto_renew_consent_at=(NOW() AT TIME ZONE 'UTC')-INTERVAL '2 months' WHERE business_id='one'`); err != nil {
+auto_renew_consent_at=(NOW() AT TIME ZONE 'UTC')-INTERVAL '2 months' WHERE business_id='88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2'`); err != nil {
 		t.Fatal(err)
 	}
 	first, err := svc.RunOnce(ctx, 10)
@@ -160,20 +168,20 @@ auto_renew_consent_at=(NOW() AT TIME ZONE 'UTC')-INTERVAL '2 months' WHERE busin
 		t.Fatalf("renewal duplicated: %+v err=%v charges=%d", second, err, fake.charges)
 	}
 	var paid int
-	if err := db.Get(&paid, `SELECT count(*) FROM platform_invoices WHERE business_id='one' AND status='paid'`); err != nil {
+	if err := db.Get(&paid, `SELECT count(*) FROM platform_invoices WHERE business_id='88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2' AND status='paid'`); err != nil {
 		t.Fatal(err)
 	}
 	if paid != 2 {
 		t.Fatalf("expected two paid invoices, got %d", paid)
 	}
-	if err := svc.Cancel(ctx, "one"); err != nil {
+	if err := svc.Cancel(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2"); err != nil {
 		t.Fatal(err)
 	}
-	status, err = svc.Status(ctx, "one")
+	status, err = svc.Status(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2")
 	if err != nil || status.Status != "cancelled" || status.AutoRenew {
 		t.Fatalf("cancellation failed: %+v %v", status, err)
 	}
-	if _, err := db.Exec(`UPDATE platform_subscriptions SET paid_through=(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day' WHERE business_id='one'`); err != nil {
+	if _, err := db.Exec(`UPDATE platform_subscriptions SET paid_through=(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day' WHERE business_id='88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2'`); err != nil {
 		t.Fatal(err)
 	}
 	afterCancel, err := svc.RunOnce(ctx, 10)
