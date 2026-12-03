@@ -1,39 +1,46 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import Badge from '../ui/Badge'
-import Button from '../ui/Button'
-import { buttonBaseClass, buttonVariantClass } from '../ui/buttonStyles'
-import useLandingReveal from '../../hooks/useLandingReveal'
+import InvoiceSheet, { type InvoiceStep } from './InvoiceSheet'
+import { BackSheet } from './PaperBits'
 
 export default function Hero() {
-  const sectionRef = useLandingReveal<HTMLElement>()
+  // The invoice opens as "waiting" and is paid once, a moment after load.
+  const [step, setStep] = useState<InvoiceStep>(3)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setStep(4), 1400)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   return (
-    <section ref={sectionRef} className="landing-section relative flex items-center overflow-hidden">
-      <div className="mx-auto grid w-full max-w-4xl grid-cols-1 px-5 pb-20 pt-16 md:pb-32 md:pt-24">
-        <div className="landing-reveal min-w-0">
-          <Badge>Manajemen Langganan SaaS</Badge>
-
-          <h1 className="mt-5 font-display text-[40px] font-bold leading-[1.08] tracking-[-0.03em] text-ink md:text-[48px]">
-            Kelola pelanggan, paket langganan, dan penagihan dari satu tempat.
+    <section className="lp-hero lp-screen">
+      <div className="lp-wrap lp-hero-grid">
+        <div className="lp-hero-copy">
+          <h1 className="lp-h1">
+            Tagihan langganan terbit, terkirim, dan lunas tanpa dikejar manual.
           </h1>
-
-          <p className="mt-6 max-w-md text-[18px] leading-relaxed text-body">
-            PayLanggan menyatukan katalog produk, data pelanggan, dan siklus
-            hidup langganan dari trial, aktif, jeda, hingga batal dalam
-            satu platform multi-tenant untuk tim yang menjual layanan
-            berbasis langganan.
+          <p className="lp-hero-lead">
+            Atur produk dan paket sekali. Setiap periode, invoice dibuat, dikirim
+            ke email pelanggan, dan dibayar lewat Xendit atau Midtrans. Anda tinggal
+            melihat siapa yang sudah lunas.
           </p>
-
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <Link to="/register" className={`${buttonBaseClass} ${buttonVariantClass.primary}`}>
-              Daftar Sekarang
+          <div className="lp-hero-actions">
+            <Link to="/register" className="lp-btn is-brand">
+              Daftarkan bisnis
             </Link>
-            <Button href="#fitur" variant="secondary">
-              Lihat Fitur
-            </Button>
+            <a href="#cara-kerja" className="lp-link-light">
+              Lihat cara kerjanya
+            </a>
           </div>
         </div>
 
+        <div className="lp-hero-sheet">
+          <div className="lp-stack">
+            <BackSheet number="INV-202610-0118" month="Oktober" className="is-oct" />
+            <BackSheet number="INV-202611-0130" month="November" className="is-nov" />
+            <InvoiceSheet step={step} />
+          </div>
+        </div>
       </div>
     </section>
   )

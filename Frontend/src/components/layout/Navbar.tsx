@@ -1,59 +1,38 @@
 import { Link } from 'react-router-dom'
 import Logo from '../ui/Logo'
-import { buttonBaseClass, buttonVariantClass } from '../ui/buttonStyles'
 import { navLinks } from '../../data/navigation'
 import { useAuth } from '../../context/AuthContext'
-import ThemeToggle from '../ui/ThemeToggle'
 
+/** Landing navigation. It sits on the dark hero, so every colour is light. */
 export default function Navbar() {
-  const { auth, logout } = useAuth()
+  const { auth } = useAuth()
 
   return (
-    <header className="glass sticky top-0 z-50">
-      <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between px-5">
-        <Logo />
+    <header className="lp-nav">
+      <div className="lp-wrap lp-nav-row">
+        <Logo variant="light" />
 
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="lp-nav-links" aria-label="Navigasi halaman">
           {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="text-[14px] font-medium text-body transition-colors hover:text-ink"
-            >
+            <a key={link.href} href={link.href}>
               {link.label}
             </a>
           ))}
         </nav>
 
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
+        <div className="lp-nav-actions">
           {auth ? (
-            <>
-              <Link
-                to="/dashboard"
-                className="hidden text-[14px] font-semibold text-ink sm:inline"
-              >
-                Halo, {auth.user.name.split(' ')[0]}
-              </Link>
-              <span className="hidden sm:inline-flex">
-                <button
-                  onClick={logout}
-                  className={`${buttonBaseClass} ${buttonVariantClass.secondary}`}
-                >
-                  Keluar
-                </button>
-              </span>
-            </>
+            <Link to="/dashboard" className="lp-btn is-light is-small">
+              Buka dashboard
+            </Link>
           ) : (
             <>
-              <Link to="/login" className="hidden text-[14px] font-semibold text-ink sm:inline">
+              <Link to="/login" className="lp-nav-login">
                 Masuk
               </Link>
-              <span className="hidden sm:inline-flex">
-                <Link to="/register" className={`${buttonBaseClass} ${buttonVariantClass.primary}`}>
-                  Daftar
-                </Link>
-              </span>
+              <Link to="/register" className="lp-btn is-light is-small">
+                Daftar
+              </Link>
             </>
           )}
         </div>
