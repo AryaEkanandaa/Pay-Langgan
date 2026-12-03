@@ -42,16 +42,16 @@ export default function Modal({ open, onClose, title, children, size = 'default'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-[#1c2430]/55" onClick={onClose} />
 
-      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`glass relative ${size === 'team' ? 'team-modal flex max-h-[85dvh] w-[92vw] max-w-[1100px] flex-col overflow-hidden' : `max-h-[90dvh] w-full ${size === 'wide' ? 'max-w-4xl' : 'max-w-md'} overflow-y-auto`} rounded-2xl bg-white/95 p-6 shadow-2xl`}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`doc-surface relative ${size === 'team' ? 'team-modal flex max-h-[85dvh] w-[92vw] max-w-[1100px] flex-col overflow-hidden' : `max-h-[90dvh] w-full ${size === 'wide' ? 'max-w-3xl' : 'max-w-md'} overflow-y-auto`} rounded-[12px] p-6 shadow-[0_28px_70px_-24px_rgba(28,36,48,0.55)]`}>
         <div className="flex shrink-0 items-center justify-between">
-          <h2 id={titleId} className="font-display text-[18px] font-bold text-ink">{title}</h2>
+          <h2 id={titleId} className="text-[17px] font-semibold text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-body transition-colors hover:bg-white/60 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex h-8 w-8 items-center justify-center rounded-[8px] text-body transition-colors hover:bg-canvas hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
           >
             <X size={18} />
           </button>

@@ -34,7 +34,8 @@ function readOptions(children: ReactNode): SelectOption[] {
 
     return [{
       value: String(child.props.value ?? ''),
-      label: String(child.props.children ?? ''),
+      // Children like {a} — {b} arrive as an array; join them without commas.
+      label: Children.toArray(child.props.children).join(''),
       disabled: Boolean(child.props.disabled),
     }]
   })
@@ -131,7 +132,7 @@ export default function Select({
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
           onKeyDown={handleKeyDown}
-          className={`flex w-full items-center justify-between rounded-lg border border-white/60 bg-white/50 px-4 py-2.5 text-left text-[14px] text-ink shadow-[0_4px_16px_-12px_rgba(16,16,20,0.45)] outline-none backdrop-blur-xl transition-all hover:border-white/90 hover:bg-white/65 focus:border-brand/50 focus:bg-white/70 focus:ring-2 focus:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+          className={`doc-field flex w-full items-center justify-between rounded-[8px] px-3.5 py-2.5 text-left text-[14px] transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
         >
           <span className={selectedOption ? 'truncate' : 'truncate text-muted'}>{selectedLabel}</span>
           <ChevronDown
@@ -146,7 +147,7 @@ export default function Select({
           <div
             role="listbox"
             aria-label={label}
-            className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-50 max-h-60 overflow-y-auto rounded-lg border border-white/70 bg-white/95 p-1.5 shadow-[0_16px_40px_-16px_rgba(16,16,20,0.45)] backdrop-blur-2xl"
+            className="doc-surface doc-line absolute left-0 right-0 top-[calc(100%+0.375rem)] z-50 max-h-60 overflow-y-auto rounded-[8px] border p-1 shadow-[0_12px_28px_-14px_rgba(28,36,48,0.45)]"
           >
             {options.map((option) => {
               const isSelected = option.value === selectedValue
@@ -158,10 +159,10 @@ export default function Select({
                   aria-selected={isSelected}
                   disabled={option.disabled}
                   onClick={() => emitChange(option.value)}
-                  className={`flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left text-[13px] transition-colors ${
+                  className={`flex w-full items-center justify-between rounded-[6px] px-3 py-2 text-left text-[13px] transition-colors ${
                     isSelected
-                      ? 'bg-brand text-white'
-                      : 'text-body hover:bg-brand/10 hover:text-brand'
+                      ? 'bg-brand/10 font-semibold text-brand'
+                      : 'text-ink hover:bg-canvas'
                   } disabled:cursor-not-allowed disabled:opacity-45`}
                 >
                   <span>{option.label}</span>

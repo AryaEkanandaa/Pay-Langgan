@@ -2,13 +2,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Space Grotesk", "Inter", sans-serif;
-  --font-sans: "Inter", sans-serif;
+  /* One family for the whole product: Plus Jakarta Sans was drawn for the city
+     of Jakarta and has tabular figures for rupiah columns. */
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-ink: #101014;
+  --color-ink: #1c2430;
   --color-body: #5c5f6b;
-  --color-brand: #3654ff;
-  --color-brand-dark: #263edb;
+  --color-brand: #2747c9;
+  --color-brand-dark: #1d379f;
   --color-amber: #ffb703;
   --color-violet: #9b5cff;
   --color-surface: #f6f7fb;
@@ -18,11 +20,24 @@
   --color-success: #16a34a;
   --color-deep: #0b0d17;
 
+  /* Billing document palette: paper on a cool canvas, ruled with one line
+     colour, and status inks used only for the stamp. */
+  --color-paper: #ffffff;
+  --color-canvas: #eef1f4;
+  --color-line: #d5dbe3;
+  --color-paid: #1f7a4d;
+  --color-waiting: #9a6700;
+  --color-void: #b3261e;
+
   --radius-none: 0px;
+  /* One radius scale for the dashboard: controls 8px, cards 12px. The old
+     scale made rounded-xl a 40px pill, so cards and buttons never matched. */
   --radius-sm: 6px;
-  --radius-md: 14px;
-  --radius-lg: 24px;
-  --radius-xl: 40px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+  --radius-3xl: 16px;
 }
 
 @layer base {
@@ -96,10 +111,6 @@
     border-color: #30394f !important;
   }
 
-  html.dark .glass {
-    border-color: rgba(255, 255, 255, 0.12);
-    background-color: rgba(22, 29, 48, 0.72);
-  }
 
   html.dark [class*="bg-white/95"] {
     background-color: rgba(19, 25, 42, 0.96) !important;
@@ -185,16 +196,19 @@
     transform: translate3d(0, 0, 0);
   }
 
+  /* Every dashboard card is the same flat paper: white on the canvas, one
+     ruled border. The dark override sits in this layer on purpose; in the
+     base layer it lost to this rule and dark cards rendered grey. */
   .glass {
-    @apply border border-white/50 bg-white/40 backdrop-blur-xl;
+    background-color: var(--color-paper);
+    border: 1px solid var(--color-line);
+  }
+  html.dark .glass {
+    background-color: #161c2b;
+    border-color: #2e3850;
   }
   .glass-dark {
     @apply border border-white/10 bg-ink/70 backdrop-blur-2xl;
-  }
-  html.dark .integration-page .glass,
-  html.dark .business-settings-page .glass {
-    background-color: rgba(22, 29, 48, 0.9);
-    border-color: rgba(255, 255, 255, 0.12);
   }
 }
 
@@ -277,17 +291,17 @@ html.dark .midtrans-card-form .bg-white { background-color: #1e293b; }
 html.dark .midtrans-card-form .border-slate-200 { border-color: #64748b; }
 html.dark .midtrans-card-form .text-slate-900 { color: #eef2ff; }
 
-.summary-page { --summary-tooltip-bg: #fff; --summary-tooltip-text: #101014; --summary-tooltip-border: #e6e8f0; --card-bg: rgba(255,255,255,0.78); --border-subtle: #e0e4ee; color: var(--color-ink); }
-html.dark .summary-page { --summary-tooltip-bg: #13192a; --summary-tooltip-text: #eef2ff; --summary-tooltip-border: #64748b; --color-ink: #eef2ff; --color-body: #c4ccde; --color-border: #475569; --card-bg: rgba(30,41,59,0.9); --border-subtle: #475569; }
+.summary-page { --summary-tooltip-bg: #fff; --summary-tooltip-text: #101014; --summary-tooltip-border: #e6e8f0; --card-bg: var(--color-paper); --border-subtle: var(--color-line); color: var(--color-ink); }
+html.dark .summary-page { --summary-tooltip-bg: #13192a; --summary-tooltip-text: #eef2ff; --summary-tooltip-border: #64748b; --color-ink: #eef2ff; --color-body: #c4ccde; --color-border: #475569; --card-bg: #161c2b; --border-subtle: #2e3850; }
 .summary-kpis { background: transparent; border: 0; padding: 0; backdrop-filter: none; box-shadow: none; }
 .summary-kpis::before, .summary-kpis::after { content: none; }
-.summary-kpi-card { background: var(--card-bg); border: 1px solid var(--border-subtle); box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+.summary-kpi-card { background: var(--card-bg); border: 1px solid var(--border-subtle); }
 .summary-date-chip { background: var(--card-bg); border: 1px solid var(--border-subtle); }
 @media (max-width: 639px) {
   .summary-header-actions { display: grid; grid-template-columns: max-content max-content; }
   .summary-date-chip { grid-column: 1 / -1; justify-self: start; }
 }
-html.dark .summary-page .glass { background-color: rgba(22,29,48,0.9); }
+html.dark .summary-page .glass { background-color: #161c2b; }
 .summary-kpis, .summary-charts { grid-template-columns: minmax(0,1fr); }
 @media (min-width: 640px) {
   .summary-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -313,7 +327,7 @@ html.dark .summary-page .glass { background-color: rgba(22,29,48,0.9); }
 @media (prefers-reduced-motion: reduce) { .summary-page .animate-pulse { animation: none; } .stat-info-popup { transition: none; } }
 
 .send-email-slot { width: 190px; max-width: 100%; height: 44px; display: flex; align-items: center; justify-content: center; }
-.send-email-button { width: 148px; max-width: 100%; height: 44px; border-radius: 999px; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; font-size: 13px; font-weight: 600; transition: width 250ms ease, background-color 250ms ease, color 250ms ease; cursor: pointer; }
+.send-email-button { width: 148px; max-width: 100%; height: 40px; border-radius: 8px; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; font-size: 13px; font-weight: 600; transition: width 250ms ease, background-color 250ms ease, color 250ms ease; cursor: pointer; }
 .send-email-button:focus-visible { outline: 2px solid #6366f1; outline-offset: 3px; }
 .send-email-button:disabled { cursor: default; }
 .send-email-button[data-phase="requesting"], .send-email-button[data-phase="queued"] { width: 184px; }
@@ -367,3 +381,26 @@ html.dark .send-email-button[data-phase="failed"] { color: #fecaca; background: 
   100% { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) { .nav-new-badge { animation: none; } }
+
+/* ---- Billing document surfaces (modals, dialogs, forms) ---- */
+@layer components {
+  .doc-surface { background-color: var(--color-paper); color: var(--color-ink); }
+  html.dark .doc-surface { background-color: #161c2b; }
+  .doc-line { border-color: var(--color-line); }
+  html.dark .doc-line { border-color: #2e3850 !important; }
+  .doc-field {
+    border: 1px solid var(--color-line);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .doc-field:focus { border-color: var(--color-brand); outline: none; box-shadow: 0 0 0 3px rgba(39, 71, 201, 0.18); }
+  html.dark .doc-field { background-color: #10151f; border-color: #2e3850; color: #eef2ff; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+html.dark .hover\:bg-canvas:hover { background-color: rgba(255, 255, 255, 0.06); }
+html.dark .bg-canvas { background-color: #10151f; }
+
+/* Paper surfaces in dark mode (bg-paper replaces the translucent bg-white/NN
+   cards) and the solid dashboard sidebar. */
+html.dark .bg-paper { background-color: #161c2b; }
+html.dark .bg-ink { background-color: #0b0f19; }

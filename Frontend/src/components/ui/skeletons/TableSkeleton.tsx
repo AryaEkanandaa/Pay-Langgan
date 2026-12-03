@@ -15,7 +15,7 @@ export default function TableSkeleton({ columns, rows = 5 }: TableSkeletonProps)
               {columns.map((column) => (
                 <th
                   key={column}
-                  className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted"
+                  className="px-5 py-3 text-[11px] font-semibold text-muted"
                 >
                   {column}
                 </th>
