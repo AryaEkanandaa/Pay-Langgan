@@ -68,11 +68,11 @@ func priceCharges(charges []charge, cycle string) ([]int64, int64, error) {
 
 // IssueInvoice must run in the transaction owning the subscription row lock
 // (or the transaction creating that subscription). The snapshot uses one query.
-func IssueInvoice(tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID int, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
+func IssueInvoice(tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
 	return IssueInvoiceContext(context.Background(), tx, repo, subscriptionID, start, end, cycle, initial)
 }
 
-func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID int, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
+func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
 	if !end.After(start) {
 		return nil, fmt.Errorf("invalid invoice period")
 	}
@@ -82,20 +82,20 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
   SELECT s.id, s.plan_id, c.business_id FROM subscriptions s
   JOIN customers c ON c.id = s.customer_id WHERE s.id = $1
  ), charges AS (
-  SELECT 0 AS position, p.id AS ordering, 'plan' AS kind, p.name, 1::bigint AS quantity,
+  SELECT 0 AS position, p.created_at AS created, p.id AS ordering, 'plan' AS kind, p.name, 1::bigint AS quantity,
    (p.price*100)::bigint AS cents, p.billing_cycle AS cycle
   FROM owner o JOIN plans p ON p.id = o.plan_id
   UNION ALL
-  SELECT 1, a.id, 'add_on', a.name, sa.quantity::bigint, (a.price*100)::bigint, a.billing_cycle
+  SELECT 1, a.created_at, a.id, 'add_on', a.name, sa.quantity::bigint, (a.price*100)::bigint, a.billing_cycle
   FROM owner o JOIN subscription_add_ons sa ON sa.subscription_id = o.id JOIN add_ons a ON a.id = sa.add_on_id
   UNION ALL
-  SELECT 2, c.id, c.discount_type, 'Coupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, ''
+  SELECT 2, c.created_at, c.id, c.discount_type, 'Coupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, ''
   FROM owner o JOIN subscription_coupons sc ON sc.subscription_id = o.id
   JOIN coupons c ON c.id = sc.coupon_id AND c.business_id = o.business_id
   WHERE ($3 OR sc.applied_at <= $2)
    AND (sc.expired_at IS NULL OR sc.expired_at > $2)
    AND (c.expires_at IS NULL OR c.expires_at > $2)
- ) SELECT kind, name, quantity, cents, cycle FROM charges ORDER BY position, ordering`, subscriptionID, start, initial)
+ ) SELECT kind, name, quantity, cents, cycle FROM charges ORDER BY position, created, ordering`, subscriptionID, start, initial)
 	if err != nil {
 		return nil, fmt.Errorf("load invoice snapshot: %w", err)
 	}
@@ -123,8 +123,8 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
 			kind = "discount"
 			unit = subtotals[i]
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO invoice_items (invoice_id, item_type, description, quantity, unit_price, subtotal)
-    VALUES ($1,$2,$3,$4,$5::numeric/100,$6::numeric/100)`, invoice.ID, kind, c.Name, c.Quantity, unit, subtotals[i])
+		_, err = tx.ExecContext(ctx, `INSERT INTO invoice_items (invoice_id, item_type, description, quantity, unit_price, subtotal, position)
+    VALUES ($1,$2,$3,$4,$5::numeric/100,$6::numeric/100,$7)`, invoice.ID, kind, c.Name, c.Quantity, unit, subtotals[i], i)
 		if err != nil {
 			return nil, fmt.Errorf("save invoice snapshot: %w", err)
 		}

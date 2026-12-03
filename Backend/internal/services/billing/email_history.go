@@ -10,10 +10,10 @@ import (
 )
 
 type CustomerEmailLog struct {
-	ID           int        `db:"id" json:"id"`
+	ID           string     `db:"id" json:"id"`
 	Source       string     `db:"source" json:"source"`
 	Kind         string     `db:"kind" json:"kind"`
-	InvoiceID    *int       `db:"invoice_id" json:"invoice_id"`
+	InvoiceID    *string    `db:"invoice_id" json:"invoice_id"`
 	CustomerName string     `db:"customer_name" json:"customer_name"`
 	Recipient    string     `db:"recipient" json:"recipient"`
 	Status       string     `db:"status" json:"status"`
@@ -35,7 +35,7 @@ func (s *InvoiceService) CustomerEmailHistory(ctx context.Context, business, sta
 	if status != "" && !strings.Contains("|queued|sending|sent|previewed|failed|cancelled|", "|"+status+"|") {
 		return nil, 0, utils.ErrBadRequest
 	}
-	if kind != "" && !strings.Contains("|invoice_issued|payment_succeeded|trial_started|trial_ending|invoice_due|", "|"+kind+"|") {
+	if kind != "" && !strings.Contains("|invoice_issued|payment_succeeded|payment_failed|trial_started|trial_ending|invoice_due|", "|"+kind+"|") {
 		return nil, 0, utils.ErrBadRequest
 	}
 	filter := ` FROM (` + emailHistoryUnion + `) e WHERE ($2='' OR status=$2) AND ($3='' OR kind=$3) AND ($4='' OR recipient ILIKE '%'||$4||'%' OR customer_name ILIKE '%'||$4||'%')`
@@ -58,7 +58,7 @@ func emailTable(source string) (string, error) {
 	return "", utils.ErrBadRequest
 }
 
-func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, source string, id int) error {
+func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, source string, id string) error {
 	table, err := emailTable(source)
 	if err != nil {
 		return err
@@ -77,7 +77,7 @@ func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, sourc
 	return nil
 }
 
-func (s *InvoiceService) CustomerEmailPreview(ctx context.Context, business, source string, id int) (string, string, error) {
+func (s *InvoiceService) CustomerEmailPreview(ctx context.Context, business, source string, id string) (string, string, error) {
 	table, err := emailTable(source)
 	if err != nil {
 		return "", "", err

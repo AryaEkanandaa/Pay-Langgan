@@ -1,16 +1,16 @@
 package models
 
 type CreateSubscriptionRequest struct {
-	CustomerID int                  `json:"customer_id"`
-	PlanID     int                  `json:"plan_id"`
+	CustomerID string               `json:"customer_id"`
+	PlanID     string               `json:"plan_id"`
 	AddOns     []CreateSubAddOnItem `json:"add_ons"`
 	CouponCode string               `json:"coupon_code,omitempty"`
 	Meta       JSONMap              `json:"meta"`
 }
 
 type CreateSubAddOnItem struct {
-	AddOnID  int `json:"add_on_id"`
-	Quantity int `json:"quantity"`
+	AddOnID  string `json:"add_on_id"`
+	Quantity int    `json:"quantity"`
 }
 
 type CancelSubscriptionRequest struct {
@@ -22,8 +22,8 @@ type PauseSubscriptionRequest struct {
 }
 
 type AddSubAddOnRequest struct {
-	AddOnID  int `json:"add_on_id"`
-	Quantity int `json:"quantity"`
+	AddOnID  string `json:"add_on_id"`
+	Quantity int    `json:"quantity"`
 }
 
 type ApplyCouponRequest struct {
@@ -31,7 +31,7 @@ type ApplyCouponRequest struct {
 }
 
 type SubscriptionPreviewRequest struct {
-	PlanID     int                  `json:"plan_id"`
+	PlanID     string               `json:"plan_id"`
 	AddOns     []CreateSubAddOnItem `json:"add_ons"`
 	CouponCode string               `json:"coupon_code,omitempty"`
 }
@@ -53,9 +53,9 @@ type SubscriptionPreviewItem struct {
 }
 
 type SubscriptionDetailResponse struct {
-	ID              int                          `json:"id"`
-	CustomerID      int                          `json:"customer_id"`
-	PlanID          int                          `json:"plan_id"`
+	ID              string                       `json:"id"`
+	CustomerID      string                       `json:"customer_id"`
+	PlanID          string                       `json:"plan_id"`
 	Status          string                       `json:"status"`
 	StartDate       string                       `json:"start_date"`
 	NextBillingDate *string                      `json:"next_billing_date"`
@@ -72,13 +72,13 @@ type SubscriptionDetailResponse struct {
 }
 
 type SubscriptionCustomerInfo struct {
-	ID    int     `json:"id"`
+	ID    string  `json:"id"`
 	Name  string  `json:"name"`
 	Email *string `json:"email"`
 }
 
 type SubscriptionPlanInfo struct {
-	ID           int     `json:"id"`
+	ID           string  `json:"id"`
 	Name         string  `json:"name"`
 	Price        float64 `json:"price"`
 	BillingCycle string  `json:"billing_cycle"`
@@ -86,26 +86,26 @@ type SubscriptionPlanInfo struct {
 }
 
 type SubscriptionProductInfo struct {
-	ID   int    `json:"id"`
+	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
 type SubscriptionServiceInfo struct {
-	ID   int    `json:"id"`
+	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
 type SubscriptionAddOnResponse struct {
-	ID       int     `json:"id"`
-	AddOnID  int     `json:"add_on_id"`
+	ID       string  `json:"id"`
+	AddOnID  string  `json:"add_on_id"`
 	Name     string  `json:"name"`
 	Price    float64 `json:"price"`
 	Quantity int     `json:"quantity"`
 }
 
 type SubscriptionCouponResponse struct {
-	ID            int     `json:"id"`
-	CouponID      int     `json:"coupon_id"`
+	ID            string  `json:"id"`
+	CouponID      string  `json:"coupon_id"`
 	Code          string  `json:"code"`
 	DiscountType  string  `json:"discount_type"`
 	DiscountValue float64 `json:"discount_value"`

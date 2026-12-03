@@ -62,7 +62,7 @@ func TestSMTPRefusesPlaintextServer(t *testing.T) {
 	}()
 	host, port, _ := net.SplitHostPort(listener.Addr().String())
 	cfg := &config.Config{MailFrom: "PayLanggan <invoice@kelana.invalid>", SMTPHost: host, SMTPPort: port}
-	if err = deliverSMTP(context.Background(), cfg, "customer@kelana.invalid", "", "Invoice", "<p>Invoice</p>", 1); err == nil {
+	if err = deliverSMTP(context.Background(), cfg, "customer@kelana.invalid", "", "Invoice", "<p>Invoice</p>", "00000000-0000-4000-8000-000000000001"); err == nil {
 		t.Fatal("plaintext server accepted")
 	}
 	if command := <-done; strings.HasPrefix(command, "AUTH") || strings.HasPrefix(command, "MAIL") {

@@ -2,7 +2,6 @@ package subscription
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -14,7 +13,7 @@ import (
 func (h *SubscriptionHandler) Cancel(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	userID := middlewares.GetUserID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid subscription id")
 	}
@@ -38,7 +37,7 @@ func (h *SubscriptionHandler) Cancel(c echo.Context) error {
 func (h *SubscriptionHandler) Pause(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	userID := middlewares.GetUserID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid subscription id")
 	}
@@ -62,7 +61,7 @@ func (h *SubscriptionHandler) Pause(c echo.Context) error {
 func (h *SubscriptionHandler) Resume(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	userID := middlewares.GetUserID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid subscription id")
 	}

@@ -24,8 +24,8 @@ func (h *EmailHandler) RetryHistory(c echo.Context) error {
 	if h.Config.EmailDeliveryMode == "disabled" {
 		return utils.BadRequest(c, "Pengiriman email belum aktif.")
 	}
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "ID email tidak valid.")
 	}
 	if err = h.Invoice.RetryCustomerEmail(c.Request().Context(), middlewares.GetBusinessID(c), c.Param("source"), id); err != nil {
@@ -34,8 +34,8 @@ func (h *EmailHandler) RetryHistory(c echo.Context) error {
 	return utils.Success(c, "Email masuk antrean kembali", nil)
 }
 func (h *EmailHandler) HistoryPreview(c echo.Context) error {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "ID email tidak valid.")
 	}
 	subject, body, err := h.Invoice.CustomerEmailPreview(c.Request().Context(), middlewares.GetBusinessID(c), c.Param("source"), id)

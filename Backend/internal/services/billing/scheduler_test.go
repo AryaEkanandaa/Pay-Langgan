@@ -33,7 +33,7 @@ func TestSchedulerSequentialAndContinuesAfterFailures(t *testing.T) {
 				time.Sleep(5 * time.Second)
 				return RenewalResult{}, errors.New("temporary database failure")
 			case 2:
-				return RenewalResult{Failures: []RenewalFailure{{SubscriptionID: 7, Error: "invalid plan"}}}, nil
+				return RenewalResult{Failures: []RenewalFailure{{SubscriptionID: "00000000-0000-4000-8000-000000000007", Error: "invalid plan"}}}, nil
 			case 3:
 				return RenewalResult{InvoicesCreated: 2}, nil
 			default:

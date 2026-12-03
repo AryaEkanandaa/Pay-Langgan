@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/repositories/billing"
 	"pay-langgan/internal/utils"
 )
@@ -29,7 +30,7 @@ func (s *InvoiceService) List(businessID string, page, limit int, status, search
 	return s.repo.FindAllByBusinessID(businessID, page, limit, status, search)
 }
 
-func (s *InvoiceService) GetDetail(id int, businessID string) (*models.InvoiceDetailResponse, error) {
+func (s *InvoiceService) GetDetail(id string, businessID string) (*models.InvoiceDetailResponse, error) {
 	invoice, err := s.repo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -53,7 +54,7 @@ func (s *InvoiceService) GetDetail(id int, businessID string) (*models.InvoiceDe
 	return &models.InvoiceDetailResponse{InvoiceListItem: *invoice, Items: items, Payment: payment}, nil
 }
 
-func (s *InvoiceService) MarkPaid(id int, businessID string) (*models.InvoiceDetailResponse, error) {
+func (s *InvoiceService) MarkPaid(id string, businessID string, actorID string) (*models.InvoiceDetailResponse, error) {
 	tx, err := s.db.Beginx()
 	if err != nil {
 		return nil, fmt.Errorf("begin mark invoice paid transaction: %w", err)
@@ -78,6 +79,14 @@ func (s *InvoiceService) MarkPaid(id int, businessID string) (*models.InvoiceDet
 		return nil, err
 	}
 	if err := QueuePaymentConfirmation(context.Background(), tx, id); err != nil {
+		return nil, err
+	}
+	var number string
+	if err := tx.Get(&number, `SELECT invoice_number FROM invoices WHERE id=$1`, id); err != nil {
+		return nil, fmt.Errorf("read invoice number: %w", err)
+	}
+	if err := audit.Record(context.Background(), tx, audit.Entry(businessID, actorID, "mark_invoice_paid", "invoice", id,
+		nil, models.JSONMap{"number": number, "status": "paid"})); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

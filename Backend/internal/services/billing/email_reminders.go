@@ -31,7 +31,7 @@ func (s *InvoiceService) QueueDueReminders(ctx context.Context, at time.Time) er
 		return err
 	}
 	defer tx.Rollback()
-	var trials []int
+	var trials []string
 	err = tx.SelectContext(ctx, &trials, `SELECT s.id FROM subscriptions s JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN email_reminder_preferences p ON p.business_id=b.id WHERE p.enabled AND b.status='active' AND NOT b.deleted AND s.status='trial' AND s.created_at>=p.enabled_at::timestamp AND s.trial_ends_at>$1 AND s.trial_ends_at<=$2 AND NOT EXISTS(SELECT 1 FROM checkout_email_deliveries e WHERE e.subscription_id=s.id AND e.event_type='trial_ending') ORDER BY s.trial_ends_at LIMIT 100`, at.UTC(), at.UTC().Add(72*time.Hour))
 	if err != nil {
 		return err
@@ -42,8 +42,8 @@ func (s *InvoiceService) QueueDueReminders(ctx context.Context, at time.Time) er
 		}
 	}
 	var invoices []struct {
-		ID             int `db:"id"`
-		SubscriptionID int `db:"subscription_id"`
+		ID             string `db:"id"`
+		SubscriptionID string `db:"subscription_id"`
 	}
 	err = tx.SelectContext(ctx, &invoices, `SELECT i.id,i.subscription_id FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN email_reminder_preferences p ON p.business_id=b.id WHERE p.enabled AND b.status='active' AND NOT b.deleted AND s.status IN ('pending','active') AND i.status='pending' AND i.amount>0 AND i.created_at>=p.enabled_at::timestamp AND i.due_date>$1 AND i.due_date<=$2 AND NOT EXISTS(SELECT 1 FROM checkout_email_deliveries e WHERE e.invoice_id=i.id AND e.event_type='invoice_due') ORDER BY i.due_date LIMIT 100`, at.UTC(), at.UTC().Add(24*time.Hour))
 	if err != nil {
@@ -57,12 +57,12 @@ func (s *InvoiceService) QueueDueReminders(ctx context.Context, at time.Time) er
 	return tx.Commit()
 }
 
-func queueTrialReminder(ctx context.Context, tx *sqlx.Tx, id int) error {
+func queueTrialReminder(ctx context.Context, tx *sqlx.Tx, id string) error {
 	// No invented post-trial price; use the current plan only for the reminder title.
 	return queueCheckoutEmail(ctx, tx, "trial_ending", id, nil, nil)
 }
 
-func (s *InvoiceService) reminderEligible(ctx context.Context, id int) (bool, error) {
+func (s *InvoiceService) reminderEligible(ctx context.Context, id string) (bool, error) {
 	var eligible bool
 	err := s.db.GetContext(ctx, &eligible, `SELECT COALESCE(COALESCE(p.enabled,FALSE) AND b.status='active' AND NOT b.deleted AND
  CASE WHEN e.event_type='trial_ending' THEN s.status='trial' AND s.created_at>=p.enabled_at::timestamp AND s.trial_ends_at>(NOW() AT TIME ZONE 'UTC')

@@ -29,7 +29,7 @@ func (r *SubscriptionCouponRepository) Apply(tx *sqlx.Tx, item *models.Subscript
 	return nil
 }
 
-func (r *SubscriptionCouponRepository) RemoveBySubscriptionIDAndCouponID(tx *sqlx.Tx, subscriptionID, couponID int) (bool, error) {
+func (r *SubscriptionCouponRepository) RemoveBySubscriptionIDAndCouponID(tx *sqlx.Tx, subscriptionID, couponID string) (bool, error) {
 	query := `DELETE FROM subscription_coupons WHERE subscription_id = $1 AND coupon_id = $2`
 	result, err := tx.Exec(query, subscriptionID, couponID)
 	if err != nil {
@@ -42,7 +42,7 @@ func (r *SubscriptionCouponRepository) RemoveBySubscriptionIDAndCouponID(tx *sql
 	return rows > 0, nil
 }
 
-func (r *SubscriptionCouponRepository) FindBySubscriptionID(subscriptionID int) ([]models.SubscriptionCoupon, error) {
+func (r *SubscriptionCouponRepository) FindBySubscriptionID(subscriptionID string) ([]models.SubscriptionCoupon, error) {
 	query := `SELECT id, subscription_id, coupon_id, applied_at, expired_at, created_at
 		FROM subscription_coupons WHERE subscription_id = $1`
 	var items []models.SubscriptionCoupon
@@ -53,7 +53,7 @@ func (r *SubscriptionCouponRepository) FindBySubscriptionID(subscriptionID int) 
 	return items, nil
 }
 
-func (r *SubscriptionCouponRepository) ExistsBySubscriptionIDAndCouponID(subscriptionID, couponID int) (bool, error) {
+func (r *SubscriptionCouponRepository) ExistsBySubscriptionIDAndCouponID(subscriptionID, couponID string) (bool, error) {
 	query := `SELECT COUNT(*) FROM subscription_coupons WHERE subscription_id = $1 AND coupon_id = $2`
 	var count int
 	err := r.db.Get(&count, query, subscriptionID, couponID)

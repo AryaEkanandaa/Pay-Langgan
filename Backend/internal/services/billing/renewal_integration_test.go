@@ -75,23 +75,23 @@ func TestRenewalPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec(t, `INSERT INTO businesses(id,name) VALUES ('test','Test');
-  INSERT INTO services(id,business_id,name) VALUES (1,'test','Service');
-  INSERT INTO products(id,service_id,name) VALUES (1,1,'Product');
-  INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES (1,1,'Plan',100.01,'monthly');
-  INSERT INTO customers(id,business_id,name) VALUES (1,'test','Customer');
-  INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES (1,1,'Seats',25.00,'monthly');
-  INSERT INTO coupons(id,business_id,code,discount_type,discount_value) VALUES (1,'test','TEN','percentage',10);`)
-	newSub := func(t *testing.T, status, anchor, due string, legacy bool) int {
+	exec(t, `INSERT INTO businesses(id,name) VALUES ('b4e3c702-c7fa-595f-a950-3a764254372b','Test');
+  INSERT INTO services(id,business_id,name) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Service');
+  INSERT INTO products(id,service_id,name) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Product');
+  INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Plan',100.01,'monthly');
+  INSERT INTO customers(id,business_id,name) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Customer');
+  INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Seats',25.00,'monthly');
+  INSERT INTO coupons(id,business_id,code,discount_type,discount_value) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','TEN','percentage',10);`)
+	newSub := func(t *testing.T, status, anchor, due string, legacy bool) string {
 		t.Helper()
-		var id int
+		var id string
 		var anchorArg, cycleArg interface{} = anchor, "monthly"
 		if legacy {
 			anchorArg = nil
 			cycleArg = nil
 		}
 		err := db.QueryRow(`INSERT INTO subscriptions(customer_id,plan_id,status,start_date,billing_anchor,billing_cycle,next_billing_date)
-   VALUES(1,1,$1,'2026-01-31',$2,$3,$4) RETURNING id`, status, anchorArg, cycleArg, due).Scan(&id)
+   VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',$1,'2026-01-31',$2,$3,$4) RETURNING id`, status, anchorArg, cycleArg, due).Scan(&id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,8 +121,8 @@ func TestRenewalPostgres(t *testing.T) {
 	t.Run("catch up snapshot coupon and replay", func(t *testing.T) {
 		reset(t)
 		id := newSub(t, "active", "2026-01-31", "2026-02-28", false)
-		exec(t, `INSERT INTO subscription_add_ons(subscription_id,add_on_id,quantity) VALUES($1,1,2)`, id)
-		exec(t, `INSERT INTO subscription_coupons(subscription_id,coupon_id,applied_at) VALUES($1,1,'2026-01-31')`, id)
+		exec(t, `INSERT INTO subscription_add_ons(subscription_id,add_on_id,quantity) VALUES($1,'00000000-0000-4000-8000-000000000001',2)`, id)
+		exec(t, `INSERT INTO subscription_coupons(subscription_id,coupon_id,applied_at) VALUES($1,'00000000-0000-4000-8000-000000000001','2026-01-31')`, id)
 		got := run(t, 10)
 		if got.InvoicesCreated != 2 || len(got.Failures) != 0 {
 			t.Fatalf("%+v", got)
@@ -197,11 +197,11 @@ func TestRenewalPostgres(t *testing.T) {
 		if run(t, 10).InvoicesCreated != 0 {
 			t.Fatal("unpaid first trial invoice generated more periods")
 		}
-		var invoiceID int
+		var invoiceID string
 		if err := db.Get(&invoiceID, `SELECT id FROM invoices LIMIT 1`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := billing.NewInvoiceService(db, billingrepo.NewInvoiceRepository(db)).MarkPaid(invoiceID, "test"); err != nil {
+		if _, err := billing.NewInvoiceService(db, billingrepo.NewInvoiceRepository(db)).MarkPaid(invoiceID, "b4e3c702-c7fa-595f-a950-3a764254372b", ""); err != nil {
 			t.Fatal(err)
 		}
 		if count(t, `SELECT count(*) FROM subscriptions WHERE status='active' AND billing_anchor IS NOT NULL`) != 1 {
@@ -219,24 +219,24 @@ func TestRenewalPostgres(t *testing.T) {
 		newSub(t, "active", "2026-03-31", "2026-03-31", false)
 		// Force an error AFTER invoice insertion to verify the whole transaction.
 		exec(t, `CREATE FUNCTION reject_test_item() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
-   IF (SELECT subscription_id FROM invoices WHERE id=NEW.invoice_id)=`+fmt.Sprint(bad)+` THEN RAISE EXCEPTION 'test item failure'; END IF; RETURN NEW; END $$;
+   IF (SELECT subscription_id FROM invoices WHERE id=NEW.invoice_id)='`+bad+`' THEN RAISE EXCEPTION 'test item failure'; END IF; RETURN NEW; END $$;
    CREATE TRIGGER reject_test_item BEFORE INSERT ON invoice_items FOR EACH ROW EXECUTE FUNCTION reject_test_item()`)
 		got := run(t, 10)
 		exec(t, `DROP TRIGGER reject_test_item ON invoice_items; DROP FUNCTION reject_test_item()`)
 		if got.InvoicesCreated != 1 || len(got.Failures) != 1 {
 			t.Fatalf("%+v", got)
 		}
-		if count(t, fmt.Sprintf(`SELECT count(*) FROM invoices WHERE subscription_id=%d`, bad)) != 0 {
+		if count(t, fmt.Sprintf(`SELECT count(*) FROM invoices WHERE subscription_id='%s'`, bad)) != 0 {
 			t.Fatal("partial invoice committed")
 		}
-		if count(t, fmt.Sprintf(`SELECT count(*) FROM subscriptions WHERE id=%d AND next_billing_date='2026-02-28'`, bad)) != 1 {
+		if count(t, fmt.Sprintf(`SELECT count(*) FROM subscriptions WHERE id='%s' AND next_billing_date='2026-02-28'`, bad)) != 1 {
 			t.Fatal("schedule advanced on failure")
 		}
 	})
 	t.Run("expired coupon and zero invoice", func(t *testing.T) {
 		reset(t)
 		id := newSub(t, "active", "2026-03-31", "2026-03-31", false)
-		exec(t, `INSERT INTO subscription_coupons(subscription_id,coupon_id,applied_at) VALUES($1,1,'2026-01-31')`, id)
+		exec(t, `INSERT INTO subscription_coupons(subscription_id,coupon_id,applied_at) VALUES($1,'00000000-0000-4000-8000-000000000001','2026-01-31')`, id)
 		exec(t, `UPDATE coupons SET expires_at='2026-03-31'`)
 		if run(t, 10).InvoicesCreated != 1 || count(t, `SELECT count(*) FROM invoices WHERE amount=100.01`) != 1 {
 			t.Fatal("expired coupon applied")
@@ -254,9 +254,9 @@ func TestRenewalPostgres(t *testing.T) {
 	t.Run("initial creation and resume", func(t *testing.T) {
 		reset(t)
 		// Audit requires a real actor. Match the current role constraints.
-		exec(t, `INSERT INTO users(id,business_id,name,email,password,role) VALUES(1,'test','Tester','billing@test.invalid','unused','admin')`)
+		exec(t, `INSERT INTO users(id,business_id,name,email,password,role) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Tester','billing@test.invalid','unused','admin')`)
 		service := subscriptionsvc.NewSubscriptionService(db, subrepo.NewSubscriptionRepository(db), subrepo.NewSubscriptionAddOnRepository(db), subrepo.NewSubscriptionCouponRepository(db), auditrepo.NewAuditLogRepository(db), catalog.NewPlanRepository(db), catalog.NewProductRepository(db), catalog.NewServiceRepository(db), catalog.NewAddOnRepository(db), couponrepo.NewCouponRepository(db), customerrepo.NewCustomerRepository(db), billingrepo.NewInvoiceRepository(db))
-		_, err := service.Create("test", 1, models.CreateSubscriptionRequest{CustomerID: 1, PlanID: 1})
+		_, err := service.Create("b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", models.CreateSubscriptionRequest{CustomerID: "00000000-0000-4000-8000-000000000001", PlanID: "00000000-0000-4000-8000-000000000001"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -264,17 +264,17 @@ func TestRenewalPostgres(t *testing.T) {
 			t.Fatal("initial period snapshot missing")
 		}
 		exec(t, `UPDATE plans SET trial_days=14`)
-		if _, err := service.Create("test", 1, models.CreateSubscriptionRequest{CustomerID: 1, PlanID: 1}); err != nil {
+		if _, err := service.Create("b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", models.CreateSubscriptionRequest{CustomerID: "00000000-0000-4000-8000-000000000001", PlanID: "00000000-0000-4000-8000-000000000001"}); err != nil {
 			t.Fatal(err)
 		}
 		if count(t, `SELECT count(*) FROM invoices`) != 1 {
 			t.Fatal("trial invoiced early")
 		}
 		id := newSub(t, "paused", "2026-01-31", "2026-02-28", false)
-		if _, err := service.Resume(id, "test", 1); err != nil {
+		if _, err := service.Resume(id, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001"); err != nil {
 			t.Fatal(err)
 		}
-		if count(t, fmt.Sprintf(`SELECT count(*) FROM subscriptions WHERE id=%d AND billing_anchor=next_billing_date AND status='active'`, id)) != 1 {
+		if count(t, fmt.Sprintf(`SELECT count(*) FROM subscriptions WHERE id='%s' AND billing_anchor=next_billing_date AND status='active'`, id)) != 1 {
 			t.Fatal("resume did not reset anchor")
 		}
 	})

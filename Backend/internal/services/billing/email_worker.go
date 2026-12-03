@@ -55,8 +55,8 @@ func (s *InvoiceService) RunEmailBatch(ctx context.Context, cfg *config.Config) 
 	}
 	for count := 0; count < 20; count++ {
 		var job struct {
-			ID           int             `db:"id"`
-			InvoiceID    int             `db:"invoice_id"`
+			ID           string          `db:"id"`
+			InvoiceID    string          `db:"invoice_id"`
 			BusinessID   string          `db:"business_id"`
 			CustomerName string          `db:"customer_name"`
 			Business     string          `db:"business_name"`
@@ -65,7 +65,7 @@ func (s *InvoiceService) RunEmailBatch(ctx context.Context, cfg *config.Config) 
 			Token        string          `db:"public_token"`
 			Attempts     int             `db:"attempts"`
 		}
-		rows, err := s.db.QueryxContext(ctx, `UPDATE invoice_email_deliveries SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '2 minutes' WHERE id=(SELECT id FROM invoice_email_deliveries WHERE status IN ('queued','sending') AND next_attempt_at<=NOW() AND attempts<5 ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,invoice_id,business_id,business_name,customer_name,recipient,settings,public_token,attempts`)
+		rows, err := s.db.QueryxContext(ctx, `UPDATE invoice_email_deliveries SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '2 minutes' WHERE id=(SELECT id FROM invoice_email_deliveries WHERE status IN ('queued','sending') AND next_attempt_at<=NOW() AND attempts<5 ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,invoice_id,business_id,business_name,customer_name,recipient,settings,public_token,attempts`)
 		if err != nil {
 			return err
 		}
@@ -100,7 +100,7 @@ func (s *InvoiceService) RunEmailBatch(ctx context.Context, cfg *config.Config) 
 			status = "previewed"
 			err = os.MkdirAll(cfg.EmailPreviewDir, 0700)
 			if err == nil {
-				err = os.WriteFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("invoice-%d.html", job.InvoiceID)), []byte(body), 0600)
+				err = os.WriteFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("invoice-%s.html", job.InvoiceID)), []byte(body), 0600)
 			}
 		} else if err == nil {
 			err = deliverSMTP(ctx, cfg, job.Recipient, reply, subject, body, job.ID)
@@ -123,6 +123,6 @@ func (s *InvoiceService) RunEmailBatch(ctx context.Context, cfg *config.Config) 
 	}
 	return nil
 }
-func deliverSMTP(ctx context.Context, cfg *config.Config, to, reply, subject, body string, id int) error {
-	return mailer.Send(ctx, cfg, to, reply, subject, body, fmt.Sprintf("invoice-%d", id))
+func deliverSMTP(ctx context.Context, cfg *config.Config, to, reply, subject, body string, id string) error {
+	return mailer.Send(ctx, cfg, to, reply, subject, body, fmt.Sprintf("invoice-%s", id))
 }

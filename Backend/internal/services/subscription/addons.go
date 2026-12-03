@@ -7,8 +7,8 @@ import (
 	"pay-langgan/internal/utils"
 )
 
-func (s *SubscriptionService) AddAddOn(id int, businessID string, userID int, addOnID, quantity int) (*models.SubscriptionDetailResponse, error) {
-	if addOnID < 1 || quantity < 1 {
+func (s *SubscriptionService) AddAddOn(id string, businessID string, userID string, addOnID string, quantity int) (*models.SubscriptionDetailResponse, error) {
+	if !utils.IsID(addOnID) || quantity < 1 {
 		return nil, utils.ErrBadRequest
 	}
 
@@ -46,13 +46,18 @@ func (s *SubscriptionService) AddAddOn(id int, businessID string, userID int, ad
 		return nil, fmt.Errorf("upsert add-on: %w", err)
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "add_subscription_add_on",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)
@@ -65,7 +70,7 @@ func (s *SubscriptionService) AddAddOn(id int, businessID string, userID int, ad
 	return s.buildDetailResponse(sub, businessID)
 }
 
-func (s *SubscriptionService) RemoveAddOn(id int, businessID string, userID int, addOnID int) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) RemoveAddOn(id string, businessID string, userID string, addOnID string) (*models.SubscriptionDetailResponse, error) {
 	tx, err := s.db.Beginx()
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)
@@ -87,13 +92,18 @@ func (s *SubscriptionService) RemoveAddOn(id int, businessID string, userID int,
 		return nil, utils.ErrNotFound
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "remove_subscription_add_on",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)

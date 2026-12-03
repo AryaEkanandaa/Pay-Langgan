@@ -3,6 +3,7 @@ package subscription
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"pay-langgan/internal/database"
@@ -45,8 +46,9 @@ func (r *SubscriptionRepository) FindAllByBusinessID(businessID string, page, li
 	}
 
 	offset := (page - 1) * limit
-	checkoutStatus := "CASE WHEN s.status='pending' THEN " + checkoutstate.InvoiceSQL("(SELECT i.id FROM invoices i WHERE i.subscription_id=s.id ORDER BY i.id DESC LIMIT 1)") + " ELSE '' END AS checkout_status, "
-	dataQuery := fmt.Sprintf("SELECT %ss.id, s.customer_id, s.plan_id, s.status, s.start_date, s.billing_anchor, s.billing_cycle, s.next_billing_date, s.end_date, s.trial_ends_at, s.meta, s.created_at %s ORDER BY s.id DESC LIMIT $%d OFFSET $%d", checkoutStatus, baseWhere, argIdx, argIdx+1)
+	checkoutStatus := "CASE WHEN s.status='pending' THEN " + checkoutstate.InvoiceSQL("(SELECT i.id FROM invoices i WHERE i.subscription_id=s.id ORDER BY i.created_at DESC, i.id DESC LIMIT 1)") + " ELSE '' END AS checkout_status, "
+	withPlan := strings.Replace(baseWhere, " WHERE ", " LEFT JOIN plans pl ON pl.id = s.plan_id WHERE ", 1)
+	dataQuery := fmt.Sprintf("SELECT %ss.id, s.customer_id, s.plan_id, s.status, s.start_date, s.billing_anchor, s.billing_cycle, s.next_billing_date, s.end_date, s.trial_ends_at, s.meta, s.created_at, c.name AS customer_name, COALESCE(pl.name, '') AS plan_name, pl.price AS plan_price %s ORDER BY s.created_at DESC, s.id DESC LIMIT $%d OFFSET $%d", checkoutStatus, withPlan, argIdx, argIdx+1)
 	dataArgs := append(args, limit, offset)
 
 	var subscriptions []models.Subscription
@@ -58,7 +60,7 @@ func (r *SubscriptionRepository) FindAllByBusinessID(businessID string, page, li
 	return subscriptions, total, nil
 }
 
-func (r *SubscriptionRepository) FindByIDAndBusinessID(id int, businessID string) (*models.Subscription, error) {
+func (r *SubscriptionRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Subscription, error) {
 	query := `SELECT s.id, s.customer_id, s.plan_id, s.status, s.start_date, s.billing_anchor, s.billing_cycle, s.next_billing_date, s.end_date, s.trial_ends_at, s.meta, s.created_at
 		FROM subscriptions s
 		JOIN customers c ON c.id = s.customer_id
@@ -74,7 +76,7 @@ func (r *SubscriptionRepository) FindByIDAndBusinessID(id int, businessID string
 	return &sub, nil
 }
 
-func (r *SubscriptionRepository) FindByID(id int) (*models.Subscription, error) {
+func (r *SubscriptionRepository) FindByID(id string) (*models.Subscription, error) {
 	query := `SELECT id, customer_id, plan_id, status, start_date, billing_anchor, billing_cycle, next_billing_date, end_date, trial_ends_at, meta, created_at
 		FROM subscriptions WHERE id = $1`
 	var sub models.Subscription
@@ -120,7 +122,7 @@ func timePtr(t time.Time) *time.Time {
 	return &t
 }
 
-func (r *SubscriptionRepository) LockByIDAndBusinessID(tx *sqlx.Tx, id int, businessID string) (*models.Subscription, error) {
+func (r *SubscriptionRepository) LockByIDAndBusinessID(tx *sqlx.Tx, id string, businessID string) (*models.Subscription, error) {
 	var sub models.Subscription
 	err := tx.Get(&sub, `SELECT s.* FROM subscriptions s JOIN customers c ON c.id = s.customer_id
   WHERE s.id = $1 AND c.business_id = $2 FOR UPDATE OF s`, id, businessID)

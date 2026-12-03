@@ -2,7 +2,6 @@ package billing
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -39,8 +38,8 @@ func (h *InvoiceHandler) List(c echo.Context) error {
 
 func (h *InvoiceHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid invoice id")
 	}
 
@@ -56,12 +55,12 @@ func (h *InvoiceHandler) GetByID(c echo.Context) error {
 
 func (h *InvoiceHandler) MarkPaid(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid invoice id")
 	}
 
-	invoice, err := h.service.MarkPaid(id, businessID)
+	invoice, err := h.service.MarkPaid(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "invoice not found")

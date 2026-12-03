@@ -41,7 +41,7 @@ func (r *SubscriptionAddOnRepository) Upsert(tx *sqlx.Tx, item *models.Subscript
 	return nil
 }
 
-func (r *SubscriptionAddOnRepository) DeleteBySubscriptionIDAndAddOnID(tx *sqlx.Tx, subscriptionID, addOnID int) (bool, error) {
+func (r *SubscriptionAddOnRepository) DeleteBySubscriptionIDAndAddOnID(tx *sqlx.Tx, subscriptionID, addOnID string) (bool, error) {
 	query := `DELETE FROM subscription_add_ons WHERE subscription_id = $1 AND add_on_id = $2`
 	result, err := tx.Exec(query, subscriptionID, addOnID)
 	if err != nil {
@@ -54,7 +54,7 @@ func (r *SubscriptionAddOnRepository) DeleteBySubscriptionIDAndAddOnID(tx *sqlx.
 	return rows > 0, nil
 }
 
-func (r *SubscriptionAddOnRepository) FindBySubscriptionID(subscriptionID int) ([]models.SubscriptionAddOn, error) {
+func (r *SubscriptionAddOnRepository) FindBySubscriptionID(subscriptionID string) ([]models.SubscriptionAddOn, error) {
 	query := `SELECT id, subscription_id, add_on_id, quantity, created_at
 		FROM subscription_add_ons WHERE subscription_id = $1`
 	var items []models.SubscriptionAddOn

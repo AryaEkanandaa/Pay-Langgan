@@ -49,7 +49,7 @@ func (s *SubscriptionPricingService) CalculatePreview(businessID string, req mod
 
 	var addOnAmount float64
 	for _, a := range req.AddOns {
-		if a.AddOnID < 1 || a.Quantity < 1 {
+		if !utils.IsID(a.AddOnID) || a.Quantity < 1 {
 			return nil, utils.ErrBadRequest
 		}
 		addOn, err := s.addOnRepo.FindByIDAndBusinessID(a.AddOnID, businessID)
@@ -57,7 +57,7 @@ func (s *SubscriptionPricingService) CalculatePreview(businessID string, req mod
 			return nil, err
 		}
 		if addOn == nil {
-			return nil, fmt.Errorf("add-on %d not found", a.AddOnID)
+			return nil, fmt.Errorf("add-on %s not found", a.AddOnID)
 		}
 		subtotal := addOn.Price * float64(a.Quantity)
 		addOnAmount += subtotal

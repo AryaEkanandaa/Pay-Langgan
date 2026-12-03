@@ -23,7 +23,7 @@ type InvoiceEmailStatus struct {
 
 // Automatic jobs are created in the invoice transaction, after its line items.
 // Existing invoices are never bulk-mailed when a business enables this option.
-func queueInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID int, manual bool) error {
+func queueInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string, manual bool) error {
 	var owner struct {
 		BusinessID   string          `db:"business_id"`
 		BusinessName string          `db:"business_name"`
@@ -58,7 +58,7 @@ func queueInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID int, manual b
 	return err
 }
 
-func (s *InvoiceService) QueueEmail(ctx context.Context, id int, businessID string) (*InvoiceEmailStatus, error) {
+func (s *InvoiceService) QueueEmail(ctx context.Context, id string, businessID string) (*InvoiceEmailStatus, error) {
 	if _, err := s.GetDetail(id, businessID); err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (s *InvoiceService) QueueEmail(ctx context.Context, id int, businessID stri
 	}
 	return s.EmailStatus(ctx, id, businessID)
 }
-func (s *InvoiceService) EmailStatus(ctx context.Context, id int, businessID string) (*InvoiceEmailStatus, error) {
+func (s *InvoiceService) EmailStatus(ctx context.Context, id string, businessID string) (*InvoiceEmailStatus, error) {
 	if _, err := s.GetDetail(id, businessID); err != nil {
 		return nil, err
 	}
@@ -98,17 +98,17 @@ func (s *InvoiceService) EmailStatus(ctx context.Context, id int, businessID str
 	return &result, nil
 }
 
-func (s *InvoiceService) PublicEmailInvoice(ctx context.Context, token string) (int, string, json.RawMessage, error) {
+func (s *InvoiceService) PublicEmailInvoice(ctx context.Context, token string) (string, string, json.RawMessage, error) {
 	if len(token) != 43 {
-		return 0, "", nil, utils.ErrNotFound
+		return "", "", nil, utils.ErrNotFound
 	}
-	var id int
+	var id string
 	var businessID string
 	var settings json.RawMessage
 	err := s.db.QueryRowContext(ctx, `SELECT invoice_id,business_id,settings FROM invoice_email_deliveries WHERE public_token=$1 AND expires_at>NOW()
- UNION ALL SELECT invoice_id,business_id,settings FROM checkout_email_deliveries WHERE public_token=$1 AND expires_at>NOW() AND event_type IN ('payment_succeeded','invoice_due') LIMIT 1`, token).Scan(&id, &businessID, &settings)
+ UNION ALL SELECT invoice_id,business_id,settings FROM checkout_email_deliveries WHERE public_token=$1 AND expires_at>NOW() AND event_type IN ('payment_succeeded','invoice_due','payment_failed') LIMIT 1`, token).Scan(&id, &businessID, &settings)
 	if err != nil {
-		return 0, "", nil, utils.ErrNotFound
+		return "", "", nil, utils.ErrNotFound
 	}
 	return id, businessID, settings, nil
 }
@@ -118,7 +118,7 @@ func (s *InvoiceService) EmailSettings(ctx context.Context, businessID string, n
 }
 
 // Preview the queued/sent snapshot, not a business appearance edited afterwards.
-func (s *InvoiceService) EmailPreviewSettings(ctx context.Context, id int, businessID string, name, customer *string, raw *json.RawMessage) error {
+func (s *InvoiceService) EmailPreviewSettings(ctx context.Context, id string, businessID string, name, customer *string, raw *json.RawMessage) error {
 	err := s.db.QueryRowContext(ctx, `SELECT business_name,customer_name,settings FROM invoice_email_deliveries WHERE invoice_id=$1 AND business_id=$2`, id, businessID).Scan(name, customer, raw)
 	if err == sql.ErrNoRows {
 		return s.EmailSettings(ctx, businessID, name, raw)

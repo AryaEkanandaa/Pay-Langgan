@@ -76,7 +76,7 @@ func (r *InvoiceRepository) FindAllByBusinessID(businessID string, page, limit i
 	return invoices, total, nil
 }
 
-func (r *InvoiceRepository) FindByIDAndBusinessID(id int, businessID string) (*models.InvoiceListItem, error) {
+func (r *InvoiceRepository) FindByIDAndBusinessID(id string, businessID string) (*models.InvoiceListItem, error) {
 	query := `SELECT CASE WHEN i.status='pending' THEN ` + checkoutstate.InvoiceSQL("i.id") + ` ELSE '' END AS checkout_status, i.id, i.subscription_id, i.invoice_number, i.amount, i.status, i.due_date, i.period_start, i.period_end, i.paid_at, i.created_at,
 		c.id AS customer_id, c.name AS customer_name, c.email AS customer_email, pl.name AS plan_name ` + invoiceFromBusiness + ` AND i.id = $2`
 	var invoice models.InvoiceListItem
@@ -89,9 +89,9 @@ func (r *InvoiceRepository) FindByIDAndBusinessID(id int, businessID string) (*m
 	return &invoice, nil
 }
 
-func (r *InvoiceRepository) FindItems(invoiceID int) ([]models.InvoiceItemResponse, error) {
+func (r *InvoiceRepository) FindItems(invoiceID string) ([]models.InvoiceItemResponse, error) {
 	query := `SELECT id, invoice_id, item_type, description, quantity, unit_price, subtotal, meta, created_at
-		FROM invoice_items WHERE invoice_id = $1 ORDER BY id ASC`
+		FROM invoice_items WHERE invoice_id = $1 ORDER BY position, id`
 	var items []models.InvoiceItemResponse
 	if err := r.db.Select(&items, query, invoiceID); err != nil {
 		return nil, fmt.Errorf("find invoice items: %w", err)
@@ -99,7 +99,7 @@ func (r *InvoiceRepository) FindItems(invoiceID int) ([]models.InvoiceItemRespon
 	return items, nil
 }
 
-func (r *InvoiceRepository) FindLatestPayment(invoiceID int) (*models.Payment, error) {
+func (r *InvoiceRepository) FindLatestPayment(invoiceID string) (*models.Payment, error) {
 	query := `SELECT id, invoice_id, provider, provider_transaction_id, amount, status, paid_at, created_at
 		FROM payments WHERE invoice_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`
 	var payment models.Payment
@@ -112,10 +112,10 @@ func (r *InvoiceRepository) FindLatestPayment(invoiceID int) (*models.Payment, e
 	return &payment, nil
 }
 
-func (r *InvoiceRepository) MarkPaid(tx *sqlx.Tx, id int, businessID string) (float64, bool, error) {
+func (r *InvoiceRepository) MarkPaid(tx *sqlx.Tx, id string, businessID string) (float64, bool, error) {
 	// Recheck in a new statement after acquiring the invoice lock, so a
 	// concurrent automatic charge cannot be missed by the UPDATE snapshot.
-	var lockedID int
+	var lockedID string
 	lockErr := tx.Get(&lockedID, `SELECT i.id FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id
  JOIN customers c ON c.id=s.customer_id WHERE i.id=$1 AND c.business_id=$2 FOR UPDATE OF i`, id, businessID)
 	if lockErr == sql.ErrNoRows {

@@ -12,7 +12,6 @@ import (
 	svc "pay-langgan/internal/services/billing"
 	payment "pay-langgan/internal/services/payment"
 	"pay-langgan/internal/utils"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -52,8 +51,8 @@ func (h *EmailHandler) AppearancePreview(c echo.Context) error {
 }
 
 func (h *EmailHandler) Status(c echo.Context) error {
-	id, e := strconv.Atoi(c.Param("id"))
-	if e != nil || id < 1 {
+	id, e := utils.ParseID(c.Param("id"))
+	if e != nil {
 		return utils.BadRequest(c, "invalid invoice id")
 	}
 	result, e := h.Invoice.EmailStatus(c.Request().Context(), id, middlewares.GetBusinessID(c))
@@ -67,8 +66,8 @@ func (h *EmailHandler) Queue(c echo.Context) error {
 	if h.Config.EmailDeliveryMode == "disabled" {
 		return utils.BadRequest(c, "Invoice email delivery is disabled")
 	}
-	id, e := strconv.Atoi(c.Param("id"))
-	if e != nil || id < 1 {
+	id, e := utils.ParseID(c.Param("id"))
+	if e != nil {
 		return utils.BadRequest(c, "invalid invoice id")
 	}
 	result, e := h.Invoice.QueueEmail(c.Request().Context(), id, middlewares.GetBusinessID(c))
@@ -88,8 +87,8 @@ func emailError(c echo.Context, e error) error {
 }
 func (h *EmailHandler) Preview(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	id, e := strconv.Atoi(c.Param("id"))
-	if e != nil || id < 1 {
+	id, e := utils.ParseID(c.Param("id"))
+	if e != nil {
 		return utils.BadRequest(c, "invalid invoice id")
 	}
 	biz := middlewares.GetBusinessID(c)

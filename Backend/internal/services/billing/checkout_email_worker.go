@@ -30,10 +30,10 @@ func (s *InvoiceService) RunCheckoutEmailBatch(ctx context.Context, cfg *config.
 	}
 	for count := 0; count < 20; count++ {
 		var job struct {
-			ID           int             `db:"id"`
+			ID           string          `db:"id"`
 			Event        string          `db:"event_type"`
 			Snapshot     json.RawMessage `db:"snapshot"`
-			InvoiceID    *int            `db:"invoice_id"`
+			InvoiceID    *string         `db:"invoice_id"`
 			BusinessID   string          `db:"business_id"`
 			CustomerName string          `db:"customer_name"`
 			Business     string          `db:"business_name"`
@@ -42,7 +42,7 @@ func (s *InvoiceService) RunCheckoutEmailBatch(ctx context.Context, cfg *config.
 			Token        string          `db:"public_token"`
 			Attempts     int             `db:"attempts"`
 		}
-		rows, err := s.db.QueryxContext(ctx, `UPDATE checkout_email_deliveries SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '2 minutes' WHERE id=(SELECT id FROM checkout_email_deliveries WHERE status IN ('queued','sending') AND next_attempt_at<=NOW() AND attempts<5 ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,event_type,snapshot,invoice_id,business_id,business_name,customer_name,recipient,settings,public_token,attempts`)
+		rows, err := s.db.QueryxContext(ctx, `UPDATE checkout_email_deliveries SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '2 minutes' WHERE id=(SELECT id FROM checkout_email_deliveries WHERE status IN ('queued','sending') AND next_attempt_at<=NOW() AND attempts<5 ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,event_type,snapshot,invoice_id,business_id,business_name,customer_name,recipient,settings,public_token,attempts`)
 		if err != nil {
 			return err
 		}
@@ -135,10 +135,10 @@ func (s *InvoiceService) RunCheckoutEmailBatch(ctx context.Context, cfg *config.
 			status = "previewed"
 			err = os.MkdirAll(cfg.EmailPreviewDir, 0700)
 			if err == nil {
-				err = os.WriteFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("checkout-%d.html", job.ID)), []byte(body), 0600)
+				err = os.WriteFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("checkout-%s.html", job.ID)), []byte(body), 0600)
 			}
 		} else if err == nil {
-			err = mailer.Send(ctx, cfg, job.Recipient, reply, subject, body, fmt.Sprintf("checkout-%d", job.ID))
+			err = mailer.Send(ctx, cfg, job.Recipient, reply, subject, body, fmt.Sprintf("checkout-%s", job.ID))
 		}
 		if err != nil {
 			status = "queued"

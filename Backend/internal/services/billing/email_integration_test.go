@@ -71,12 +71,12 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		}
 	}
 
-	exec(t, `INSERT INTO businesses(id,name,meta) VALUES ('test','Kelana','{"invoice":{"auto_send":true,"email_subject":"Invoice {{invoice_number}}"}}'),('other','Other','{}');
- INSERT INTO services(id,business_id,name) VALUES(1,'test','Workspace');
- INSERT INTO products(id,service_id,name) VALUES(1,1,'Desk');
- INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES(1,1,'Professional',100000,'monthly');
- INSERT INTO customers(id,business_id,name,email) VALUES(1,'test','Customer','customer@kelana.invalid');
- INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date,billing_cycle,billing_anchor) VALUES(1,1,1,'active','2026-10-01','monthly','2026-10-01');`)
+	exec(t, `INSERT INTO businesses(id,name,meta) VALUES ('b4e3c702-c7fa-595f-a950-3a764254372b','Kelana','{"invoice":{"auto_send":true,"email_subject":"Invoice {{invoice_number}}"}}'),('262acc66-6817-5440-bee6-6a5fbe4a2aba','Other','{}');
+ INSERT INTO services(id,business_id,name) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Workspace');
+ INSERT INTO products(id,service_id,name) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Desk');
+ INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Professional',100000,'monthly');
+ INSERT INTO customers(id,business_id,name,email) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Customer','customer@kelana.invalid');
+ INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date,billing_cycle,billing_anchor) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','active','2026-10-01','monthly','2026-10-01');`)
 	ctx := context.Background()
 	repo := billingrepo.NewInvoiceRepository(db)
 	svc := billing.NewInvoiceService(db, repo)
@@ -85,7 +85,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv, err := billing.IssueInvoiceContext(ctx, tx, repo, 1, start, start.AddDate(0, 1, 0), "monthly", true)
+	inv, err := billing.IssueInvoiceContext(ctx, tx, repo, "00000000-0000-4000-8000-000000000001", start, start.AddDate(0, 1, 0), "monthly", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,14 +102,14 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv, err = billing.IssueInvoiceContext(ctx, tx, repo, 1, start, start.AddDate(0, 1, 0), "monthly", true)
+	inv, err = billing.IssueInvoiceContext(ctx, tx, repo, "00000000-0000-4000-8000-000000000001", start, start.AddDate(0, 1, 0), "monthly", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = svc.QueueEmail(ctx, inv.ID, "other"); !errors.Is(err, utils.ErrNotFound) {
+	if _, err = svc.QueueEmail(ctx, inv.ID, "262acc66-6817-5440-bee6-6a5fbe4a2aba"); !errors.Is(err, utils.ErrNotFound) {
 		t.Fatal("tenant access allowed", err)
 	}
 	var wg sync.WaitGroup
@@ -117,7 +117,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, e := svc.QueueEmail(ctx, inv.ID, "test"); e != nil {
+			if _, e := svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b"); e != nil {
 				t.Error(e)
 			}
 		}()
@@ -128,16 +128,17 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		t.Fatal("duplicate jobs")
 	}
 	cfg.EmailDeliveryMode = "preview"
+	cfg.EmailRendererURL = ""
 	cfg.EmailPreviewDir = t.TempDir()
 	cfg.APIPublicURL = "https://backend.kelana.invalid"
 	if err = svc.RunEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	state, err := svc.EmailStatus(ctx, inv.ID, "test")
+	state, err := svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil || state.Status != "previewed" || state.SentAt != nil {
 		t.Fatal("preview claimed sent", state, err)
 	}
-	content, err := os.ReadFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("invoice-%d.html", inv.ID)))
+	content, err := os.ReadFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("invoice-%s.html", inv.ID)))
 	if err != nil || !strings.Contains(string(content), "Rp 100.000") {
 		t.Fatal("preview file invalid", err)
 	}
@@ -147,8 +148,8 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if err = db.Get(&snapshot, `SELECT settings FROM invoice_email_deliveries WHERE invoice_id=$1`, inv.ID); err != nil {
 		t.Fatal(err)
 	}
-	exec(t, `UPDATE businesses SET meta=jsonb_set(meta,'{invoice,footer_note}','"edited after queue"') WHERE id='test'`)
-	if err = svc.EmailPreviewSettings(ctx, inv.ID, "test", &previewName, &previewCustomer, &previewSettings); err != nil {
+	exec(t, `UPDATE businesses SET meta=jsonb_set(meta,'{invoice,footer_note}','"edited after queue"') WHERE id='b4e3c702-c7fa-595f-a950-3a764254372b'`)
+	if err = svc.EmailPreviewSettings(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b", &previewName, &previewCustomer, &previewSettings); err != nil {
 		t.Fatal(err)
 	}
 	if string(snapshot) != string(previewSettings) || previewName == "" || previewCustomer == "" {
@@ -163,9 +164,9 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if _, _, _, err = svc.PublicEmailInvoice(ctx, token); !errors.Is(err, utils.ErrNotFound) {
 		t.Fatal("expired link allowed")
 	}
-	exec(t, `UPDATE businesses SET meta='{"invoice":{"auto_send":false}}' WHERE id='test'`)
+	exec(t, `UPDATE businesses SET meta='{"invoice":{"auto_send":false}}' WHERE id='b4e3c702-c7fa-595f-a950-3a764254372b'`)
 	tx, _ = db.BeginTxx(ctx, nil)
-	_, err = billing.IssueInvoiceContext(ctx, tx, repo, 1, start.AddDate(0, 1, 0), start.AddDate(0, 2, 0), "monthly", false)
+	_, err = billing.IssueInvoiceContext(ctx, tx, repo, "00000000-0000-4000-8000-000000000001", start.AddDate(0, 1, 0), start.AddDate(0, 2, 0), "monthly", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,8 +176,8 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		t.Fatal("auto off ignored")
 	}
 	// An explicitly retried preview uses the current business settings and recipient.
-	exec(t, `UPDATE customers SET email='updated@kelana.invalid' WHERE id=1`)
-	state, err = svc.QueueEmail(ctx, inv.ID, "test")
+	exec(t, `UPDATE customers SET email='updated@kelana.invalid' WHERE id='00000000-0000-4000-8000-000000000001'`)
+	state, err = svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil || state.Recipient != "updated@kelana.invalid" || state.Status != "queued" {
 		t.Fatal("retry stale", state, err)
 	}
@@ -188,7 +189,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if err = svc.RunEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	state, _ = svc.EmailStatus(ctx, inv.ID, "test")
+	state, _ = svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if state.Status != "queued" || state.LastError == nil {
 		t.Fatal("failure retry missing")
 	}
@@ -196,7 +197,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if err = svc.RunEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	state, _ = svc.EmailStatus(ctx, inv.ID, "test")
+	state, _ = svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if state.Status != "failed" {
 		t.Fatal("final lease stuck")
 	}

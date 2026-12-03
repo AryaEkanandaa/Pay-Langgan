@@ -76,7 +76,7 @@ func (s *SubscriptionService) List(businessID string, page, limit int, status, s
 	return s.subRepo.FindAllByBusinessID(businessID, page, limit, status, search)
 }
 
-func (s *SubscriptionService) GetDetail(id int, businessID string) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) GetDetail(id string, businessID string) (*models.SubscriptionDetailResponse, error) {
 	sub, err := s.subRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -88,13 +88,13 @@ func (s *SubscriptionService) GetDetail(id int, businessID string) (*models.Subs
 	return s.buildDetailResponse(sub, businessID)
 }
 
-func (s *SubscriptionService) Create(businessID string, userID int, req models.CreateSubscriptionRequest) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) Create(businessID string, userID string, req models.CreateSubscriptionRequest) (*models.SubscriptionDetailResponse, error) {
 	req.CouponCode = strings.TrimSpace(req.CouponCode)
-	if req.CustomerID < 1 || req.PlanID < 1 {
+	if !utils.IsID(req.CustomerID) || !utils.IsID(req.PlanID) {
 		return nil, utils.ErrBadRequest
 	}
 	for _, addOn := range req.AddOns {
-		if addOn.AddOnID < 1 || addOn.Quantity < 1 {
+		if !utils.IsID(addOn.AddOnID) || addOn.Quantity < 1 {
 			return nil, utils.ErrBadRequest
 		}
 	}
@@ -148,10 +148,10 @@ func (s *SubscriptionService) Create(businessID string, userID int, req models.C
 	for _, a := range req.AddOns {
 		addOn, err := s.addOnRepo.FindByIDAndBusinessID(a.AddOnID, businessID)
 		if err != nil {
-			return nil, fmt.Errorf("find add-on %d: %w", a.AddOnID, err)
+			return nil, fmt.Errorf("find add-on %s: %w", a.AddOnID, err)
 		}
 		if addOn == nil {
-			return nil, fmt.Errorf("add-on %d not found", a.AddOnID)
+			return nil, fmt.Errorf("add-on %s not found", a.AddOnID)
 		}
 
 		if addOn.BillingCycle != plan.BillingCycle {
@@ -164,7 +164,7 @@ func (s *SubscriptionService) Create(businessID string, userID int, req models.C
 			Quantity:       a.Quantity,
 		}
 		if err := s.subAddOnRepo.Upsert(tx, item); err != nil {
-			return nil, fmt.Errorf("upsert add-on %d: %w", a.AddOnID, err)
+			return nil, fmt.Errorf("upsert add-on %s: %w", a.AddOnID, err)
 		}
 	}
 
@@ -206,13 +206,18 @@ func (s *SubscriptionService) Create(businessID string, userID int, req models.C
 		}
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "create_subscription",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)

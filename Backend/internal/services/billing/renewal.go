@@ -26,7 +26,7 @@ type RenewalResult struct {
 	Failures        []RenewalFailure `json:"failures"`
 }
 type RenewalFailure struct {
-	SubscriptionID int    `json:"subscription_id"`
+	SubscriptionID string `json:"subscription_id"`
 	Error          string `json:"error"`
 }
 
@@ -43,14 +43,14 @@ func (s *RenewalService) Run(ctx context.Context, at time.Time, limit int) (Rene
 	if err != nil {
 		return result, err
 	}
-	skipped := []int{}
+	skipped := []string{}
 	for attempt := 0; attempt < limit; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
 		id, found, err := s.renewOne(ctx, at, skipped)
 		if err != nil {
-			if id == 0 {
+			if id == "" {
 				return result, err
 			}
 			skipped = append(skipped, id)
@@ -65,10 +65,10 @@ func (s *RenewalService) Run(ctx context.Context, at time.Time, limit int) (Rene
 	return result, nil
 }
 
-func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []int) (int, bool, error) {
+func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []string) (string, bool, error) {
 	tx, err := s.db.BeginTxx(ctx, &sql.TxOptions{})
 	if err != nil {
-		return 0, false, err
+		return "", false, err
 	}
 	defer tx.Rollback()
 	query := `SELECT id, status, next_billing_date, billing_anchor, billing_cycle FROM subscriptions
@@ -81,21 +81,21 @@ func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []i
 	query += ` ORDER BY next_billing_date, id LIMIT 1 FOR UPDATE SKIP LOCKED`
 	query, args, err = sqlx.In(query, args...)
 	if err != nil {
-		return 0, false, err
+		return "", false, err
 	}
 	var sub struct {
 		Status string    `db:"status"`
-		ID     int       `db:"id"`
+		ID     string    `db:"id"`
 		Start  time.Time `db:"next_billing_date"`
 		Anchor time.Time `db:"billing_anchor"`
 		Cycle  string    `db:"billing_cycle"`
 	}
 	err = tx.GetContext(ctx, &sub, tx.Rebind(query), args...)
 	if err == sql.ErrNoRows {
-		return 0, false, nil
+		return "", false, nil
 	}
 	if err != nil {
-		return 0, false, err
+		return "", false, err
 	}
 	end, err := NextPeriod(sub.Anchor, sub.Start, sub.Cycle)
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []i
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO audit_logs (business_id, action, entity_type, entity_id, new_value)
   SELECT c.business_id, 'renew_subscription', 'subscription', s.id::text,
-   jsonb_build_object('invoice_id', $2::int, 'period_start', $3::text, 'period_end', $4::text)
+   jsonb_build_object('invoice_id', $2::uuid, 'period_start', $3::text, 'period_end', $4::text)
   FROM subscriptions s JOIN customers c ON c.id = s.customer_id WHERE s.id = $1`, sub.ID, invoice.ID, sub.Start.Format(time.RFC3339Nano), end.Format(time.RFC3339Nano))
 	if err != nil {
 		return sub.ID, false, err

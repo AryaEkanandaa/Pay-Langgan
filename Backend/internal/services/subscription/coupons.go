@@ -9,7 +9,7 @@ import (
 	"pay-langgan/internal/utils"
 )
 
-func (s *SubscriptionService) ApplyCoupon(id int, businessID string, userID int, couponCode string) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) ApplyCoupon(id string, businessID string, userID string, couponCode string) (*models.SubscriptionDetailResponse, error) {
 	couponCode = strings.TrimSpace(couponCode)
 	if couponCode == "" {
 		return nil, utils.ErrBadRequest
@@ -62,13 +62,18 @@ func (s *SubscriptionService) ApplyCoupon(id int, businessID string, userID int,
 		return nil, fmt.Errorf("update coupon usage: %w", err)
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "apply_subscription_coupon",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)
@@ -81,7 +86,7 @@ func (s *SubscriptionService) ApplyCoupon(id int, businessID string, userID int,
 	return s.buildDetailResponse(sub, businessID)
 }
 
-func (s *SubscriptionService) RemoveCoupon(id int, businessID string, userID int, couponID int) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) RemoveCoupon(id string, businessID string, userID string, couponID string) (*models.SubscriptionDetailResponse, error) {
 	tx, err := s.db.Beginx()
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)
@@ -115,13 +120,18 @@ func (s *SubscriptionService) RemoveCoupon(id int, businessID string, userID int
 		return nil, fmt.Errorf("update coupon usage: %w", err)
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "remove_subscription_coupon",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)

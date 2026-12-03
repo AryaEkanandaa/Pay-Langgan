@@ -8,7 +8,7 @@ import (
 	"pay-langgan/internal/utils"
 )
 
-func (s *SubscriptionService) Cancel(id int, businessID string, userID int, reason string) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) Cancel(id string, businessID string, userID string, reason string) (*models.SubscriptionDetailResponse, error) {
 	tx, err := s.db.Beginx()
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)
@@ -40,13 +40,18 @@ func (s *SubscriptionService) Cancel(id int, businessID string, userID int, reas
 		return nil, fmt.Errorf("update status: %w", err)
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "cancel_subscription",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)
@@ -59,7 +64,7 @@ func (s *SubscriptionService) Cancel(id int, businessID string, userID int, reas
 	return s.buildDetailResponse(sub, businessID)
 }
 
-func (s *SubscriptionService) Pause(id int, businessID string, userID int, reason string) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) Pause(id string, businessID string, userID string, reason string) (*models.SubscriptionDetailResponse, error) {
 	tx, err := s.db.Beginx()
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)
@@ -89,13 +94,18 @@ func (s *SubscriptionService) Pause(id int, businessID string, userID int, reaso
 		return nil, fmt.Errorf("update status: %w", err)
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "pause_subscription",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)
@@ -108,7 +118,7 @@ func (s *SubscriptionService) Pause(id int, businessID string, userID int, reaso
 	return s.buildDetailResponse(sub, businessID)
 }
 
-func (s *SubscriptionService) Resume(id int, businessID string, userID int) (*models.SubscriptionDetailResponse, error) {
+func (s *SubscriptionService) Resume(id string, businessID string, userID string) (*models.SubscriptionDetailResponse, error) {
 	tx, err := s.db.Beginx()
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)
@@ -139,13 +149,18 @@ func (s *SubscriptionService) Resume(id int, businessID string, userID int) (*mo
 		return nil, fmt.Errorf("update status: %w", err)
 	}
 
-	entityID := fmt.Sprintf("%d", sub.ID)
+	label, err := subscriptionAuditLabel(tx, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{
 		BusinessID: businessID,
 		UserID:     &userID,
 		Action:     "resume_subscription",
 		EntityType: "subscription",
 		EntityID:   &entityID,
+		NewValue:   label,
 	}
 	if err := s.auditLogRepo.Create(tx, auditLog); err != nil {
 		return nil, fmt.Errorf("create audit log: %w", err)

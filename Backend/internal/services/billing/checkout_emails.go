@@ -25,8 +25,8 @@ type trialEmailSnapshot struct {
 
 // QueuePaymentConfirmation must run in the same transaction as verified payment.
 // A distinct key from invoice-issued email permits exactly one receipt per invoice.
-func QueuePaymentConfirmation(ctx context.Context, tx *sqlx.Tx, invoiceID int) error {
-	var subscriptionID int
+func QueuePaymentConfirmation(ctx context.Context, tx *sqlx.Tx, invoiceID string) error {
+	var subscriptionID string
 	if err := tx.GetContext(ctx, &subscriptionID, `SELECT subscription_id FROM invoices WHERE id=$1 AND status='paid'`, invoiceID); err != nil {
 		return err
 	}
@@ -35,8 +35,8 @@ func QueuePaymentConfirmation(ctx context.Context, tx *sqlx.Tx, invoiceID int) e
 
 // A definitive failed charge keeps the invoice pending and sends one
 // actionable notice per invoice. A later successful charge supersedes it.
-func QueuePaymentFailure(ctx context.Context, tx *sqlx.Tx, invoiceID int, code string) error {
-	var subscriptionID int
+func QueuePaymentFailure(ctx context.Context, tx *sqlx.Tx, invoiceID string, code string) error {
+	var subscriptionID string
 	if err := tx.GetContext(ctx, &subscriptionID, `SELECT subscription_id FROM invoices WHERE id=$1 AND status='pending'`, invoiceID); err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func QueuePaymentFailure(ctx context.Context, tx *sqlx.Tx, invoiceID int, code s
 	return queueCheckoutEmail(ctx, tx, "payment_failed", subscriptionID, &invoiceID, snapshot)
 }
 
-func QueueTrialConfirmation(ctx context.Context, tx *sqlx.Tx, subscriptionID int, amount float64, items []models.SubscriptionPreviewItem) error {
+func QueueTrialConfirmation(ctx context.Context, tx *sqlx.Tx, subscriptionID string, amount float64, items []models.SubscriptionPreviewItem) error {
 	var snapshot trialEmailSnapshot
 	if err := tx.QueryRowContext(ctx, `SELECT p.name,s.billing_cycle,s.trial_ends_at,COALESCE(a.enabled,FALSE),COALESCE(pm.provider,'')
  FROM subscriptions s JOIN plans p ON p.id=s.plan_id
@@ -69,7 +69,7 @@ func QueueTrialConfirmation(ctx context.Context, tx *sqlx.Tx, subscriptionID int
 	return queueCheckoutEmail(ctx, tx, "trial_started", subscriptionID, nil, raw)
 }
 
-func queueCheckoutEmail(ctx context.Context, tx *sqlx.Tx, event string, subscriptionID int, invoiceID *int, snapshot json.RawMessage) error {
+func queueCheckoutEmail(ctx context.Context, tx *sqlx.Tx, event string, subscriptionID string, invoiceID *string, snapshot json.RawMessage) error {
 	var owner struct {
 		BusinessID string          `db:"business_id"`
 		Business   string          `db:"business_name"`
