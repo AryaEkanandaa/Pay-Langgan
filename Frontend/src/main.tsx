@@ -5,13 +5,16 @@ import './index.css'
 import App from './App.tsx'
 import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
+import RoutedErrorBoundary from './components/system/ErrorBoundary'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <ThemeProvider>
         <AuthProvider>
-          <App />
+          <RoutedErrorBoundary>
+            <App />
+          </RoutedErrorBoundary>
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>

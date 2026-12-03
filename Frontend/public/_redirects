@@ -1,0 +1,3 @@
+# Netlify: serve the app for every path that is not a real file,
+# so /dashboard/... does not return 404 on refresh.
+/*    /index.html   200

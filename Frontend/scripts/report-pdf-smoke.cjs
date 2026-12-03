@@ -11,9 +11,20 @@ const compiled = ts.transpileModule(source, {
 let downloadedBlob
 let downloadedName
 const exportsObject = {}
+// reportPdf imports ./dashboardPeriod; load the real module the same way.
+const loadTsModule = path => {
+  const output = ts.transpileModule(fs.readFileSync(path, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const moduleExports = {}
+  new Function('exports', 'require', output)(moduleExports, () => ({}))
+  return moduleExports
+}
+const dashboardPeriod = loadTsModule('src/lib/dashboardPeriod.ts')
 const mockRequire = id => {
     if (id === 'pdf-lib') return pdfLib
     if (id === './format') return { formatCurrency: value => `Rp${Number(value).toLocaleString('id-ID')}` }
+    if (id === './dashboardPeriod') return dashboardPeriod
     throw new Error(`Unexpected import: ${id}`)
   }
 const mockURL = { createObjectURL: blob => { downloadedBlob = blob; return 'blob:test' }, revokeObjectURL: () => {} }
