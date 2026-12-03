@@ -245,8 +245,9 @@ const visuals = [TrialVisual, InvoiceVisual, EmailVisual, PaidVisual, RenewVisua
 
 /**
  * On wide screens the whole section (heading, steps and the visual) is pinned
- * for one screen while the page scrolls through the five steps; the track
- * around it supplies the scroll distance. On small screens it is a plain
+ * for one screen while the page scrolls through the five steps. The track is
+ * one screen tall per step and carries a snap point per step, so one scroll
+ * moves exactly one step. On small screens it is a plain
  * stacked list with each step's visual inline.
  */
 export default function HowItWorks() {
@@ -255,8 +256,10 @@ export default function HowItWorks() {
   const { scrollYProgress } = useScroll({ target: trackRef, offset: ['start start', 'end end'] })
   const fill = useSpring(scrollYProgress, { stiffness: 120, damping: 24 })
 
+  // The track is one screen per step, with a snap point at each screen, so
+  // progress 0, 1/4, 2/4... lands exactly on a step.
   useMotionValueEvent(scrollYProgress, 'change', (latest) => {
-    setActive(Math.min(steps.length - 1, Math.max(0, Math.floor(latest * steps.length))))
+    setActive(Math.min(steps.length - 1, Math.max(0, Math.round(latest * (steps.length - 1)))))
   })
 
   const ActiveVisual = visuals[active]
@@ -264,6 +267,14 @@ export default function HowItWorks() {
   return (
     <section id="cara-kerja" className="lp-how">
       <div ref={trackRef} className="lp-how-track">
+        {steps.map((step, index) => (
+          <span
+            key={step.title}
+            className="lp-how-snap"
+            style={{ top: `${index * 100}vh` }}
+            aria-hidden="true"
+          />
+        ))}
         <div className="lp-how-sticky">
           <div className="lp-wrap lp-how-inner">
             <div className="lp-section-head">

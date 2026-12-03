@@ -3,13 +3,14 @@ import LandingNav from '../components/landing/LandingNav'
 import Hero from '../components/landing/Hero'
 import HowItWorks from '../components/landing/HowItWorks'
 import Features from '../components/landing/Features'
-import Security from '../components/landing/Security'
 import Pricing from '../components/landing/Pricing'
-import PaymentMarquee from '../components/landing/PaymentMarquee'
 import { FinalCta, LandingFooter } from '../components/landing/FinalCta'
+import useSectionSnap from '../components/landing/useSectionSnap'
 import '../components/landing/landing.css'
 
 export default function Home() {
+  useSectionSnap()
+
   return (
     // reducedMotion="user": with the OS setting on, Motion skips transforms
     // and shows every section in its final state.
@@ -20,12 +21,12 @@ export default function Home() {
           <Hero />
           <HowItWorks />
           <Features />
-          <Security />
           <Pricing />
-          <PaymentMarquee />
-          <FinalCta />
+          <div className="lp-end lp-snap">
+            <FinalCta />
+            <LandingFooter />
+          </div>
         </main>
-        <LandingFooter />
       </div>
     </MotionConfig>
   )

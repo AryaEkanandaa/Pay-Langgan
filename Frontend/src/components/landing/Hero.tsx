@@ -194,7 +194,7 @@ function HeroInvoice() {
 
 export default function Hero() {
   return (
-    <section className="lp-hero">
+    <section className="lp-hero lp-snap">
       <div className="lp-backdrop" aria-hidden="true">
         <div className="lp-grid" />
         <span className="lp-glow is-1" />

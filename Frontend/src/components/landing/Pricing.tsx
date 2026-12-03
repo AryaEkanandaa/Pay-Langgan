@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { ArrowRight, Check } from 'lucide-react'
 import { CountUp, ease, Magnetic, Reveal, WordsReveal } from './motion'
+import BusinessMarquee from './PaymentMarquee'
 
 const included = [
   'Katalog layanan, produk, paket, dan add-on',
@@ -16,7 +17,7 @@ const included = [
 
 export default function Pricing() {
   return (
-    <section id="harga" className="lp-pricing">
+    <section id="harga" className="lp-pricing lp-snap">
       <div className="lp-wrap">
         <div className="lp-section-head is-center">
           <span className="lp-kicker">Harga</span>
@@ -82,6 +83,9 @@ export default function Pricing() {
           </div>
         </Reveal>
       </div>
+      <Reveal delay={0.2}>
+        <BusinessMarquee />
+      </Reveal>
     </section>
   )
 }

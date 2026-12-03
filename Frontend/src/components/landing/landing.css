@@ -774,6 +774,18 @@ html.dark .lp {
 
 /* ---------- Payment marquee ---------- */
 
+.lp-fit {
+  margin-top: 40px;
+}
+
+.lp-fit-label {
+  margin-bottom: 16px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lp-text-2);
+}
+
 .lp-flow {
   position: relative;
   padding: 24px 0 72px;
@@ -881,6 +893,22 @@ html.dark .lp {
   gap: 40px;
 }
 
+/* One invisible snap point per step (only used on wide screens). */
+.lp-how-snap {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 100vh;
+  pointer-events: none;
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .lp-how-snap {
+    display: block;
+  }
+}
+
 /* Wide screens: the whole section is one pinned screen. The track is
    tall enough for roughly one scroll "screen" per step. */
 @media (min-width: 1024px) {
@@ -888,7 +916,7 @@ html.dark .lp {
     padding: 0;
   }
   .lp-how-track {
-    height: 480vh;
+    height: 500vh;
   }
   .lp-how-sticky {
     position: sticky;
@@ -1184,25 +1212,30 @@ html.dark .lp-ring-fill {
   }
 }
 
+/* Desktop bento: 4 columns, two rows.
+   Row 1: subscription (2), revenue (1), team (1)
+   Row 2: email (1), payments (1), security (2) */
 @media (min-width: 1024px) {
   .lp-bento {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
-  .lp-tile-cell.is-wide {
-    grid-column: span 4;
-  }
-  .lp-tile-cell.is-narrow {
-    grid-column: span 2;
-  }
-  .lp-tile-cell.is-third {
+}
+
+@media (min-width: 768px) {
+  .lp-tile-cell.is-span-2 {
     grid-column: span 2;
   }
 }
 
-@media (min-width: 768px) and (max-width: 1023px) {
-  .lp-tile-cell.is-wide {
-    grid-column: span 2;
-  }
+.lp-tile-cell.is-security .lp-tile {
+  border-color: rgba(31, 122, 77, 0.32);
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(31, 122, 77, 0.08), transparent 60%),
+    var(--lp-surface);
+}
+
+.lp-tile-cell.is-security .lp-h3 {
+  color: var(--lp-text);
 }
 
 .lp-tile-cell {
@@ -1393,6 +1426,16 @@ html.dark .lp-sub-actions span.is-danger {
   margin-top: 14px;
 }
 
+.lp-list-item > .lp-role {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.lp-list-item > .lp-role + .lp-muted {
+  min-width: 0;
+  text-align: right;
+}
+
 .lp-role {
   padding: 4px 10px;
   border-radius: 8px;
@@ -1403,37 +1446,6 @@ html.dark .lp-sub-actions span.is-danger {
 }
 
 /* ---------- Security ---------- */
-
-.lp-security {
-  position: relative;
-  padding: 24px 0 72px;
-}
-
-.lp-security-card {
-  display: grid;
-  gap: 40px;
-  padding: 28px;
-  background: var(--lp-surface-solid);
-}
-
-@media (min-width: 960px) {
-  .lp-security-card {
-    grid-template-columns: 0.95fr 1.05fr;
-    align-items: center;
-    gap: 56px;
-    padding: 56px;
-  }
-}
-
-.lp-security-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.lp-security-copy .lp-kicker {
-  color: var(--lp-paid);
-}
 
 .lp-sep {
   display: grid;
@@ -1675,6 +1687,11 @@ html.dark .lp-sub-actions span.is-danger {
 
 /* ---------- Final CTA + footer ---------- */
 
+.lp-end {
+  display: flex;
+  flex-direction: column;
+}
+
 .lp-cta {
   position: relative;
   padding: 40px 0 96px;
@@ -1786,5 +1803,120 @@ html.dark .lp-sub-actions span.is-danger {
   }
   .lp-marquee-row {
     overflow-x: auto;
+  }
+}
+
+/* ---------- Section-by-section scrolling (large screens) ----------
+   Each section fills one screen; useSectionSnap moves one section (or one
+   how-it-works step) per scroll. Phones and short windows scroll freely. */
+
+@media (min-width: 1024px) and (min-height: 640px) {
+  .lp-hero,
+  .lp-features,
+  .lp-pricing {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 88px 0 28px;
+  }
+
+  .lp-hero-grid {
+    width: 100%;
+  }
+
+  .lp-features .lp-section-head,
+  .lp-pricing .lp-section-head {
+    margin-bottom: 24px;
+  }
+
+  .lp-tile {
+    gap: 12px;
+    padding: 16px 18px;
+  }
+
+  /* The bento has to fit one screen: one-line heading, tighter visuals. */
+  .lp-features .lp-h2 {
+    font-size: clamp(28px, 2.6vw, 38px);
+  }
+
+  .lp-features .lp-section-head {
+    margin-bottom: 18px;
+  }
+
+  .lp-features .lp-bento {
+    gap: 12px;
+  }
+
+  .lp-features .lp-body {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .lp-sub-panel {
+    padding: 12px 14px;
+  }
+
+  .lp-sub-actions {
+    display: none;
+  }
+
+  .lp-bars {
+    height: 64px;
+  }
+
+  .lp-sep-panel {
+    padding: 12px 14px;
+  }
+
+  .lp-features .lp-list {
+    gap: 6px;
+  }
+
+  .lp-features .lp-sep-panel ul {
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .lp-features .lp-sep-panel li {
+    min-height: 30px;
+    padding: 5px 10px;
+  }
+
+  .lp-features .lp-sub-panel .lp-sub-rows {
+    margin-top: 10px;
+  }
+
+  .lp-features .lp-list-item {
+    padding: 6px 10px;
+  }
+
+  .lp-features,
+  .lp-pricing {
+    padding-top: 80px;
+    padding-bottom: 16px;
+  }
+
+  .lp-price-card {
+    padding: 32px 40px;
+  }
+
+  .lp-fit {
+    margin-top: 18px;
+  }
+
+  .lp-pricing .lp-section-head {
+    margin-bottom: 18px;
+  }
+
+  .lp-end {
+    min-height: 100vh;
+  }
+
+  .lp-end .lp-cta {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    padding: 96px 0 40px;
   }
 }

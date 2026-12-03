@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import StatusStamp from '../ui/StatusStamp'
 import { example } from './data'
 import { CountUp, ease, SpotlightCard, WordsReveal } from './motion'
+import SeparationVisual from './Security'
 
 function Tile({
   className,
@@ -74,7 +75,7 @@ const roles = [
 
 export default function Features() {
   return (
-    <section id="fitur" className="lp-features">
+    <section id="fitur" className="lp-features lp-snap">
       <div className="lp-wrap">
         <div className="lp-section-head">
           <span className="lp-kicker">Fitur</span>
@@ -84,7 +85,7 @@ export default function Features() {
         <div className="lp-bento">
           <Tile
             index={0}
-            className="lp-tile-cell is-wide"
+            className="lp-tile-cell is-span-2"
             title="Detail langganan"
             body="Tambah add-on, pasang kupon, jeda, atau batalkan langganan dari satu halaman."
           >
@@ -127,7 +128,7 @@ export default function Features() {
 
           <Tile
             index={1}
-            className="lp-tile-cell is-narrow"
+            className="lp-tile-cell is-span-1"
             title="Pendapatan"
             body="Pendapatan berulang per bulan, dengan laporan yang bisa diunduh."
           >
@@ -151,7 +152,23 @@ export default function Features() {
 
           <Tile
             index={2}
-            className="lp-tile-cell is-third"
+            className="lp-tile-cell is-span-1"
+            title="Tim dengan peran"
+            body="Setiap anggota tim hanya melihat bagian yang menjadi tugasnya."
+          >
+            <StaggerList>
+              {roles.map((item) => (
+                <Fragment key={item.role}>
+                  <span className="lp-role">{item.role}</span>
+                  <span className="lp-muted">{item.sees}</span>
+                </Fragment>
+              ))}
+            </StaggerList>
+          </Tile>
+
+          <Tile
+            index={0}
+            className="lp-tile-cell is-span-1"
             title="Email pelanggan"
             body="Tagihan, pengingat, dan pembayaran gagal tercatat lengkap."
           >
@@ -174,8 +191,8 @@ export default function Features() {
           </Tile>
 
           <Tile
-            index={3}
-            className="lp-tile-cell is-third"
+            index={1}
+            className="lp-tile-cell is-span-1"
             title="Pembayaran"
             body="Transaksi dari Xendit dan Midtrans terkumpul di satu tabel."
           >
@@ -197,20 +214,14 @@ export default function Features() {
             </StaggerList>
           </Tile>
 
+
           <Tile
-            index={4}
-            className="lp-tile-cell is-third"
-            title="Tim dengan peran"
-            body="Setiap anggota tim hanya melihat bagian yang menjadi tugasnya."
+            index={2}
+            className="lp-tile-cell is-span-2 is-security"
+            title="Data setiap bisnis terpisah sepenuhnya"
+            body="Pelanggan, invoice, dan pembayaran milik satu bisnis tidak pernah bisa dilihat oleh bisnis lain. Pemisahannya dijaga oleh sistem di setiap akses."
           >
-            <StaggerList>
-              {roles.map((item) => (
-                <Fragment key={item.role}>
-                  <span className="lp-role">{item.role}</span>
-                  <span className="lp-muted">{item.sees}</span>
-                </Fragment>
-              ))}
-            </StaggerList>
+            <SeparationVisual />
           </Tile>
         </div>
       </div>

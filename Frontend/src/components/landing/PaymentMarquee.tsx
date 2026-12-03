@@ -1,6 +1,5 @@
 import StatusStamp from '../ui/StatusStamp'
 import { businessRowA, businessRowB, type BusinessExample } from './data'
-import { WordsReveal } from './motion'
 
 function BusinessCard({ item }: { item: BusinessExample }) {
   return (
@@ -32,19 +31,16 @@ function Row({ items, reverse = false }: { items: BusinessExample[]; reverse?: b
 }
 
 /** Who PayLanggan fits: kinds of businesses with recurring billing. The cards
- *  are illustrations, not customers, so they name a kind of business only. */
-export default function PaymentMarquee() {
+ *  are illustrations, not customers, so they name a kind of business only.
+ *  Shown under the pricing card, in the same screen. */
+export default function BusinessMarquee() {
   return (
-    <section className="lp-flow">
-      <div className="lp-wrap">
-        <div className="lp-section-head is-center">
-          <WordsReveal text="Cocok untuk berbagai usaha dengan pembayaran berulang" className="lp-h2 is-small" />
-        </div>
-      </div>
+    <div className="lp-fit">
+      <p className="lp-fit-label">Cocok untuk berbagai usaha dengan pembayaran berulang</p>
       <div className="lp-marquee" aria-hidden="true">
         <Row items={businessRowA} />
         <Row items={businessRowB} reverse />
       </div>
-    </section>
+    </div>
   )
 }
