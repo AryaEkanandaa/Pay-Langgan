@@ -3,6 +3,7 @@ package customer
 import (
 	"fmt"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/repositories/customer"
 	"pay-langgan/internal/utils"
 	"strings"
@@ -33,7 +34,7 @@ func (s *CustomerService) GetAll(businessID string, page, limit int, search stri
 	return s.customerRepo.FindAllByBusinessID(businessID, page, limit, search, status)
 }
 
-func (s *CustomerService) GetByID(id int, businessID string) (*models.Customer, error) {
+func (s *CustomerService) GetByID(id string, businessID string) (*models.Customer, error) {
 	customer, err := s.customerRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -44,7 +45,7 @@ func (s *CustomerService) GetByID(id int, businessID string) (*models.Customer, 
 	return customer, nil
 }
 
-func (s *CustomerService) Create(businessID string, req models.CreateCustomerRequest) (*models.Customer, error) {
+func (s *CustomerService) Create(businessID string, req models.CreateCustomerRequest, actorID string) (*models.Customer, error) {
 	if req.Email != nil {
 		email := strings.ToLower(strings.TrimSpace(*req.Email))
 		req.Email = &email
@@ -65,14 +66,14 @@ func (s *CustomerService) Create(businessID string, req models.CreateCustomerReq
 		Meta:       req.Meta,
 	}
 
-	err := s.customerRepo.Create(c)
+	err := s.customerRepo.Create(c, audit.Entry(businessID, actorID, "create_customer", "customer", "", nil, models.JSONMap{"name": c.Name}))
 	if err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-func (s *CustomerService) Update(id int, businessID string, req models.UpdateCustomerRequest) (*models.Customer, error) {
+func (s *CustomerService) Update(id string, businessID string, req models.UpdateCustomerRequest, actorID string) (*models.Customer, error) {
 	c, err := s.customerRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -80,6 +81,7 @@ func (s *CustomerService) Update(id int, businessID string, req models.UpdateCus
 	if c == nil {
 		return nil, utils.ErrNotFound
 	}
+	before := c.Name
 
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
@@ -99,14 +101,14 @@ func (s *CustomerService) Update(id int, businessID string, req models.UpdateCus
 		c.Meta = req.Meta
 	}
 
-	err = s.customerRepo.Update(c)
+	err = s.customerRepo.Update(c, audit.Entry(businessID, actorID, "update_customer", "customer", c.ID, models.JSONMap{"name": before}, models.JSONMap{"name": c.Name}))
 	if err != nil {
 		return nil, err
 	}
 	return c, nil
 }
 
-func (s *CustomerService) Delete(id int, businessID string) error {
+func (s *CustomerService) Delete(id string, businessID string, actorID string) error {
 	c, err := s.customerRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return err
@@ -115,5 +117,5 @@ func (s *CustomerService) Delete(id int, businessID string) error {
 		return utils.ErrNotFound
 	}
 
-	return s.customerRepo.DeleteByIDAndBusinessID(id, businessID)
+	return s.customerRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_customer", "customer", id, models.JSONMap{"name": c.Name}, nil))
 }

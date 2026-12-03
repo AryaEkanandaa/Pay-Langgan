@@ -17,7 +17,7 @@ func TestCustomerServiceCreateValidation(t *testing.T) {
 	}
 
 	for _, req := range tests {
-		_, err := service.Create("biz-1", req)
+		_, err := service.Create("biz-1", req, "")
 		if !errors.Is(err, utils.ErrBadRequest) {
 			t.Fatalf("Create(%+v) error = %v, want bad request", req, err)
 		}

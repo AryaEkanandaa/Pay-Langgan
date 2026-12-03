@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 )
 
 type ServiceRepository struct {
@@ -45,7 +46,7 @@ func (r *ServiceRepository) FindAllByBusinessID(businessID string, page, limit i
 		dataIdx++
 	}
 
-	dataQuery += fmt.Sprintf(" ORDER BY id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
+	dataQuery += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
 	dataArgs = append(dataArgs, limit, offset)
 
 	var services []models.Service
@@ -57,7 +58,7 @@ func (r *ServiceRepository) FindAllByBusinessID(businessID string, page, limit i
 	return services, total, nil
 }
 
-func (r *ServiceRepository) FindByIDAndBusinessID(id int, businessID string) (*models.Service, error) {
+func (r *ServiceRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Service, error) {
 	query := `SELECT id, business_id, name, COALESCE(description, '') AS description, meta, created_at
 		FROM services WHERE id = $1 AND business_id = $2`
 	var service models.Service
@@ -71,7 +72,7 @@ func (r *ServiceRepository) FindByIDAndBusinessID(id int, businessID string) (*m
 	return &service, nil
 }
 
-func (r *ServiceRepository) FindByID(id int) (*models.Service, error) {
+func (r *ServiceRepository) FindByID(id string) (*models.Service, error) {
 	query := `SELECT id, business_id, name, COALESCE(description, '') AS description, meta, created_at
 		FROM services WHERE id = $1`
 	var service models.Service
@@ -85,39 +86,45 @@ func (r *ServiceRepository) FindByID(id int) (*models.Service, error) {
 	return &service, nil
 }
 
-func (r *ServiceRepository) Create(service *models.Service) error {
-	if service.Meta == nil {
-		service.Meta = make(models.JSONMap)
-	}
-	query := `INSERT INTO services (business_id, name, description, meta, created_at)
-		VALUES ($1, $2, $3, $4, NOW())
-		RETURNING id, created_at`
-	err := r.db.QueryRow(query, service.BusinessID, service.Name, service.Description, service.Meta).
-		Scan(&service.ID, &service.CreatedAt)
-	if err != nil {
-		return fmt.Errorf("create service: %w", err)
-	}
-	return nil
+func (r *ServiceRepository) Create(service *models.Service, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if service.Meta == nil {
+			service.Meta = make(models.JSONMap)
+		}
+		query := `INSERT INTO services (business_id, name, description, meta, created_at)
+			VALUES ($1, $2, $3, $4, NOW())
+			RETURNING id, created_at`
+		err := q.QueryRow(query, service.BusinessID, service.Name, service.Description, service.Meta).
+			Scan(&service.ID, &service.CreatedAt)
+		if err != nil {
+			return "", fmt.Errorf("create service: %w", err)
+		}
+		return service.ID, nil
+	})
 }
 
-func (r *ServiceRepository) Update(service *models.Service) error {
-	if service.Meta == nil {
-		service.Meta = make(models.JSONMap)
-	}
-	query := `UPDATE services SET name = $1, description = $2, meta = $3
-		WHERE id = $4 AND business_id = $5`
-	_, err := r.db.Exec(query, service.Name, service.Description, service.Meta, service.ID, service.BusinessID)
-	if err != nil {
-		return fmt.Errorf("update service: %w", err)
-	}
-	return nil
+func (r *ServiceRepository) Update(service *models.Service, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if service.Meta == nil {
+			service.Meta = make(models.JSONMap)
+		}
+		query := `UPDATE services SET name = $1, description = $2, meta = $3
+			WHERE id = $4 AND business_id = $5`
+		_, err := q.Exec(query, service.Name, service.Description, service.Meta, service.ID, service.BusinessID)
+		if err != nil {
+			return "", fmt.Errorf("update service: %w", err)
+		}
+		return service.ID, nil
+	})
 }
 
-func (r *ServiceRepository) DeleteByIDAndBusinessID(id int, businessID string) error {
-	query := `DELETE FROM services WHERE id = $1 AND business_id = $2`
-	_, err := r.db.Exec(query, id, businessID)
-	if err != nil {
-		return fmt.Errorf("delete service: %w", err)
-	}
-	return nil
+func (r *ServiceRepository) DeleteByIDAndBusinessID(id string, businessID string, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `DELETE FROM services WHERE id = $1 AND business_id = $2`
+		_, err := q.Exec(query, id, businessID)
+		if err != nil {
+			return "", fmt.Errorf("delete service: %w", err)
+		}
+		return id, nil
+	})
 }

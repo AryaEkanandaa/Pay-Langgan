@@ -2,7 +2,6 @@ package coupon
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -36,7 +35,7 @@ func (h *CouponHandler) List(c echo.Context) error {
 
 func (h *CouponHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid coupon id")
 	}
@@ -59,7 +58,7 @@ func (h *CouponHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	coup, err := h.couponService.Create(businessID, req)
+	coup, err := h.couponService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -75,7 +74,7 @@ func (h *CouponHandler) Create(c echo.Context) error {
 
 func (h *CouponHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid coupon id")
 	}
@@ -85,7 +84,7 @@ func (h *CouponHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	coup, err := h.couponService.Update(id, businessID, req)
+	coup, err := h.couponService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "coupon not found")
@@ -104,12 +103,12 @@ func (h *CouponHandler) Update(c echo.Context) error {
 
 func (h *CouponHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid coupon id")
 	}
 
-	err = h.couponService.Delete(id, businessID)
+	err = h.couponService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "coupon not found")

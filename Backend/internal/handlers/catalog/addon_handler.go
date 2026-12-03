@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -36,7 +35,7 @@ func (h *AddOnHandler) List(c echo.Context) error {
 
 func (h *AddOnHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid add-on id")
 	}
@@ -60,7 +59,7 @@ func (h *AddOnHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	addOn, err := h.addOnService.Create(businessID, req)
+	addOn, err := h.addOnService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -76,7 +75,7 @@ func (h *AddOnHandler) Create(c echo.Context) error {
 
 func (h *AddOnHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid add-on id")
 	}
@@ -86,7 +85,7 @@ func (h *AddOnHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	addOn, err := h.addOnService.Update(id, businessID, req)
+	addOn, err := h.addOnService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "add-on not found")
@@ -102,12 +101,12 @@ func (h *AddOnHandler) Update(c echo.Context) error {
 
 func (h *AddOnHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid add-on id")
 	}
 
-	err = h.addOnService.Delete(id, businessID)
+	err = h.addOnService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "add-on not found")

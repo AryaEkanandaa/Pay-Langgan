@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 )
 
 type PlanRepository struct {
@@ -51,7 +52,7 @@ func (r *PlanRepository) FindAllByBusinessID(businessID string, page, limit int,
 		dataIdx++
 	}
 
-	dataQuery += fmt.Sprintf(" ORDER BY pl.id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
+	dataQuery += fmt.Sprintf(" ORDER BY pl.created_at DESC, pl.id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
 	dataArgs = append(dataArgs, limit, offset)
 
 	var plans []models.Plan
@@ -63,7 +64,7 @@ func (r *PlanRepository) FindAllByBusinessID(businessID string, page, limit int,
 	return plans, total, nil
 }
 
-func (r *PlanRepository) FindByIDAndBusinessID(id int, businessID string) (*models.Plan, error) {
+func (r *PlanRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Plan, error) {
 	query := `SELECT pl.id, pl.public_id, pl.product_id, pl.name, pl.price, pl.billing_cycle, pl.trial_days, pl.meta, pl.created_at
 		FROM plans pl
 		JOIN products p ON p.id = pl.product_id
@@ -80,7 +81,7 @@ func (r *PlanRepository) FindByIDAndBusinessID(id int, businessID string) (*mode
 	return &plan, nil
 }
 
-func (r *PlanRepository) FindByID(id int) (*models.Plan, error) {
+func (r *PlanRepository) FindByID(id string) (*models.Plan, error) {
 	query := `SELECT id, public_id, product_id, name, price, billing_cycle, trial_days, meta, created_at
 		FROM plans WHERE id = $1`
 	var plan models.Plan
@@ -94,41 +95,47 @@ func (r *PlanRepository) FindByID(id int) (*models.Plan, error) {
 	return &plan, nil
 }
 
-func (r *PlanRepository) Create(plan *models.Plan) error {
-	if plan.Meta == nil {
-		plan.Meta = make(models.JSONMap)
-	}
-	query := `INSERT INTO plans (product_id, name, price, billing_cycle, trial_days, meta, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW())
-		RETURNING id, public_id, created_at`
-	err := r.db.QueryRow(query, plan.ProductID, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta).
-		Scan(&plan.ID, &plan.PublicID, &plan.CreatedAt)
-	if err != nil {
-		return fmt.Errorf("create plan: %w", err)
-	}
-	return nil
+func (r *PlanRepository) Create(plan *models.Plan, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if plan.Meta == nil {
+			plan.Meta = make(models.JSONMap)
+		}
+		query := `INSERT INTO plans (product_id, name, price, billing_cycle, trial_days, meta, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, NOW())
+			RETURNING id, public_id, created_at`
+		err := q.QueryRow(query, plan.ProductID, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta).
+			Scan(&plan.ID, &plan.PublicID, &plan.CreatedAt)
+		if err != nil {
+			return "", fmt.Errorf("create plan: %w", err)
+		}
+		return plan.ID, nil
+	})
 }
 
-func (r *PlanRepository) Update(plan *models.Plan) error {
-	if plan.Meta == nil {
-		plan.Meta = make(models.JSONMap)
-	}
-	query := `UPDATE plans SET name = $1, price = $2, billing_cycle = $3, trial_days = $4, meta = $5
-		WHERE id = $6`
-	_, err := r.db.Exec(query, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta, plan.ID)
-	if err != nil {
-		return fmt.Errorf("update plan: %w", err)
-	}
-	return nil
+func (r *PlanRepository) Update(plan *models.Plan, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if plan.Meta == nil {
+			plan.Meta = make(models.JSONMap)
+		}
+		query := `UPDATE plans SET name = $1, price = $2, billing_cycle = $3, trial_days = $4, meta = $5
+			WHERE id = $6`
+		_, err := q.Exec(query, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta, plan.ID)
+		if err != nil {
+			return "", fmt.Errorf("update plan: %w", err)
+		}
+		return plan.ID, nil
+	})
 }
 
-func (r *PlanRepository) DeleteByIDAndBusinessID(id int, businessID string) error {
-	query := `DELETE FROM plans pl
-		USING products p, services s
-		WHERE pl.product_id = p.id AND p.service_id = s.id AND pl.id = $1 AND s.business_id = $2`
-	_, err := r.db.Exec(query, id, businessID)
-	if err != nil {
-		return fmt.Errorf("delete plan: %w", err)
-	}
-	return nil
+func (r *PlanRepository) DeleteByIDAndBusinessID(id string, businessID string, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `DELETE FROM plans pl
+			USING products p, services s
+			WHERE pl.product_id = p.id AND p.service_id = s.id AND pl.id = $1 AND s.business_id = $2`
+		_, err := q.Exec(query, id, businessID)
+		if err != nil {
+			return "", fmt.Errorf("delete plan: %w", err)
+		}
+		return id, nil
+	})
 }

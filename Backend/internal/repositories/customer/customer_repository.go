@@ -1,11 +1,13 @@
 package customer
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/utils"
 )
 
@@ -49,7 +51,7 @@ func (r *CustomerRepository) FindAllByBusinessID(businessID string, page, limit 
 	offset := (page - 1) * limit
 	dataQuery := `SELECT c.id, c.business_id, c.name, c.email, c.contact, c.meta, c.created_at, ` + customerStatusSQL + ` AS status` + where
 	dataArgs := append([]interface{}{}, args...)
-	dataQuery += fmt.Sprintf(" ORDER BY c.id DESC LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
+	dataQuery += fmt.Sprintf(" ORDER BY c.created_at DESC, c.id DESC LIMIT $%d OFFSET $%d", argIdx, argIdx+1)
 	dataArgs = append(dataArgs, limit, offset)
 
 	var customers []models.Customer
@@ -61,7 +63,7 @@ func (r *CustomerRepository) FindAllByBusinessID(businessID string, page, limit 
 	return customers, total, nil
 }
 
-func (r *CustomerRepository) FindByIDAndBusinessID(id int, businessID string) (*models.Customer, error) {
+func (r *CustomerRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Customer, error) {
 	query := `SELECT id, business_id, name, email, contact, meta, created_at
 		FROM customers WHERE id = $1 AND business_id = $2`
 	var customer models.Customer
@@ -75,7 +77,7 @@ func (r *CustomerRepository) FindByIDAndBusinessID(id int, businessID string) (*
 	return &customer, nil
 }
 
-func (r *CustomerRepository) FindByID(id int) (*models.Customer, error) {
+func (r *CustomerRepository) FindByID(id string) (*models.Customer, error) {
 	query := `SELECT id, business_id, name, email, contact, meta, created_at
 		FROM customers WHERE id = $1`
 	var customer models.Customer
@@ -89,7 +91,7 @@ func (r *CustomerRepository) FindByID(id int) (*models.Customer, error) {
 	return &customer, nil
 }
 
-func (r *CustomerRepository) Create(customer *models.Customer) error {
+func (r *CustomerRepository) Create(customer *models.Customer, entries ...models.AuditLog) error {
 	if customer.Meta == nil {
 		customer.Meta = make(models.JSONMap)
 	}
@@ -118,10 +120,13 @@ func (r *CustomerRepository) Create(customer *models.Customer) error {
 	if err != nil {
 		return fmt.Errorf("create customer: %w", err)
 	}
+	if err = audit.RecordAll(context.Background(), tx, customer.ID, entries); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
-func (r *CustomerRepository) Update(customer *models.Customer) error {
+func (r *CustomerRepository) Update(customer *models.Customer, entries ...models.AuditLog) error {
 	if customer.Meta == nil {
 		customer.Meta = make(models.JSONMap)
 	}
@@ -152,14 +157,19 @@ func (r *CustomerRepository) Update(customer *models.Customer) error {
 	if err != nil {
 		return fmt.Errorf("update customer: %w", err)
 	}
+	if err = audit.RecordAll(context.Background(), tx, customer.ID, entries); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
-func (r *CustomerRepository) DeleteByIDAndBusinessID(id int, businessID string) error {
-	query := `DELETE FROM customers WHERE id = $1 AND business_id = $2`
-	_, err := r.db.Exec(query, id, businessID)
-	if err != nil {
-		return fmt.Errorf("delete customer: %w", err)
-	}
-	return nil
+func (r *CustomerRepository) DeleteByIDAndBusinessID(id string, businessID string, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `DELETE FROM customers WHERE id = $1 AND business_id = $2`
+		_, err := q.Exec(query, id, businessID)
+		if err != nil {
+			return "", fmt.Errorf("delete customer: %w", err)
+		}
+		return id, nil
+	})
 }

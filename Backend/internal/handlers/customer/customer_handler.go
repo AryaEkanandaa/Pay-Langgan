@@ -2,7 +2,6 @@ package customer
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -39,7 +38,7 @@ func (h *CustomerHandler) List(c echo.Context) error {
 
 func (h *CustomerHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid customer id")
 	}
@@ -63,7 +62,7 @@ func (h *CustomerHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	cust, err := h.customerService.Create(businessID, req)
+	cust, err := h.customerService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrConflict) {
 			return utils.Conflict(c, "Pelanggan dengan email ini sudah terdaftar. Gunakan data pelanggan yang ada.")
@@ -79,7 +78,7 @@ func (h *CustomerHandler) Create(c echo.Context) error {
 
 func (h *CustomerHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid customer id")
 	}
@@ -89,7 +88,7 @@ func (h *CustomerHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	cust, err := h.customerService.Update(id, businessID, req)
+	cust, err := h.customerService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrConflict) {
 			return utils.Conflict(c, "Pelanggan dengan email ini sudah terdaftar. Gunakan data pelanggan yang ada.")
@@ -108,12 +107,12 @@ func (h *CustomerHandler) Update(c echo.Context) error {
 
 func (h *CustomerHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid customer id")
 	}
 
-	err = h.customerService.Delete(id, businessID)
+	err = h.customerService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "customer not found")

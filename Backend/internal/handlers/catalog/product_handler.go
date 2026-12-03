@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -36,7 +35,7 @@ func (h *ProductHandler) List(c echo.Context) error {
 
 func (h *ProductHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid product id")
 	}
@@ -60,7 +59,7 @@ func (h *ProductHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	product, err := h.productService.Create(businessID, req)
+	product, err := h.productService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -76,7 +75,7 @@ func (h *ProductHandler) Create(c echo.Context) error {
 
 func (h *ProductHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid product id")
 	}
@@ -86,7 +85,7 @@ func (h *ProductHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	product, err := h.productService.Update(id, businessID, req)
+	product, err := h.productService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "product not found")
@@ -102,12 +101,12 @@ func (h *ProductHandler) Update(c echo.Context) error {
 
 func (h *ProductHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid product id")
 	}
 
-	err = h.productService.Delete(id, businessID)
+	err = h.productService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "product not found")

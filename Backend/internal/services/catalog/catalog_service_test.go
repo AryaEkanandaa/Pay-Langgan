@@ -16,7 +16,7 @@ func TestCatalogCreateValidation(t *testing.T) {
 		{
 			name: "service requires name",
 			call: func() error {
-				_, err := NewServiceService(nil).Create("biz-1", models.CreateServiceRequest{})
+				_, err := NewServiceService(nil).Create("biz-1", models.CreateServiceRequest{}, "")
 				return err
 			},
 		},
@@ -24,8 +24,8 @@ func TestCatalogCreateValidation(t *testing.T) {
 			name: "product rejects invalid status",
 			call: func() error {
 				_, err := NewProductService(nil, nil).Create("biz-1", models.CreateProductRequest{
-					ServiceID: 1, Name: "Product", Status: "deleted",
-				})
+					ServiceID: "00000000-0000-4000-8000-000000000001", Name: "Product", Status: "deleted",
+				}, "")
 				return err
 			},
 		},
@@ -33,8 +33,8 @@ func TestCatalogCreateValidation(t *testing.T) {
 			name: "plan rejects negative trial",
 			call: func() error {
 				_, err := NewPlanService(nil, nil).Create("biz-1", models.CreatePlanRequest{
-					ProductID: 1, Name: "Basic", Price: 10000, BillingCycle: "monthly", TrialDays: -1,
-				})
+					ProductID: "00000000-0000-4000-8000-000000000001", Name: "Basic", Price: 10000, BillingCycle: "monthly", TrialDays: -1,
+				}, "")
 				return err
 			},
 		},
@@ -42,8 +42,8 @@ func TestCatalogCreateValidation(t *testing.T) {
 			name: "add-on rejects invalid billing cycle",
 			call: func() error {
 				_, err := NewAddOnService(nil, nil).Create("biz-1", models.CreateAddOnRequest{
-					ProductID: 1, Name: "Extra", Price: 1000, BillingCycle: "weekly",
-				})
+					ProductID: "00000000-0000-4000-8000-000000000001", Name: "Extra", Price: 1000, BillingCycle: "weekly",
+				}, "")
 				return err
 			},
 		},

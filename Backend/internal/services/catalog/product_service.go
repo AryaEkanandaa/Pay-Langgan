@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/repositories/catalog"
 	"pay-langgan/internal/utils"
 	"strings"
@@ -30,7 +31,7 @@ func (s *ProductService) GetAll(businessID string, page, limit int, search strin
 	return s.productRepo.FindAllByBusinessID(businessID, page, limit, search)
 }
 
-func (s *ProductService) GetByID(id int, businessID string) (*models.Product, error) {
+func (s *ProductService) GetByID(id string, businessID string) (*models.Product, error) {
 	product, err := s.productRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -41,12 +42,12 @@ func (s *ProductService) GetByID(id int, businessID string) (*models.Product, er
 	return product, nil
 }
 
-func (s *ProductService) Create(businessID string, req models.CreateProductRequest) (*models.Product, error) {
+func (s *ProductService) Create(businessID string, req models.CreateProductRequest, actorID string) (*models.Product, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
 	}
-	if req.ServiceID < 1 {
+	if !utils.IsID(req.ServiceID) {
 		return nil, utils.ErrBadRequest
 	}
 	if len(req.Name) > 100 || !validProductStatus(req.Status) {
@@ -74,14 +75,14 @@ func (s *ProductService) Create(businessID string, req models.CreateProductReque
 		Meta:        req.Meta,
 	}
 
-	err = s.productRepo.Create(product)
+	err = s.productRepo.Create(product, audit.Entry(businessID, actorID, "create_product", "product", "", nil, models.JSONMap{"name": product.Name}))
 	if err != nil {
 		return nil, err
 	}
 	return product, nil
 }
 
-func (s *ProductService) Update(id int, businessID string, req models.UpdateProductRequest) (*models.Product, error) {
+func (s *ProductService) Update(id string, businessID string, req models.UpdateProductRequest, actorID string) (*models.Product, error) {
 	product, err := s.productRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -89,6 +90,7 @@ func (s *ProductService) Update(id int, businessID string, req models.UpdateProd
 	if product == nil {
 		return nil, utils.ErrNotFound
 	}
+	before := product.Name
 
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
@@ -108,7 +110,7 @@ func (s *ProductService) Update(id int, businessID string, req models.UpdateProd
 		product.Meta = req.Meta
 	}
 
-	err = s.productRepo.Update(product)
+	err = s.productRepo.Update(product, audit.Entry(businessID, actorID, "update_product", "product", product.ID, models.JSONMap{"name": before}, models.JSONMap{"name": product.Name}))
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +121,7 @@ func validProductStatus(status string) bool {
 	return status == "" || status == "active" || status == "inactive" || status == "archived"
 }
 
-func (s *ProductService) Delete(id int, businessID string) error {
+func (s *ProductService) Delete(id string, businessID string, actorID string) error {
 	product, err := s.productRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return err
@@ -128,5 +130,5 @@ func (s *ProductService) Delete(id int, businessID string) error {
 		return utils.ErrNotFound
 	}
 
-	return s.productRepo.DeleteByIDAndBusinessID(id, businessID)
+	return s.productRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_product", "product", id, models.JSONMap{"name": product.Name}, nil))
 }

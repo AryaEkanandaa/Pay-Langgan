@@ -13,7 +13,7 @@ type UpdateServiceRequest struct {
 }
 
 type CreateProductRequest struct {
-	ServiceID   int     `json:"service_id"`
+	ServiceID   string  `json:"service_id"`
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
 	Status      string  `json:"status"`
@@ -28,7 +28,7 @@ type UpdateProductRequest struct {
 }
 
 type CreatePlanRequest struct {
-	ProductID    int     `json:"product_id"`
+	ProductID    string  `json:"product_id"`
 	Name         string  `json:"name"`
 	Price        float64 `json:"price"`
 	BillingCycle string  `json:"billing_cycle"`
@@ -46,7 +46,7 @@ type UpdatePlanRequest struct {
 
 type CreateAddOnRequest struct {
 	VisibleInCheckout *bool   `json:"visible_in_checkout"`
-	ProductID         int     `json:"product_id"`
+	ProductID         string  `json:"product_id"`
 	Name              string  `json:"name"`
 	Price             float64 `json:"price"`
 	BillingCycle      string  `json:"billing_cycle"`

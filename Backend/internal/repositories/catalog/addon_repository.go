@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 )
 
 type AddOnRepository struct {
@@ -51,7 +52,7 @@ func (r *AddOnRepository) FindAllByBusinessID(businessID string, page, limit int
 		dataIdx++
 	}
 
-	dataQuery += fmt.Sprintf(" ORDER BY a.id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
+	dataQuery += fmt.Sprintf(" ORDER BY a.created_at DESC, a.id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
 	dataArgs = append(dataArgs, limit, offset)
 
 	var addOns []models.AddOn
@@ -63,7 +64,7 @@ func (r *AddOnRepository) FindAllByBusinessID(businessID string, page, limit int
 	return addOns, total, nil
 }
 
-func (r *AddOnRepository) FindByIDAndBusinessID(id int, businessID string) (*models.AddOn, error) {
+func (r *AddOnRepository) FindByIDAndBusinessID(id string, businessID string) (*models.AddOn, error) {
 	query := `SELECT a.id, a.product_id, a.name, a.price, a.billing_cycle, a.visible_in_checkout, a.meta, a.created_at
 		FROM add_ons a
 		JOIN products p ON p.id = a.product_id
@@ -80,7 +81,7 @@ func (r *AddOnRepository) FindByIDAndBusinessID(id int, businessID string) (*mod
 	return &addOn, nil
 }
 
-func (r *AddOnRepository) FindByID(id int) (*models.AddOn, error) {
+func (r *AddOnRepository) FindByID(id string) (*models.AddOn, error) {
 	query := `SELECT id, product_id, name, price, billing_cycle, visible_in_checkout, meta, created_at
 		FROM add_ons WHERE id = $1`
 	var addOn models.AddOn
@@ -94,41 +95,47 @@ func (r *AddOnRepository) FindByID(id int) (*models.AddOn, error) {
 	return &addOn, nil
 }
 
-func (r *AddOnRepository) Create(addOn *models.AddOn) error {
-	if addOn.Meta == nil {
-		addOn.Meta = make(models.JSONMap)
-	}
-	query := `INSERT INTO add_ons (product_id, name, price, billing_cycle, visible_in_checkout, meta, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW())
-		RETURNING id, created_at`
-	err := r.db.QueryRow(query, addOn.ProductID, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.VisibleInCheckout, addOn.Meta).
-		Scan(&addOn.ID, &addOn.CreatedAt)
-	if err != nil {
-		return fmt.Errorf("create add-on: %w", err)
-	}
-	return nil
+func (r *AddOnRepository) Create(addOn *models.AddOn, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if addOn.Meta == nil {
+			addOn.Meta = make(models.JSONMap)
+		}
+		query := `INSERT INTO add_ons (product_id, name, price, billing_cycle, visible_in_checkout, meta, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, NOW())
+			RETURNING id, created_at`
+		err := q.QueryRow(query, addOn.ProductID, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.VisibleInCheckout, addOn.Meta).
+			Scan(&addOn.ID, &addOn.CreatedAt)
+		if err != nil {
+			return "", fmt.Errorf("create add-on: %w", err)
+		}
+		return addOn.ID, nil
+	})
 }
 
-func (r *AddOnRepository) Update(addOn *models.AddOn) error {
-	if addOn.Meta == nil {
-		addOn.Meta = make(models.JSONMap)
-	}
-	query := `UPDATE add_ons SET name = $1, price = $2, billing_cycle = $3, meta = $4, visible_in_checkout = $5
-		WHERE id = $6`
-	_, err := r.db.Exec(query, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.Meta, addOn.VisibleInCheckout, addOn.ID)
-	if err != nil {
-		return fmt.Errorf("update add-on: %w", err)
-	}
-	return nil
+func (r *AddOnRepository) Update(addOn *models.AddOn, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if addOn.Meta == nil {
+			addOn.Meta = make(models.JSONMap)
+		}
+		query := `UPDATE add_ons SET name = $1, price = $2, billing_cycle = $3, meta = $4, visible_in_checkout = $5
+			WHERE id = $6`
+		_, err := q.Exec(query, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.Meta, addOn.VisibleInCheckout, addOn.ID)
+		if err != nil {
+			return "", fmt.Errorf("update add-on: %w", err)
+		}
+		return addOn.ID, nil
+	})
 }
 
-func (r *AddOnRepository) DeleteByIDAndBusinessID(id int, businessID string) error {
-	query := `DELETE FROM add_ons a
-		USING products p, services s
-		WHERE a.product_id = p.id AND p.service_id = s.id AND a.id = $1 AND s.business_id = $2`
-	_, err := r.db.Exec(query, id, businessID)
-	if err != nil {
-		return fmt.Errorf("delete add-on: %w", err)
-	}
-	return nil
+func (r *AddOnRepository) DeleteByIDAndBusinessID(id string, businessID string, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `DELETE FROM add_ons a
+			USING products p, services s
+			WHERE a.product_id = p.id AND p.service_id = s.id AND a.id = $1 AND s.business_id = $2`
+		_, err := q.Exec(query, id, businessID)
+		if err != nil {
+			return "", fmt.Errorf("delete add-on: %w", err)
+		}
+		return id, nil
+	})
 }

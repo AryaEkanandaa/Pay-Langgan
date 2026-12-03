@@ -50,7 +50,7 @@ func TestCouponServiceCreateValidation(t *testing.T) {
 		Code:          "DISC",
 		DiscountType:  "percentage",
 		DiscountValue: 101,
-	})
+	}, "")
 	if !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatalf("Create() error = %v, want bad request", err)
 	}

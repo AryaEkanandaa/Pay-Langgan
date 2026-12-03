@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/repositories/coupon"
 	"pay-langgan/internal/utils"
 )
@@ -29,7 +30,7 @@ func (s *CouponService) GetAll(businessID string, page, limit int, search string
 	return s.couponRepo.FindAll(businessID, page, limit, search)
 }
 
-func (s *CouponService) GetByID(id int, businessID string) (*models.Coupon, error) {
+func (s *CouponService) GetByID(id string, businessID string) (*models.Coupon, error) {
 	c, err := s.couponRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -40,7 +41,7 @@ func (s *CouponService) GetByID(id int, businessID string) (*models.Coupon, erro
 	return c, nil
 }
 
-func (s *CouponService) Create(businessID string, req models.CreateCouponRequest) (*models.Coupon, error) {
+func (s *CouponService) Create(businessID string, req models.CreateCouponRequest, actorID string) (*models.Coupon, error) {
 	req.Code = strings.TrimSpace(req.Code)
 	if err := validateCoupon(req.Code, req.DiscountType, req.DiscountValue, req.MaxUsage, req.ExpiresAt); err != nil {
 		return nil, err
@@ -63,7 +64,7 @@ func (s *CouponService) Create(businessID string, req models.CreateCouponRequest
 		ExpiresAt:     req.ExpiresAt,
 	}
 
-	err = s.couponRepo.Create(c)
+	err = s.couponRepo.Create(c, audit.Entry(businessID, actorID, "create_coupon", "coupon", "", nil, models.JSONMap{"code": c.Code}))
 	if err != nil {
 		if errors.Is(err, coupon.ErrDuplicate) {
 			return nil, utils.ErrConflict
@@ -73,7 +74,7 @@ func (s *CouponService) Create(businessID string, req models.CreateCouponRequest
 	return c, nil
 }
 
-func (s *CouponService) Update(id int, businessID string, req models.UpdateCouponRequest) (*models.Coupon, error) {
+func (s *CouponService) Update(id string, businessID string, req models.UpdateCouponRequest, actorID string) (*models.Coupon, error) {
 	c, err := s.couponRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -81,6 +82,7 @@ func (s *CouponService) Update(id int, businessID string, req models.UpdateCoupo
 	if c == nil {
 		return nil, utils.ErrNotFound
 	}
+	before := c.Code
 
 	if req.Code != "" {
 		req.Code = strings.TrimSpace(req.Code)
@@ -117,7 +119,7 @@ func (s *CouponService) Update(id int, businessID string, req models.UpdateCoupo
 		return nil, fmt.Errorf("%w: invalid coupon limits", utils.ErrBadRequest)
 	}
 
-	err = s.couponRepo.Update(c)
+	err = s.couponRepo.Update(c, audit.Entry(businessID, actorID, "update_coupon", "coupon", c.ID, models.JSONMap{"code": before}, models.JSONMap{"code": c.Code}))
 	if err != nil {
 		if errors.Is(err, coupon.ErrDuplicate) {
 			return nil, utils.ErrConflict
@@ -127,7 +129,7 @@ func (s *CouponService) Update(id int, businessID string, req models.UpdateCoupo
 	return c, nil
 }
 
-func (s *CouponService) Delete(id int, businessID string) error {
+func (s *CouponService) Delete(id string, businessID string, actorID string) error {
 	c, err := s.couponRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return err
@@ -136,7 +138,7 @@ func (s *CouponService) Delete(id int, businessID string) error {
 		return utils.ErrNotFound
 	}
 
-	return s.couponRepo.Delete(id, businessID)
+	return s.couponRepo.Delete(id, businessID, audit.Entry(businessID, actorID, "delete_coupon", "coupon", id, models.JSONMap{"code": c.Code}, nil))
 }
 
 func validateCoupon(code, discountType string, discountValue float64, maxUsage *int, expiresAt *time.Time) error {

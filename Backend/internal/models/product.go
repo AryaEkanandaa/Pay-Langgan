@@ -5,8 +5,8 @@ import (
 )
 
 type Product struct {
-	ID          int       `db:"id" json:"id"`
-	ServiceID   int       `db:"service_id" json:"service_id"`
+	ID          string    `db:"id" json:"id"`
+	ServiceID   string    `db:"service_id" json:"service_id"`
 	Name        string    `db:"name" json:"name"`
 	Description string    `db:"description" json:"description"`
 	Status      string    `db:"status" json:"status"`

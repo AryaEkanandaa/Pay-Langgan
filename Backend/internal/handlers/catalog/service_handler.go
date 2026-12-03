@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -36,7 +35,7 @@ func (h *ServiceHandler) List(c echo.Context) error {
 
 func (h *ServiceHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid service id")
 	}
@@ -60,7 +59,7 @@ func (h *ServiceHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	service, err := h.serviceService.Create(businessID, req)
+	service, err := h.serviceService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -73,7 +72,7 @@ func (h *ServiceHandler) Create(c echo.Context) error {
 
 func (h *ServiceHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid service id")
 	}
@@ -83,7 +82,7 @@ func (h *ServiceHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	service, err := h.serviceService.Update(id, businessID, req)
+	service, err := h.serviceService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "service not found")
@@ -99,12 +98,12 @@ func (h *ServiceHandler) Update(c echo.Context) error {
 
 func (h *ServiceHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid service id")
 	}
 
-	err = h.serviceService.Delete(id, businessID)
+	err = h.serviceService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "service not found")

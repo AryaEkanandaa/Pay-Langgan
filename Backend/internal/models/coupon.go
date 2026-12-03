@@ -5,7 +5,7 @@ import (
 )
 
 type Coupon struct {
-	ID            int        `db:"id" json:"id"`
+	ID            string     `db:"id" json:"id"`
 	BusinessID    string     `db:"business_id" json:"business_id"`
 	Code          string     `db:"code" json:"code"`
 	DiscountType  string     `db:"discount_type" json:"discount_type"`

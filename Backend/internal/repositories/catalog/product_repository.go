@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 )
 
 type ProductRepository struct {
@@ -49,7 +50,7 @@ func (r *ProductRepository) FindAllByBusinessID(businessID string, page, limit i
 		dataIdx++
 	}
 
-	dataQuery += fmt.Sprintf(" ORDER BY p.id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
+	dataQuery += fmt.Sprintf(" ORDER BY p.created_at DESC, p.id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
 	dataArgs = append(dataArgs, limit, offset)
 
 	var products []models.Product
@@ -61,7 +62,7 @@ func (r *ProductRepository) FindAllByBusinessID(businessID string, page, limit i
 	return products, total, nil
 }
 
-func (r *ProductRepository) FindByIDAndBusinessID(id int, businessID string) (*models.Product, error) {
+func (r *ProductRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Product, error) {
 	query := `SELECT p.id, p.service_id, p.name, COALESCE(p.description, '') AS description, p.status, p.meta, p.created_at
 		FROM products p
 		JOIN services s ON s.id = p.service_id
@@ -77,7 +78,7 @@ func (r *ProductRepository) FindByIDAndBusinessID(id int, businessID string) (*m
 	return &product, nil
 }
 
-func (r *ProductRepository) FindByID(id int) (*models.Product, error) {
+func (r *ProductRepository) FindByID(id string) (*models.Product, error) {
 	query := `SELECT id, service_id, name, COALESCE(description, '') AS description, status, meta, created_at
 		FROM products WHERE id = $1`
 	var product models.Product
@@ -91,44 +92,50 @@ func (r *ProductRepository) FindByID(id int) (*models.Product, error) {
 	return &product, nil
 }
 
-func (r *ProductRepository) Create(product *models.Product) error {
-	if product.Meta == nil {
-		product.Meta = make(models.JSONMap)
-	}
-	if product.Status == "" {
-		product.Status = "active"
-	}
-	query := `INSERT INTO products (service_id, name, description, status, meta, created_at)
-		VALUES ($1, $2, $3, $4, $5, NOW())
-		RETURNING id, created_at`
-	err := r.db.QueryRow(query, product.ServiceID, product.Name, product.Description, product.Status, product.Meta).
-		Scan(&product.ID, &product.CreatedAt)
-	if err != nil {
-		return fmt.Errorf("create product: %w", err)
-	}
-	return nil
+func (r *ProductRepository) Create(product *models.Product, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if product.Meta == nil {
+			product.Meta = make(models.JSONMap)
+		}
+		if product.Status == "" {
+			product.Status = "active"
+		}
+		query := `INSERT INTO products (service_id, name, description, status, meta, created_at)
+			VALUES ($1, $2, $3, $4, $5, NOW())
+			RETURNING id, created_at`
+		err := q.QueryRow(query, product.ServiceID, product.Name, product.Description, product.Status, product.Meta).
+			Scan(&product.ID, &product.CreatedAt)
+		if err != nil {
+			return "", fmt.Errorf("create product: %w", err)
+		}
+		return product.ID, nil
+	})
 }
 
-func (r *ProductRepository) Update(product *models.Product) error {
-	if product.Meta == nil {
-		product.Meta = make(models.JSONMap)
-	}
-	query := `UPDATE products SET name = $1, description = $2, status = $3, meta = $4
-		WHERE id = $5`
-	_, err := r.db.Exec(query, product.Name, product.Description, product.Status, product.Meta, product.ID)
-	if err != nil {
-		return fmt.Errorf("update product: %w", err)
-	}
-	return nil
+func (r *ProductRepository) Update(product *models.Product, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		if product.Meta == nil {
+			product.Meta = make(models.JSONMap)
+		}
+		query := `UPDATE products SET name = $1, description = $2, status = $3, meta = $4
+			WHERE id = $5`
+		_, err := q.Exec(query, product.Name, product.Description, product.Status, product.Meta, product.ID)
+		if err != nil {
+			return "", fmt.Errorf("update product: %w", err)
+		}
+		return product.ID, nil
+	})
 }
 
-func (r *ProductRepository) DeleteByIDAndBusinessID(id int, businessID string) error {
-	query := `DELETE FROM products p
-		USING services s
-		WHERE p.service_id = s.id AND p.id = $1 AND s.business_id = $2`
-	_, err := r.db.Exec(query, id, businessID)
-	if err != nil {
-		return fmt.Errorf("delete product: %w", err)
-	}
-	return nil
+func (r *ProductRepository) DeleteByIDAndBusinessID(id string, businessID string, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `DELETE FROM products p
+			USING services s
+			WHERE p.service_id = s.id AND p.id = $1 AND s.business_id = $2`
+		_, err := q.Exec(query, id, businessID)
+		if err != nil {
+			return "", fmt.Errorf("delete product: %w", err)
+		}
+		return id, nil
+	})
 }

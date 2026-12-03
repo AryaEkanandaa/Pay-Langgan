@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"errors"
-	"strconv"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -36,7 +35,7 @@ func (h *PlanHandler) List(c echo.Context) error {
 
 func (h *PlanHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid plan id")
 	}
@@ -60,7 +59,7 @@ func (h *PlanHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	plan, err := h.planService.Create(businessID, req)
+	plan, err := h.planService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -76,7 +75,7 @@ func (h *PlanHandler) Create(c echo.Context) error {
 
 func (h *PlanHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid plan id")
 	}
@@ -86,7 +85,7 @@ func (h *PlanHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
-	plan, err := h.planService.Update(id, businessID, req)
+	plan, err := h.planService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "plan not found")
@@ -102,12 +101,12 @@ func (h *PlanHandler) Update(c echo.Context) error {
 
 func (h *PlanHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
-	id, err := strconv.Atoi(c.Param("id"))
+	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
 		return utils.BadRequest(c, "invalid plan id")
 	}
 
-	err = h.planService.Delete(id, businessID)
+	err = h.planService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "plan not found")

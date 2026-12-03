@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -47,7 +48,7 @@ func (r *CouponRepository) FindAll(businessID string, page, limit int, search st
 		dataIdx++
 	}
 
-	dataQuery += fmt.Sprintf(" ORDER BY id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
+	dataQuery += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", dataIdx, dataIdx+1)
 	dataArgs = append(dataArgs, limit, offset)
 
 	var coupons []models.Coupon
@@ -59,7 +60,7 @@ func (r *CouponRepository) FindAll(businessID string, page, limit int, search st
 	return coupons, total, nil
 }
 
-func (r *CouponRepository) FindByIDAndBusinessID(id int, businessID string) (*models.Coupon, error) {
+func (r *CouponRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Coupon, error) {
 	query := `SELECT id, business_id, code, discount_type, discount_value, max_usage, used_count, expires_at, created_at
 		FROM coupons WHERE id = $1 AND business_id = $2`
 	var coupon models.Coupon
@@ -87,32 +88,36 @@ func (r *CouponRepository) FindByCode(businessID, code string) (*models.Coupon, 
 	return &coupon, nil
 }
 
-func (r *CouponRepository) Create(coupon *models.Coupon) error {
-	query := `INSERT INTO coupons (business_id, code, discount_type, discount_value, max_usage, expires_at, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW())
-		RETURNING id, created_at`
-	err := r.db.QueryRow(query, coupon.BusinessID, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt).
-		Scan(&coupon.ID, &coupon.CreatedAt)
-	if err != nil {
-		if isPGUniqueViolation(err) {
-			return fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
+func (r *CouponRepository) Create(coupon *models.Coupon, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `INSERT INTO coupons (business_id, code, discount_type, discount_value, max_usage, expires_at, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, NOW())
+			RETURNING id, created_at`
+		err := q.QueryRow(query, coupon.BusinessID, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt).
+			Scan(&coupon.ID, &coupon.CreatedAt)
+		if err != nil {
+			if isPGUniqueViolation(err) {
+				return "", fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
+			}
+			return "", fmt.Errorf("create coupon: %w", err)
 		}
-		return fmt.Errorf("create coupon: %w", err)
-	}
-	return nil
+		return coupon.ID, nil
+	})
 }
 
-func (r *CouponRepository) Update(coupon *models.Coupon) error {
-	query := `UPDATE coupons SET code = $1, discount_type = $2, discount_value = $3, max_usage = $4, expires_at = $5
-		WHERE id = $6 AND business_id = $7`
-	_, err := r.db.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.ID, coupon.BusinessID)
-	if err != nil {
-		if isPGUniqueViolation(err) {
-			return fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
+func (r *CouponRepository) Update(coupon *models.Coupon, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `UPDATE coupons SET code = $1, discount_type = $2, discount_value = $3, max_usage = $4, expires_at = $5
+			WHERE id = $6 AND business_id = $7`
+		_, err := q.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.ID, coupon.BusinessID)
+		if err != nil {
+			if isPGUniqueViolation(err) {
+				return "", fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
+			}
+			return "", fmt.Errorf("update coupon: %w", err)
 		}
-		return fmt.Errorf("update coupon: %w", err)
-	}
-	return nil
+		return coupon.ID, nil
+	})
 }
 
 func (r *CouponRepository) UpdateTx(tx *sqlx.Tx, coupon *models.Coupon) error {
@@ -128,7 +133,7 @@ func (r *CouponRepository) UpdateTx(tx *sqlx.Tx, coupon *models.Coupon) error {
 	return nil
 }
 
-func (r *CouponRepository) IncrementUsageTx(tx *sqlx.Tx, id int, businessID string) error {
+func (r *CouponRepository) IncrementUsageTx(tx *sqlx.Tx, id string, businessID string) error {
 	query := `UPDATE coupons
 		SET used_count = used_count + 1
 		WHERE id = $1 AND business_id = $2
@@ -147,7 +152,7 @@ func (r *CouponRepository) IncrementUsageTx(tx *sqlx.Tx, id int, businessID stri
 	return nil
 }
 
-func (r *CouponRepository) DecrementUsageTx(tx *sqlx.Tx, id int, businessID string) error {
+func (r *CouponRepository) DecrementUsageTx(tx *sqlx.Tx, id string, businessID string) error {
 	query := `UPDATE coupons
 		SET used_count = GREATEST(used_count - 1, 0)
 		WHERE id = $1 AND business_id = $2`
@@ -157,11 +162,13 @@ func (r *CouponRepository) DecrementUsageTx(tx *sqlx.Tx, id int, businessID stri
 	return nil
 }
 
-func (r *CouponRepository) Delete(id int, businessID string) error {
-	query := `DELETE FROM coupons WHERE id = $1 AND business_id = $2`
-	_, err := r.db.Exec(query, id, businessID)
-	if err != nil {
-		return fmt.Errorf("delete coupon: %w", err)
-	}
-	return nil
+func (r *CouponRepository) Delete(id string, businessID string, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		query := `DELETE FROM coupons WHERE id = $1 AND business_id = $2`
+		_, err := q.Exec(query, id, businessID)
+		if err != nil {
+			return "", fmt.Errorf("delete coupon: %w", err)
+		}
+		return id, nil
+	})
 }

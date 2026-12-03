@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/repositories/catalog"
 	"pay-langgan/internal/utils"
 	"strings"
@@ -30,7 +31,7 @@ func (s *PlanService) GetAll(businessID string, page, limit int, search string) 
 	return s.planRepo.FindAllByBusinessID(businessID, page, limit, search)
 }
 
-func (s *PlanService) GetByID(id int, businessID string) (*models.Plan, error) {
+func (s *PlanService) GetByID(id string, businessID string) (*models.Plan, error) {
 	plan, err := s.planRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -41,12 +42,12 @@ func (s *PlanService) GetByID(id int, businessID string) (*models.Plan, error) {
 	return plan, nil
 }
 
-func (s *PlanService) Create(businessID string, req models.CreatePlanRequest) (*models.Plan, error) {
+func (s *PlanService) Create(businessID string, req models.CreatePlanRequest, actorID string) (*models.Plan, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
 	}
-	if req.ProductID < 1 {
+	if !utils.IsID(req.ProductID) {
 		return nil, utils.ErrBadRequest
 	}
 	if req.Price <= 0 {
@@ -79,14 +80,14 @@ func (s *PlanService) Create(businessID string, req models.CreatePlanRequest) (*
 		Meta:         req.Meta,
 	}
 
-	err = s.planRepo.Create(plan)
+	err = s.planRepo.Create(plan, audit.Entry(businessID, actorID, "create_plan", "plan", "", nil, models.JSONMap{"name": plan.Name}))
 	if err != nil {
 		return nil, err
 	}
 	return plan, nil
 }
 
-func (s *PlanService) Update(id int, businessID string, req models.UpdatePlanRequest) (*models.Plan, error) {
+func (s *PlanService) Update(id string, businessID string, req models.UpdatePlanRequest, actorID string) (*models.Plan, error) {
 	plan, err := s.planRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return nil, err
@@ -94,6 +95,7 @@ func (s *PlanService) Update(id int, businessID string, req models.UpdatePlanReq
 	if plan == nil {
 		return nil, utils.ErrNotFound
 	}
+	before := plan.Name
 
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
@@ -121,14 +123,14 @@ func (s *PlanService) Update(id int, businessID string, req models.UpdatePlanReq
 		plan.Meta = req.Meta
 	}
 
-	err = s.planRepo.Update(plan)
+	err = s.planRepo.Update(plan, audit.Entry(businessID, actorID, "update_plan", "plan", plan.ID, models.JSONMap{"name": before}, models.JSONMap{"name": plan.Name}))
 	if err != nil {
 		return nil, err
 	}
 	return plan, nil
 }
 
-func (s *PlanService) Delete(id int, businessID string) error {
+func (s *PlanService) Delete(id string, businessID string, actorID string) error {
 	plan, err := s.planRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
 		return err
@@ -137,5 +139,5 @@ func (s *PlanService) Delete(id int, businessID string) error {
 		return utils.ErrNotFound
 	}
 
-	return s.planRepo.DeleteByIDAndBusinessID(id, businessID)
+	return s.planRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_plan", "plan", id, models.JSONMap{"name": plan.Name}, nil))
 }
