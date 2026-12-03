@@ -14,7 +14,7 @@ type customerSeed struct {
 }
 
 type planSeed struct {
-	ID           int     `db:"id"`
+	ID           string  `db:"id"`
 	Name         string  `db:"name"`
 	Price        float64 `db:"price"`
 	BillingCycle string  `db:"billing_cycle"`
@@ -75,7 +75,7 @@ func main() {
 	skipped := 0
 	now := time.Now()
 	for index, customer := range customerSeeds {
-		var customerID int
+		var customerID string
 		err = db.Get(&customerID, `
 			SELECT id FROM customers
 			WHERE business_id = $1 AND LOWER(name) = LOWER($2)
@@ -127,7 +127,7 @@ func main() {
 			log.Fatalf("begin transaction for %s: %v", customer.name, err)
 		}
 
-		var subscriptionID int
+		var subscriptionID string
 		err = tx.QueryRow(`
 			INSERT INTO subscriptions
 				(customer_id, plan_id, status, start_date, next_billing_date, end_date, trial_ends_at, meta, created_at)
@@ -149,7 +149,7 @@ func main() {
 		}
 
 		invoiceNumber := fmt.Sprintf("INV-ARYA-SEED-%s-%02d", now.Format("20060102"), index+1)
-		var invoiceID int
+		var invoiceID string
 		err = tx.QueryRow(`
 			INSERT INTO invoices (subscription_id, invoice_number, amount, status, due_date, paid_at, created_at)
 			VALUES ($1, $2, $3, $4, $5, $6, NOW())

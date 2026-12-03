@@ -3,16 +3,26 @@ package utils
 import (
 	"fmt"
 	"math/rand"
+	"regexp"
+	"strings"
 	"time"
 )
 
-func GenerateBusinessID() string {
-	return fmt.Sprintf("biz_%s", randomString(16))
+var uuidPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func ParseID(value string) (string, error) {
+	if !uuidPattern.MatchString(value) {
+		return "", fmt.Errorf("invalid UUID")
+	}
+	return strings.ToLower(value), nil
+}
+
+func IsID(value string) bool {
+	return uuidPattern.MatchString(value)
 }
 
 func GenerateInvoiceNumber() string {
-	now := time.Now()
-	return fmt.Sprintf("INV-%s-%s", now.Format("20060102"), randomString(8))
+	return fmt.Sprintf("INV-%s-%s", time.Now().Format("20060102"), randomString(8))
 }
 
 func randomString(length int) string {

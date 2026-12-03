@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"time"
@@ -26,12 +27,22 @@ type Config struct {
 	AppPublicURL      string
 	APIPublicURL      string
 
-	DBHost     string
-	DBPort     string
-	DBUser     string
-	DBPassword string
-	DBName     string
-	DBSSLMode  string
+	DBHost                string
+	DBPort                string
+	DBUser                string
+	DBPassword            string
+	DBName                string
+	DBSSLMode             string
+	RLSTenantDBUser       string
+	RLSTenantDBPassword   string
+	RLSIdentityDBUser     string
+	RLSIdentityDBPassword string
+	RLSResolverDBUser     string
+	RLSResolverDBPassword string
+	RLSWorkerDBUser       string
+	RLSWorkerDBPassword   string
+	RLSPlatformDBUser     string
+	RLSPlatformDBPassword string
 
 	JWTSecret    string
 	JWTExpiresIn time.Duration
@@ -53,7 +64,13 @@ type Config struct {
 }
 
 func Load() *Config {
-	_ = godotenv.Load()
+	if envFile := os.Getenv("PAYLANGGAN_ENV_FILE"); envFile != "" {
+		if err := godotenv.Load(envFile); err != nil {
+			panic(fmt.Errorf("load PayLanggan environment file: %w", err))
+		}
+	} else {
+		_ = godotenv.Load()
+	}
 
 	return &Config{
 		PublicAssetURL:    getEnv("PUBLIC_ASSET_URL", ""),
@@ -73,12 +90,22 @@ func Load() *Config {
 		AppPublicURL:      getEnv("APP_PUBLIC_URL", "http://localhost:5173"),
 		APIPublicURL:      getEnv("API_PUBLIC_URL", "http://localhost:8080"),
 
-		DBHost:     getEnv("DB_HOST", "localhost"),
-		DBPort:     getEnv("DB_PORT", "5432"),
-		DBUser:     getEnv("DB_USER", "postgres"),
-		DBPassword: getEnv("DB_PASSWORD", "postgres"),
-		DBName:     getEnv("DB_NAME", "pay_langgan"),
-		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),
+		DBHost:                getEnv("DB_HOST", "localhost"),
+		DBPort:                getEnv("DB_PORT", "5432"),
+		DBUser:                getEnv("DB_USER", "postgres"),
+		DBPassword:            getEnv("DB_PASSWORD", "postgres"),
+		DBName:                getEnv("DB_NAME", "pay_langgan"),
+		DBSSLMode:             getEnv("DB_SSLMODE", "disable"),
+		RLSTenantDBUser:       getEnv("RLS_TENANT_DB_USER", ""),
+		RLSTenantDBPassword:   getEnv("RLS_TENANT_DB_PASSWORD", ""),
+		RLSIdentityDBUser:     getEnv("RLS_IDENTITY_DB_USER", ""),
+		RLSIdentityDBPassword: getEnv("RLS_IDENTITY_DB_PASSWORD", ""),
+		RLSResolverDBUser:     getEnv("RLS_RESOLVER_DB_USER", ""),
+		RLSResolverDBPassword: getEnv("RLS_RESOLVER_DB_PASSWORD", ""),
+		RLSWorkerDBUser:       getEnv("RLS_WORKER_DB_USER", ""),
+		RLSWorkerDBPassword:   getEnv("RLS_WORKER_DB_PASSWORD", ""),
+		RLSPlatformDBUser:     getEnv("RLS_PLATFORM_DB_USER", ""),
+		RLSPlatformDBPassword: getEnv("RLS_PLATFORM_DB_PASSWORD", ""),
 
 		JWTSecret:    getEnv("JWT_SECRET", "change_this_secret"),
 		JWTExpiresIn: getDuration("JWT_EXPIRES_IN", 24*time.Hour),

@@ -45,6 +45,9 @@ build:
 	$(GO) build -o bin/worker ./cmd/worker
 	$(GO) build -o bin/payments ./cmd/payments
 	$(GO) build -o bin/platform-worker ./cmd/platform-worker
+	$(GO) build -o bin/billing ./cmd/billing
+	$(GO) build -o bin/email-worker ./cmd/email-worker
+	$(GO) build -o bin/create-super-admin ./cmd/create-super-admin
 
 .PHONY: docker-up docker-down
 

@@ -20,7 +20,7 @@ func main() {
 	if err := billing.ValidateInvoiceEmailConfig(cfg); err != nil {
 		log.Fatal(err)
 	}
-	db, err := database.New(cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode)
+	db, err := database.NewWorker(cfg.DBHost, cfg.DBPort, cfg.RLSWorkerDBUser, cfg.RLSWorkerDBPassword, cfg.DBName, cfg.DBSSLMode)
 	if err != nil {
 		log.Fatal(err)
 	}

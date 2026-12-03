@@ -1,0 +1,40 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func validProductionConfig() *Config {
+	return &Config{
+		AppEnv: "production", JWTSecret: strings.Repeat("x", 40), PaymentCredentialEncryptionKey: "key",
+		RLSTenantDBUser: "u", RLSTenantDBPassword: "p", RLSIdentityDBUser: "u", RLSIdentityDBPassword: "p",
+		RLSResolverDBUser: "u", RLSResolverDBPassword: "p", RLSWorkerDBUser: "u", RLSWorkerDBPassword: "p",
+		RLSPlatformDBUser: "u", RLSPlatformDBPassword: "p",
+		AppPublicURL: "https://app.example.com", APIPublicURL: "https://api.example.com",
+		EmailDeliveryMode: "smtp", DBHost: "localhost", DBSSLMode: "disable",
+	}
+}
+
+func TestValidateAcceptsCompleteProductionConfig(t *testing.T) {
+	warnings, err := validProductionConfig().Validate()
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("unexpected result: %v %v", warnings, err)
+	}
+}
+
+func TestValidateRejectsDefaultSecretInProduction(t *testing.T) {
+	cfg := validProductionConfig()
+	cfg.JWTSecret = "change_this_secret"
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "JWT_SECRET") {
+		t.Fatalf("expected JWT_SECRET error, got %v", err)
+	}
+}
+
+func TestValidateOnlyWarnsOutsideProduction(t *testing.T) {
+	cfg := &Config{AppEnv: "development", JWTSecret: "change_this_secret", AppPublicURL: "http://localhost:5173", APIPublicURL: "http://localhost:8080", XenditMock: true}
+	warnings, err := cfg.Validate()
+	if err != nil || len(warnings) == 0 {
+		t.Fatalf("expected warnings only, got %v %v", warnings, err)
+	}
+}

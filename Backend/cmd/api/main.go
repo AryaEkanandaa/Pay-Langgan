@@ -1,13 +1,25 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+	// Embed the time zone database so dashboard time zones (for example
+	// Asia/Makassar) work on servers and containers without system tzdata.
+	_ "time/tzdata"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
+	audithttp "pay-langgan/internal/handlers/audit"
 	billinghttp "pay-langgan/internal/handlers/billing"
 	cataloghttp "pay-langgan/internal/handlers/catalog"
 	couponhttp "pay-langgan/internal/handlers/coupon"
@@ -28,6 +40,7 @@ import (
 	revenuerepo "pay-langgan/internal/repositories/revenue"
 	subscriptionrepo "pay-langgan/internal/repositories/subscription"
 	"pay-langgan/internal/routes"
+	auditsvc "pay-langgan/internal/services/audit"
 	billingsvc "pay-langgan/internal/services/billing"
 	catalogsvc "pay-langgan/internal/services/catalog"
 	couponsvc "pay-langgan/internal/services/coupon"
@@ -41,15 +54,7 @@ import (
 	paymentprovider "pay-langgan/pkg/payment"
 )
 
-func main() {
-	cfg := config.Load()
-
-	db, err := database.New(cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode)
-	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
-	}
-	defer db.Close()
-
+func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 	authRepo := identityrepo.NewAuthRepository(db)
 	authService := identitysvc.NewAuthService(authRepo, cfg)
 	authHandler := identityhttp.NewAuthHandler(authService)
@@ -83,18 +88,18 @@ func main() {
 	invoiceService := billingsvc.NewInvoiceService(db, invoiceRepo)
 	xenditProvider, err := paymentprovider.NewXenditProvider(cfg.XenditSecretKey, cfg.XenditCallbackToken, cfg.XenditBaseURL, cfg.XenditMock)
 	if err != nil {
-		log.Fatalf("Failed to configure Xendit: %v", err)
+		return nil, fmt.Errorf("configure Xendit: %w", err)
 	}
 	businessGatewayService := paymentsvc.NewBusinessGatewayService(db, cfg.PaymentCredentialEncryptionKey, cfg.APIPublicURL)
 	checkoutService, err := paymentsvc.NewCheckoutService(db, checkoutRepo, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL, cfg.CheckoutTTL)
 	if err != nil {
-		log.Fatalf("Failed to configure checkout: %v", err)
+		return nil, fmt.Errorf("configure checkout: %w", err)
 	}
 	checkoutService.SetBusinessGatewayResolver(businessGatewayService)
 	merchantService := paymentsvc.NewMerchantIntegrationService(db, checkoutService, invoiceRepo)
 	platformService, err := platformsvc.NewService(db, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL)
 	if err != nil {
-		log.Fatalf("Failed to configure platform billing: %v", err)
+		return nil, fmt.Errorf("configure platform billing: %w", err)
 	}
 
 	businessHandler := identityhttp.NewBusinessHandler(businessService)
@@ -114,9 +119,20 @@ func main() {
 
 	e := echo.New()
 
+	e.Use(middleware.RequestID())
 	e.Use(middleware.Logger())
 	e.Use(middleware.Recover())
 	e.Use(middleware.CORS())
+	// Handlers that accept large bodies set their own smaller limits; this is a
+	// safety net for every other route.
+	e.Use(middleware.BodyLimit("4M"))
+	// Compress JSON responses. Logos are already compressed images.
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{
+		MinLength: 1024,
+		Skipper: func(c echo.Context) bool {
+			return strings.HasPrefix(c.Request().URL.Path, "/public-assets/")
+		},
+	}))
 	e.GET("/public-assets/invoice-logos/:file", billinghttp.InvoiceLogoAsset(cfg))
 
 	e.GET("/health", func(c echo.Context) error {
@@ -128,6 +144,17 @@ func main() {
 				"env":      cfg.AppEnv,
 			},
 		})
+	})
+
+	// Readiness check for a load balancer or container platform: it fails
+	// when this process cannot reach PostgreSQL.
+	e.GET("/health/ready", func(c echo.Context) error {
+		ctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+		defer cancel()
+		if err := db.PingContext(ctx); err != nil {
+			return c.JSON(http.StatusServiceUnavailable, map[string]interface{}{"success": false, "message": "database unavailable"})
+		}
+		return c.JSON(http.StatusOK, map[string]interface{}{"success": true, "message": "ready"})
 	})
 
 	routes.RegisterRoutes(e, &routes.AllHandlers{
@@ -149,9 +176,85 @@ func main() {
 		BusinessGateway: businessGatewayHandler,
 		PlatformBilling: &platformhttp.Handler{Service: platformService},
 		Dashboard:       dashboardHandler,
+		Audit:           &audithttp.Handler{Service: auditsvc.NewService(auditLogRepo)},
 	}, cfg.JWTSecret)
 
+	return e, nil
+}
+
+func main() {
+	cfg := config.Load()
+	warnings, err := cfg.Validate()
+	for _, warning := range warnings {
+		log.Printf("config warning: %s", warning)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+	identityDB, err := database.NewIdentity(cfg.DBHost, cfg.DBPort, cfg.RLSIdentityDBUser, cfg.RLSIdentityDBPassword, cfg.DBName, cfg.DBSSLMode)
+	if err != nil {
+		log.Fatalf("Identity database unavailable: %v", err)
+	}
+	defer identityDB.Close()
+	resolverDB, err := database.NewResolver(cfg.DBHost, cfg.DBPort, cfg.RLSResolverDBUser, cfg.RLSResolverDBPassword, cfg.DBName, cfg.DBSSLMode)
+	if err != nil {
+		log.Fatalf("Resolver database unavailable: %v", err)
+	}
+	defer resolverDB.Close()
+	workerDB, err := database.NewWorker(cfg.DBHost, cfg.DBPort, cfg.RLSWorkerDBUser, cfg.RLSWorkerDBPassword, cfg.DBName, cfg.DBSSLMode)
+	if err != nil {
+		log.Fatalf("Webhook database unavailable: %v", err)
+	}
+	defer workerDB.Close()
+	platformDB, err := database.NewPlatform(cfg.DBHost, cfg.DBPort, cfg.RLSPlatformDBUser, cfg.RLSPlatformDBPassword, cfg.DBName, cfg.DBSSLMode)
+	if err != nil {
+		log.Fatalf("Platform database unavailable: %v", err)
+	}
+	defer platformDB.Close()
+	identityApp, err := buildApp(cfg, identityDB)
+	if err != nil {
+		log.Fatal(err)
+	}
+	workerApp, err := buildApp(cfg, workerDB)
+	if err != nil {
+		log.Fatal(err)
+	}
+	platformApp, err := buildApp(cfg, platformDB)
+	if err != nil {
+		log.Fatal(err)
+	}
+	router := newScopeRouter(cfg, resolverDB, identityApp, workerApp, platformApp)
+	defer router.close()
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
-	log.Printf("%s starting on %s", cfg.AppName, addr)
-	e.Logger.Fatal(e.Start(addr))
+	server := &http.Server{
+		Addr:    addr,
+		Handler: router,
+		// Timeouts stop slow or stuck clients from holding connections open.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	serverErr := make(chan error, 1)
+	go func() {
+		log.Printf("%s starting on %s with PostgreSQL RLS", cfg.AppName, addr)
+		serverErr <- server.ListenAndServe()
+	}()
+	select {
+	case err := <-serverErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("server stopped: %v", err)
+		}
+	case <-ctx.Done():
+		// Finish requests in progress before closing database pools, so a
+		// deploy or restart does not cut off payments halfway.
+		log.Printf("shutting down, waiting for requests in progress")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown incomplete: %v", err)
+		}
+	}
 }

@@ -17,6 +17,7 @@ import (
 	"pay-langgan/internal/database"
 	repo "pay-langgan/internal/repositories/payment"
 	service "pay-langgan/internal/services/payment"
+	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -32,23 +33,23 @@ func run() error {
 	interval := flag.Duration("interval", time.Minute, "delay between batches")
 	timeout := flag.Duration("timeout", 2*time.Minute, "maximum duration of a batch or manual operation")
 	limit := flag.Int("limit", 50, "maximum webhook events and sessions per batch (1..1000)")
-	retryEvent := flag.Int64("retry-event", 0, "retry an unprocessed/dead-letter webhook by ID")
-	recoverCheckout := flag.Int64("recover-checkout", 0, "reconcile one checkout by ID")
+	retryEvent := flag.String("retry-event", "", "retry an unprocessed/dead-letter webhook by ID")
+	recoverCheckout := flag.String("recover-checkout", "", "reconcile one checkout by ID")
 	sessionID := flag.String("session-id", "", "verified provider session ID for a lost creation response")
-	recoverAutopay := flag.Int64("recover-autopay", 0, "reconcile an automatic charge by local charge ID")
+	recoverAutopay := flag.String("recover-autopay", "", "reconcile an automatic charge by local charge ID")
 	requestID := flag.String("request-id", "", "Xendit payment request ID for automatic charge recovery")
 	flag.Parse()
-	if *recoverAutopay < 0 || (*recoverAutopay > 0 && (*requestID == "" || *retryEvent != 0 || *recoverCheckout != 0)) || (*requestID != "" && *recoverAutopay == 0) {
+	if (*recoverAutopay != "" && !utils.IsID(*recoverAutopay)) || (*recoverAutopay != "" && (*requestID == "" || *retryEvent != "" || *recoverCheckout != "")) || (*requestID != "" && *recoverAutopay == "") {
 		return fmt.Errorf("invalid automatic charge recovery arguments")
 	}
-	if *timeout <= 0 || *interval <= 0 || *limit < 1 || *limit > 1000 || *retryEvent < 0 || *recoverCheckout < 0 ||
-		(*retryEvent != 0 && *recoverCheckout != 0) || (*sessionID != "" && *recoverCheckout == 0) {
+	if *timeout <= 0 || *interval <= 0 || *limit < 1 || *limit > 1000 || (*retryEvent != "" && !utils.IsID(*retryEvent)) || (*recoverCheckout != "" && !utils.IsID(*recoverCheckout)) ||
+		(*retryEvent != "" && *recoverCheckout != "") || (*sessionID != "" && *recoverCheckout == "") {
 		return fmt.Errorf("invalid payment worker arguments")
 	}
 	cfg := config.Load()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	db, err := database.New(cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode)
+	db, err := database.NewWorker(cfg.DBHost, cfg.DBPort, cfg.RLSWorkerDBUser, cfg.RLSWorkerDBPassword, cfg.DBName, cfg.DBSSLMode)
 	if err != nil {
 		return err
 	}
@@ -63,16 +64,16 @@ func run() error {
 	}
 	checkout.SetBusinessGatewayResolver(service.NewBusinessGatewayService(db, cfg.PaymentCredentialEncryptionKey, cfg.APIPublicURL))
 	checkout.EnableAutopay(cfg.AutopayEnabled)
-	if *once || *retryEvent != 0 || *recoverCheckout != 0 || *recoverAutopay != 0 {
+	if *once || *retryEvent != "" || *recoverCheckout != "" || *recoverAutopay != "" {
 		ctx, cancel := context.WithTimeout(ctx, *timeout)
 		defer cancel()
-		if *recoverAutopay != 0 {
+		if *recoverAutopay != "" {
 			return checkout.RecoverAutopay(ctx, *recoverAutopay, *requestID)
 		}
-		if *retryEvent != 0 {
+		if *retryEvent != "" {
 			return checkout.RetryWebhook(ctx, *retryEvent)
 		}
-		if *recoverCheckout != 0 {
+		if *recoverCheckout != "" {
 			return checkout.RecoverCheckout(ctx, *recoverCheckout, *sessionID)
 		}
 		result, err := checkout.RunMaintenance(ctx, *limit)

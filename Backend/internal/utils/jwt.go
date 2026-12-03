@@ -7,7 +7,7 @@ import (
 )
 
 type JWTClaims struct {
-	UserID          int    `json:"user_id"`
+	UserID          string `json:"user_id"`
 	BusinessID      string `json:"business_id"`
 	Email           string `json:"email"`
 	Role            string `json:"role"`
@@ -15,7 +15,7 @@ type JWTClaims struct {
 	jwt.RegisteredClaims
 }
 
-func GenerateToken(secret string, expiresIn time.Duration, userID int, businessID, email, role string, passwordVersion ...int) (string, error) {
+func GenerateToken(secret string, expiresIn time.Duration, userID string, businessID, email, role string, passwordVersion ...int) (string, error) {
 	claims := JWTClaims{
 		UserID:     userID,
 		BusinessID: businessID,

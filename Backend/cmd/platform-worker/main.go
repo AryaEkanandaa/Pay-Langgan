@@ -34,7 +34,7 @@ func run() error {
 		return fmt.Errorf("invalid worker arguments")
 	}
 	cfg := config.Load()
-	db, err := database.New(cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode)
+	db, err := database.NewWorker(cfg.DBHost, cfg.DBPort, cfg.RLSWorkerDBUser, cfg.RLSWorkerDBPassword, cfg.DBName, cfg.DBSSLMode)
 	if err != nil {
 		return err
 	}

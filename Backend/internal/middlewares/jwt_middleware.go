@@ -42,11 +42,11 @@ func JWTAuth(secret string, skipper Skipper) echo.MiddlewareFunc {
 	}
 }
 
-func GetUserID(c echo.Context) int {
-	if uid, ok := c.Get("user_id").(int); ok {
+func GetUserID(c echo.Context) string {
+	if uid, ok := c.Get("user_id").(string); ok {
 		return uid
 	}
-	return 0
+	return ""
 }
 
 func GetBusinessID(c echo.Context) string {
