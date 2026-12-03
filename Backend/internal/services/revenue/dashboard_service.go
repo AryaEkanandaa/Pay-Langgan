@@ -1,22 +1,114 @@
 package revenue
 
 import (
+	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"pay-langgan/internal/models"
 	revenuerepo "pay-langgan/internal/repositories/revenue"
 )
 
+// defaultSummaryCacheTTL is how long a computed dashboard summary is reused.
+// The summary runs eight aggregate queries; when many users of one business
+// open or refresh the dashboard at the same time, they share one computation
+// instead of each running all queries. Numbers can lag by at most this long.
+// Set DASHBOARD_CACHE_TTL=0 to turn the cache off.
+const defaultSummaryCacheTTL = 10 * time.Second
+
+type cachedSummary struct {
+	summary models.DashboardSummary
+	expires time.Time
+}
+
+type summaryLoad struct {
+	done    chan struct{}
+	summary models.DashboardSummary
+	err     error
+}
+
 type DashboardService struct {
-	repo *revenuerepo.DashboardRepository
+	repo     *revenuerepo.DashboardRepository
+	cacheTTL time.Duration
+	now      func() time.Time
+	load     func(businessID string) (*models.DashboardSummary, error)
+
+	mu      sync.Mutex
+	cache   map[string]cachedSummary
+	loading map[string]*summaryLoad
 }
 
 func NewDashboardService(repo *revenuerepo.DashboardRepository) *DashboardService {
-	return &DashboardService{repo: repo}
+	ttl := defaultSummaryCacheTTL
+	if value, ok := os.LookupEnv("DASHBOARD_CACHE_TTL"); ok {
+		if parsed, err := time.ParseDuration(value); err == nil && parsed >= 0 {
+			ttl = parsed
+		}
+	}
+	s := &DashboardService{repo: repo, cacheTTL: ttl, now: time.Now,
+		cache: map[string]cachedSummary{}, loading: map[string]*summaryLoad{}}
+	s.load = s.loadSummary
+	return s
 }
 
+// GetSummary returns the dashboard summary for a business. The role only
+// changes which fields are shown, so the cached summary is shared by all roles
+// and redacted on a copy for each request.
 func (s *DashboardService) GetSummary(businessID string, roles ...models.Role) (*models.DashboardSummary, error) {
+	base, err := s.cachedSummary(businessID)
+	if err != nil {
+		return nil, err
+	}
+	summary := base
+	if len(roles) > 0 && roles[0] == models.RoleSales {
+		redactForSales(&summary)
+	}
+	return &summary, nil
+}
+
+func (s *DashboardService) cachedSummary(businessID string) (models.DashboardSummary, error) {
+	if s.cacheTTL <= 0 {
+		summary, err := s.load(businessID)
+		if err != nil {
+			return models.DashboardSummary{}, err
+		}
+		return *summary, nil
+	}
+	for {
+		s.mu.Lock()
+		if entry, ok := s.cache[businessID]; ok && s.now().Before(entry.expires) {
+			s.mu.Unlock()
+			return entry.summary, nil
+		}
+		if pending, ok := s.loading[businessID]; ok {
+			s.mu.Unlock()
+			<-pending.done
+			if pending.err != nil {
+				return models.DashboardSummary{}, pending.err
+			}
+			return pending.summary, nil
+		}
+		pending := &summaryLoad{done: make(chan struct{})}
+		s.loading[businessID] = pending
+		s.mu.Unlock()
+
+		summary, err := s.load(businessID)
+
+		s.mu.Lock()
+		delete(s.loading, businessID)
+		if err == nil {
+			pending.summary = *summary
+			s.cache[businessID] = cachedSummary{summary: *summary, expires: s.now().Add(s.cacheTTL)}
+		}
+		pending.err = err
+		s.mu.Unlock()
+		close(pending.done)
+		return pending.summary, err
+	}
+}
+
+func (s *DashboardService) loadSummary(businessID string) (*models.DashboardSummary, error) {
 	activeCustomers, err := s.repo.CountActiveCustomers(businessID)
 	if err != nil {
 		return nil, err
@@ -69,23 +161,24 @@ func (s *DashboardService) GetSummary(businessID string, roles ...models.Role) (
 		YearlyBreakdown:        fillYearlyBreakdown(yearlyRows),
 	}
 
-	if len(roles) > 0 && roles[0] == models.RoleSales {
-		// Sales receives operational metrics only; revenue data stays server-side.
-		summary.MRR = 0
-		summary.DueInvoices = 0
-		summary.RevenueThisMonth = 0
-		summary.OutstandingAmount = 0
-		summary.OverdueAmount = 0
-		summary.PaymentsSucceeded = 0
-		summary.PaymentsFailed = 0
-		summary.AutopaySucceeded = 0
-		summary.AutopayFailed = 0
-		summary.RevenueByPlan = []models.PlanRevenuePoint{}
-		summary.MonthlyPerformance = []models.MonthlyPerformancePoint{}
-		summary.YearlyBreakdown = []models.YearlyBreakdownPoint{}
-	}
-
 	return summary, nil
+}
+
+// redactForSales removes revenue data. Sales receives operational metrics only;
+// revenue data stays server-side.
+func redactForSales(summary *models.DashboardSummary) {
+	summary.MRR = 0
+	summary.DueInvoices = 0
+	summary.RevenueThisMonth = 0
+	summary.OutstandingAmount = 0
+	summary.OverdueAmount = 0
+	summary.PaymentsSucceeded = 0
+	summary.PaymentsFailed = 0
+	summary.AutopaySucceeded = 0
+	summary.AutopayFailed = 0
+	summary.RevenueByPlan = []models.PlanRevenuePoint{}
+	summary.MonthlyPerformance = []models.MonthlyPerformancePoint{}
+	summary.YearlyBreakdown = []models.YearlyBreakdownPoint{}
 }
 
 func (s *DashboardService) GetPlatformSummary() (models.PlatformDashboardSummary, error) {

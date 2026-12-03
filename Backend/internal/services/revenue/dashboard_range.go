@@ -61,13 +61,22 @@ func (s *DashboardService) GetRangeSummary(businessID, from, to, granularity str
 	if err != nil {
 		return nil, err
 	}
-	plans := []models.PlanRevenuePoint{}
-	if role != models.RoleSales {
-		plans, err = s.repo.RangePlanRevenue(businessID, start, end)
-		if err != nil {
+	sales := role == models.RoleSales
+	prevStart, prevEnd := PreviousRange(start, end, granularity)
+	prevSeries, err := s.repo.RangeSeries(businessID, prevStart, prevEnd, location.String(), granularity, sales)
+	if err != nil {
+		return nil, err
+	}
+	plans, prevPlans := []models.PlanRevenuePoint{}, []models.PlanRevenuePoint{}
+	if !sales {
+		if plans, err = s.repo.RangePlanRevenue(businessID, start, end); err != nil {
+			return nil, err
+		}
+		if prevPlans, err = s.repo.RangePlanRevenue(businessID, prevStart, prevEnd); err != nil {
 			return nil, err
 		}
 	}
-	summary.RangeStats = &models.DashboardRangeStats{From: from, To: to, Timezone: location.String(), Granularity: granularity, Series: series, RevenueByPlan: plans}
+	summary.RangeStats = &models.DashboardRangeStats{From: from, To: to, Timezone: location.String(), Granularity: granularity, Series: series, RevenueByPlan: plans,
+		Comparison: buildComparison(prevStart, prevEnd, series, prevSeries, plans, prevPlans, sales)}
 	return summary, nil
 }

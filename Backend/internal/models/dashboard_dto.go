@@ -21,7 +21,7 @@ type DashboardSummary struct {
 }
 
 type PlanRevenuePoint struct {
-	PlanID int     `db:"plan_id" json:"plan_id"`
+	PlanID string  `db:"plan_id" json:"plan_id"`
 	Name   string  `db:"name" json:"name"`
 	Amount float64 `db:"amount" json:"amount"`
 }
