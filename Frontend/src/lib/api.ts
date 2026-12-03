@@ -1,7 +1,13 @@
-export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
+// VITE_API_URL is required for production builds (checked in vite.config.ts);
+// the localhost fallback only applies to `npm run dev`.
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')
+
+/** Fired when an authenticated request returns 401, so the app can sign out. */
+export const UNAUTHORIZED_EVENT = 'paylanggan:unauthorized'
+const REQUEST_TIMEOUT_MS = 30_000
 
 export interface WebhookLogDTO {
-  id: number; provider: string; event_type: string; reference_id: string
+  id: string; provider: string; event_type: string; reference_id: string
   status: 'accepted' | 'duplicate' | 'failed'; http_status: number; error_code: string
   duration_ms: number; received_at: string; processed: boolean
 }
@@ -21,12 +27,40 @@ export async function markWebhookLogsSeen(token: string, through: string, signal
   return data
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** HTTP status, or 0 when the server could not be reached. */
+  readonly status: number
 
-export type CustomerEmailKind = 'invoice_issued' | 'payment_succeeded' | 'trial_started' | 'trial_ending' | 'invoice_due'
+  constructor(message: string, status = 0) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+/** Aborts when the caller aborts or after the timeout, whichever comes first. */
+function withTimeout(signal: AbortSignal | undefined, ms: number) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), ms)
+  const onAbort = () => controller.abort(signal?.reason)
+  if (signal) {
+    if (signal.aborted) controller.abort(signal.reason)
+    else signal.addEventListener('abort', onAbort, { once: true })
+  }
+  return {
+    signal: controller.signal,
+    timedOut: () => controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError',
+    done: () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    },
+  }
+}
+
+export type CustomerEmailKind = 'invoice_issued' | 'payment_succeeded' | 'payment_failed' | 'trial_started' | 'trial_ending' | 'invoice_due'
 export type CustomerEmailStatus = 'queued' | 'sending' | 'sent' | 'previewed' | 'failed' | 'cancelled'
 export interface CustomerEmailLog {
-  id: number; source: 'invoice' | 'checkout'; kind: CustomerEmailKind; invoice_id: number | null
+  id: string; source: 'invoice' | 'checkout'; kind: CustomerEmailKind; invoice_id: string | null
   customer_name: string; recipient: string; status: CustomerEmailStatus; attempts: number
   last_error?: string; created_at: string; sent_at?: string
 }
@@ -66,7 +100,7 @@ interface ApiEnvelope<T> {
 
 interface RequestOptions {
   signal?: AbortSignal
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   token?: string
   body?: unknown
   query?: Record<string, string | number | undefined>
@@ -89,17 +123,33 @@ async function request<T>(
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(url.toString(), {
-    signal: options.signal,
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  })
-
-  const json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
+  const timeout = withTimeout(options.signal, REQUEST_TIMEOUT_MS)
+  let res: Response
+  let json: ApiEnvelope<T> | null
+  try {
+    res = await fetch(url.toString(), {
+      signal: timeout.signal,
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+    json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
+  } catch (err) {
+    if (timeout.timedOut()) throw new ApiError('Server tidak merespons. Periksa koneksi lalu coba lagi.')
+    // Let callers recognise their own cancellation (AbortError) as before.
+    if (options.signal?.aborted) throw err
+    throw new ApiError('Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.')
+  } finally {
+    timeout.done()
+  }
 
   if (!res.ok || !json?.success) {
-    throw new ApiError(json?.error || json?.message || 'Terjadi kesalahan, coba lagi.')
+    if (res.status === 401 && token) {
+      // The session expired or was revoked: sign out everywhere in the app.
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+      throw new ApiError('Sesi Anda telah berakhir. Silakan masuk kembali.', 401)
+    }
+    throw new ApiError(json?.error || json?.message || 'Terjadi kesalahan, coba lagi.', res.status)
   }
 
   return { data: json.data as T, meta: json.meta }
@@ -108,11 +158,14 @@ async function request<T>(
 export type UserRole = 'super_admin' | 'admin' | 'sales' | 'finance'
 
 export interface UserDTO {
-  id: number
+  id: string
   business_id: string
   name: string
   email: string
   role: UserRole
+  /** False once an admin revoked this member's access. */
+  active?: boolean
+  deactivated_at?: string | null
 }
 
 export interface BusinessDTO {
@@ -195,7 +248,7 @@ export interface BusinessPaymentGatewayInput {
 }
 
 export interface IntegrationKey {
-  id: number
+  id: string
   name: string
   created_at: string
   revoked_at?: string | null
@@ -217,15 +270,22 @@ export async function createIntegrationKey(token: string, name: string) {
   return data
 }
 
-export async function revokeIntegrationKey(token: string, id: number) {
+export async function revokeIntegrationKey(token: string, id: string) {
   await request<{ revoked: boolean }>(`/api/v1/integrations/keys/${id}`, { method: 'DELETE', token })
 }
 
 export interface EmbedSite {
-  id: number
+  id: string
   public_id: string
+  /** Registered website, e.g. https://tokoanda.com; empty when not set. */
+  origin: string
   created_at: string
   revoked_at?: string | null
+  /** Latest time paylanggan.js was seen running on the registered website. */
+  last_seen_at: string | null
+  /** Checkout buttons found on that page. */
+  checkout_buttons: number | null
+  install_status: 'installed' | 'not_seen'
 }
 
 export async function listEmbedSites(token: string) {
@@ -236,7 +296,12 @@ export async function createEmbedSite(token: string, payload: { name?: string; o
   return (await request<EmbedSite>('/api/v1/integrations/embed-sites', { method: 'POST', token, body: payload })).data
 }
 
-export async function revokeEmbedSite(token: string, id: number) {
+/** Registers the website the script is installed on ("" clears it). */
+export async function updateEmbedSiteOrigin(token: string, id: string, origin: string) {
+  return (await request<EmbedSite>(`/api/v1/integrations/embed-sites/${encodeURIComponent(id)}`, { method: 'PATCH', token, body: { origin } })).data
+}
+
+export async function revokeEmbedSite(token: string, id: string) {
   await request<{ revoked: boolean }>(`/api/v1/integrations/embed-sites/${id}`, { method: 'DELETE', token })
 }
 
@@ -261,11 +326,23 @@ export async function createStaffUser(token: string, payload: CreateStaffPayload
   return data
 }
 
+export type TeamRole = 'admin' | 'sales' | 'finance'
+
+/** Changes a team member's role. The member must sign in again afterwards. */
+export async function updateUserRole(token: string, id: string, role: TeamRole) {
+  return (await request<UserDTO>(`/api/v1/users/${encodeURIComponent(id)}`, { method: 'PATCH', token, body: { role } })).data
+}
+
+/** Revokes a team member's access: they are signed out and cannot sign in again. */
+export async function deactivateUser(token: string, id: string) {
+  return (await request<UserDTO>(`/api/v1/users/${encodeURIComponent(id)}/deactivate`, { method: 'POST', token })).data
+}
+
 export type CustomerStatus = 'active' | 'trial' | 'prospect' | 'inactive'
 
 export interface Customer {
   status?: CustomerStatus
-  id: number
+  id: string
   business_id: string
   name: string
   email: string | null
@@ -322,7 +399,7 @@ export async function createCustomer(token: string, payload: CustomerPayload) {
 
 export async function updateCustomer(
   token: string,
-  id: number,
+  id: string,
   payload: Partial<CustomerPayload>,
 ) {
   const { data } = await request<Customer>(`/api/v1/customers/${id}`, {
@@ -333,7 +410,7 @@ export async function updateCustomer(
   return data
 }
 
-export async function deleteCustomer(token: string, id: number) {
+export async function deleteCustomer(token: string, id: string) {
   await request<null>(`/api/v1/customers/${id}`, { method: 'DELETE', token })
 }
 
@@ -355,7 +432,7 @@ export interface ListResult<T> {
 }
 
 export interface Service {
-  id: number
+  id: string
   business_id: string
   name: string
   description: string
@@ -383,18 +460,18 @@ export async function createService(token: string, payload: ServicePayload) {
   return data
 }
 
-export async function updateService(token: string, id: number, payload: Partial<ServicePayload>) {
+export async function updateService(token: string, id: string, payload: Partial<ServicePayload>) {
   const { data } = await request<Service>(`/api/v1/services/${id}`, { method: 'PUT', token, body: payload })
   return data
 }
 
-export async function deleteService(token: string, id: number) {
+export async function deleteService(token: string, id: string) {
   await request<null>(`/api/v1/services/${id}`, { method: 'DELETE', token })
 }
 
 export interface Product {
-  id: number
-  service_id: number
+  id: string
+  service_id: string
   name: string
   description: string
   status: string
@@ -403,7 +480,7 @@ export interface Product {
 }
 
 export interface ProductPayload {
-  service_id: number
+  service_id: string
   name: string
   description?: string
   status?: string
@@ -424,19 +501,19 @@ export async function createProduct(token: string, payload: ProductPayload) {
   return data
 }
 
-export async function updateProduct(token: string, id: number, payload: Partial<ProductPayload>) {
+export async function updateProduct(token: string, id: string, payload: Partial<ProductPayload>) {
   const { data } = await request<Product>(`/api/v1/products/${id}`, { method: 'PUT', token, body: payload })
   return data
 }
 
-export async function deleteProduct(token: string, id: number) {
+export async function deleteProduct(token: string, id: string) {
   await request<null>(`/api/v1/products/${id}`, { method: 'DELETE', token })
 }
 
 export interface Plan {
-  id: number
+  id: string
   public_id: string
-  product_id: number
+  product_id: string
   name: string
   price: number
   billing_cycle: string
@@ -446,7 +523,7 @@ export interface Plan {
 }
 
 export interface PlanPayload {
-  product_id: number
+  product_id: string
   name: string
   price: number
   billing_cycle: string
@@ -468,19 +545,19 @@ export async function createPlan(token: string, payload: PlanPayload) {
   return data
 }
 
-export async function updatePlan(token: string, id: number, payload: Partial<PlanPayload>) {
+export async function updatePlan(token: string, id: string, payload: Partial<PlanPayload>) {
   const { data } = await request<Plan>(`/api/v1/plans/${id}`, { method: 'PUT', token, body: payload })
   return data
 }
 
-export async function deletePlan(token: string, id: number) {
+export async function deletePlan(token: string, id: string) {
   await request<null>(`/api/v1/plans/${id}`, { method: 'DELETE', token })
 }
 
 export interface AddOn {
   visible_in_checkout: boolean
-  id: number
-  product_id: number
+  id: string
+  product_id: string
   name: string
   price: number
   billing_cycle: string
@@ -490,7 +567,7 @@ export interface AddOn {
 
 export interface AddOnPayload {
   visible_in_checkout?: boolean
-  product_id: number
+  product_id: string
   name: string
   price: number
   billing_cycle: string
@@ -511,12 +588,12 @@ export async function createAddOn(token: string, payload: AddOnPayload) {
   return data
 }
 
-export async function updateAddOn(token: string, id: number, payload: Partial<AddOnPayload>) {
+export async function updateAddOn(token: string, id: string, payload: Partial<AddOnPayload>) {
   const { data } = await request<AddOn>(`/api/v1/add-ons/${id}`, { method: 'PUT', token, body: payload })
   return data
 }
 
-export async function deleteAddOn(token: string, id: number) {
+export async function deleteAddOn(token: string, id: string) {
   await request<null>(`/api/v1/add-ons/${id}`, { method: 'DELETE', token })
 }
 
@@ -535,7 +612,7 @@ export interface DashboardSummary {
   autopay_failed: number
   new_subscriptions: number
   cancelled_subscriptions: number
-  revenue_by_plan: Array<{ plan_id: number; name: string; amount: number }>
+  revenue_by_plan: Array<{ plan_id: string; name: string; amount: number }>
   monthly_performance: Array<{ month: string; value: number }>
   yearly_breakdown: Array<{ year: string; income: number }>
 }
@@ -547,6 +624,17 @@ export interface DashboardRangePoint {
 export interface DashboardRangeStats {
   from: string; to: string; timezone: string; granularity: 'day' | 'week' | 'month'
   series: DashboardRangePoint[]; revenue_by_plan: DashboardSummary['revenue_by_plan']
+  /** The period of the same length right before this one. */
+  comparison?: DashboardRangeComparison
+}
+export type DashboardTotalKey = Exclude<keyof DashboardRangePoint, 'date'> | 'plan_revenue'
+export type DashboardRangeTotals = Record<DashboardTotalKey, number>
+export interface DashboardRangeComparison {
+  previous_from: string; previous_to: string
+  current: DashboardRangeTotals; previous: DashboardRangeTotals
+  /** Percent change, one decimal. Null when the previous value is 0 (or hidden for Sales). */
+  change: Record<DashboardTotalKey, number | null>
+  previous_series: DashboardRangePoint[]
 }
 export async function getDashboardSummary(token: string, period?: { from: string; to: string; granularity: 'day' | 'week' | 'month' }) {
   const { data } = await request<DashboardSummary>('/api/v1/dashboard/summary', { token, query: period })
@@ -570,23 +658,23 @@ export type InvoiceStatus = 'pending' | 'paid' | 'failed' | 'cancelled'
 
 export interface Invoice {
   checkout_status?: string
-  id: number
-  subscription_id: number
+  id: string
+  subscription_id: string
   invoice_number: string
   amount: number
   status: InvoiceStatus
   due_date: string | null
   paid_at: string | null
   created_at: string
-  customer_id: number
+  customer_id: string
   customer_name: string
   customer_email: string | null
   plan_name: string
 }
 
 export interface InvoiceItem {
-  id: number
-  invoice_id: number
+  id: string
+  invoice_id: string
   item_type: string
   description: string
   quantity: number
@@ -597,8 +685,8 @@ export interface InvoiceItem {
 }
 
 export interface InvoicePayment {
-  id: number
-  invoice_id: number
+  id: string
+  invoice_id: string
   provider: string
   provider_transaction_id: string | null
   amount: number
@@ -633,12 +721,12 @@ export async function listInvoices(
   }
 }
 
-export async function getInvoice(token: string, id: number, signal?: AbortSignal) {
+export async function getInvoice(token: string, id: string, signal?: AbortSignal) {
   const { data } = await request<InvoiceDetail>(`/api/v1/invoices/${id}`, { token, signal })
   return data
 }
 
-export async function markInvoicePaid(token: string, id: number) {
+export async function markInvoicePaid(token: string, id: string) {
   const { data } = await request<InvoiceDetail>(`/api/v1/invoices/${id}/mark-paid`, {
     method: 'POST',
     token,
@@ -695,7 +783,7 @@ export interface StartedCheckout {
   expires_at: string
 }
 
-export async function createCheckoutLink(token: string, invoiceID: number) {
+export async function createCheckoutLink(token: string, invoiceID: string) {
   const { data } = await request<CheckoutLink>(`/api/v1/invoices/${invoiceID}/checkout-links`, {
     method: 'POST',
     token,
@@ -739,7 +827,7 @@ export async function chargeMidtransCard(token: string, payload: { token_id: str
 }
 
 export interface Coupon {
-  id: number
+  id: string
   business_id: string
   code: string
   discount_type: 'percentage' | 'fixed'
@@ -781,7 +869,7 @@ export async function createCoupon(token: string, payload: CouponPayload) {
   return data
 }
 
-export async function updateCoupon(token: string, id: number, payload: Partial<CouponPayload>) {
+export async function updateCoupon(token: string, id: string, payload: Partial<CouponPayload>) {
   const { data } = await request<Coupon>(`/api/v1/coupons/${id}`, {
     method: 'PUT',
     token,
@@ -790,7 +878,7 @@ export async function updateCoupon(token: string, id: number, payload: Partial<C
   return data
 }
 
-export async function deleteCoupon(token: string, id: number) {
+export async function deleteCoupon(token: string, id: string) {
   await request<null>(`/api/v1/coupons/${id}`, { method: 'DELETE', token })
 }
 
@@ -798,9 +886,9 @@ export type SubscriptionStatus = 'pending' | 'trial' | 'active' | 'paused' | 'ca
 
 export interface Subscription {
   checkout_status?: string
-  id: number
-  customer_id: number
-  plan_id: number
+  id: string
+  customer_id: string
+  plan_id: string
   status: SubscriptionStatus
   start_date: string
   next_billing_date: string | null
@@ -808,6 +896,10 @@ export interface Subscription {
   trial_ends_at: string | null
   meta: JSONMap | null
   created_at: string
+  /** Included by the list endpoint. */
+  customer_name?: string
+  plan_name?: string
+  plan_price?: number
 }
 
 export interface SubscriptionListParams extends ListParams {
@@ -815,26 +907,26 @@ export interface SubscriptionListParams extends ListParams {
 }
 
 export interface SubscriptionDetail extends Subscription {
-  customer?: { id: number; name: string; email: string | null }
+  customer?: { id: string; name: string; email: string | null }
   plan?: {
-    id: number
+    id: string
     name: string
     price: number
     billing_cycle: string
     trial_days: number
   }
-  product?: { id: number; name: string }
-  service?: { id: number; name: string }
+  product?: { id: string; name: string }
+  service?: { id: string; name: string }
   add_ons?: Array<{
-    id: number
-    add_on_id: number
+    id: string
+    add_on_id: string
     name: string
     price: number
     quantity: number
   }>
   coupons?: Array<{
-    id: number
-    coupon_id: number
+    id: string
+    coupon_id: string
     code: string
     discount_type: string
     discount_value: number
@@ -863,12 +955,12 @@ export async function listSubscriptions(
   }
 }
 
-export async function getSubscription(token: string, id: number) {
+export async function getSubscription(token: string, id: string) {
   const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}`, { token })
   return data
 }
 
-export async function cancelSubscription(token: string, id: number, reason = '') {
+export async function cancelSubscription(token: string, id: string, reason = '') {
   const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}/cancel`, {
     method: 'POST',
     token,
@@ -877,7 +969,7 @@ export async function cancelSubscription(token: string, id: number, reason = '')
   return data
 }
 
-export async function pauseSubscription(token: string, id: number, reason = '') {
+export async function pauseSubscription(token: string, id: string, reason = '') {
   const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}/pause`, {
     method: 'POST',
     token,
@@ -886,11 +978,163 @@ export async function pauseSubscription(token: string, id: number, reason = '') 
   return data
 }
 
-export async function resumeSubscription(token: string, id: number) {
+export async function resumeSubscription(token: string, id: string) {
   const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}/resume`, {
     method: 'POST',
     token,
   })
+  return data
+}
+
+export interface SubscriptionItemInput {
+  add_on_id: string
+  quantity: number
+}
+
+export interface SubscriptionPreviewPayload {
+  plan_id: string
+  add_ons?: SubscriptionItemInput[]
+  coupon_code?: string
+}
+
+export interface SubscriptionPreview {
+  plan_amount: number
+  add_on_amount: number
+  discount_amount: number
+  total_amount: number
+  items: Array<{ type: string; name: string; quantity: number; unit_price: number; subtotal: number }>
+}
+
+export async function previewSubscription(token: string, payload: SubscriptionPreviewPayload, signal?: AbortSignal) {
+  const { data } = await request<SubscriptionPreview>('/api/v1/subscriptions/preview', { method: 'POST', token, body: payload, signal })
+  return data
+}
+
+export async function createSubscription(token: string, payload: SubscriptionPreviewPayload & { customer_id: string }) {
+  const { data } = await request<SubscriptionDetail>('/api/v1/subscriptions', { method: 'POST', token, body: payload })
+  return data
+}
+
+export async function addSubscriptionAddOn(token: string, id: string, item: SubscriptionItemInput) {
+  const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}/add-ons`, { method: 'POST', token, body: item })
+  return data
+}
+
+export async function removeSubscriptionAddOn(token: string, id: string, addOnID: string) {
+  const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}/add-ons/${addOnID}`, { method: 'DELETE', token })
+  return data
+}
+
+export async function applySubscriptionCoupon(token: string, id: string, couponCode: string) {
+  const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}/coupons`, { method: 'POST', token, body: { coupon_code: couponCode } })
+  return data
+}
+
+export async function removeSubscriptionCoupon(token: string, id: string, couponID: string) {
+  const { data } = await request<SubscriptionDetail>(`/api/v1/subscriptions/${id}/coupons/${couponID}`, { method: 'DELETE', token })
+  return data
+}
+
+export interface PaymentHistoryItem {
+  id: string
+  invoice_id: string
+  invoice_number: string
+  subscription_id: string
+  customer_id: string
+  customer_name: string
+  payment_id: string | null
+  checkout_id: string | null
+  autopay_charge_id: string | null
+  provider: string
+  amount: number
+  status: string
+  session_status: string | null
+  failure_code: string | null
+  review_required: boolean
+  attempted_at: string
+  paid_at: string | null
+}
+
+export async function listPayments(
+  token: string,
+  params: { page?: number; limit?: number; status?: string; subscription_id?: string; invoice_id?: string } = {},
+  signal?: AbortSignal,
+): Promise<ListResult<PaymentHistoryItem>> {
+  const { data, meta } = await request<PaymentHistoryItem[] | null>('/api/v1/payments', { token, signal, query: params })
+  const items = data ?? []
+  return { items, page: meta?.page ?? params.page ?? 1, limit: meta?.limit ?? params.limit ?? 10, total: meta?.total ?? items.length }
+}
+
+export interface AuditActor {
+  id: string
+  name: string
+  role: UserRole
+  active: boolean
+}
+
+export interface AuditLogEntry {
+  id: string
+  action: string
+  entity_type: string
+  entity_id: string | null
+  old_value: Record<string, unknown> | null
+  new_value: Record<string, unknown> | null
+  created_at: string
+  /** Null for actions done by the system or by a member who was removed. */
+  actor: AuditActor | null
+}
+
+/** Team activity log (admin only). `action` is a comma-separated list; dates are YYYY-MM-DD. */
+export async function listAuditLogs(
+  token: string,
+  params: { page?: number; limit?: number; user_id?: string; action?: string; from?: string; to?: string } = {},
+  signal?: AbortSignal,
+): Promise<ListResult<AuditLogEntry>> {
+  const { data, meta } = await request<AuditLogEntry[] | null>('/api/v1/audit-logs', { token, signal, query: params })
+  const items = data ?? []
+  return { items, page: meta?.page ?? params.page ?? 1, limit: meta?.limit ?? params.limit ?? 20, total: meta?.total ?? items.length }
+}
+
+export interface PaymentMethodSummary {
+  id: string
+  provider: string
+  is_default: boolean
+  created_at: string
+}
+
+export async function listPaymentMethods(token: string, customerID: string) {
+  const { data } = await request<PaymentMethodSummary[] | null>(`/api/v1/customers/${customerID}/payment-methods`, { token })
+  return data ?? []
+}
+
+export interface AutopaySettings {
+  subscription_id: string
+  payment_method_id: string
+  enabled: boolean
+  consent_reference: string
+  consented_at: string
+  consent_expires_at: string
+  max_amount: number
+  effective_at: string
+  updated_at: string
+}
+
+export interface AutopayPayload {
+  enabled: boolean
+  payment_method_id?: string
+  consent_reference?: string
+  consented_at?: string
+  consent_expires_at?: string
+  max_amount?: number
+}
+
+export async function getAutopay(token: string, subscriptionID: string) {
+  const { data } = await request<AutopaySettings>(`/api/v1/subscriptions/${subscriptionID}/autopay`, { token })
+  return data
+}
+
+export async function setAutopay(token: string, subscriptionID: string, payload: AutopayPayload) {
+  const { data } = await request<AutopaySettings>(`/api/v1/subscriptions/${subscriptionID}/autopay`, { method: 'PUT', token, body: payload })
   return data
 }
 
@@ -900,10 +1144,12 @@ export interface PlatformPlan {
   amount: number
   currency: string
   billing_cycle: string
+  /** Auto-debit agreement shown next to the consent checkbox. */
+  auto_renew_consent_text: string
 }
 
 export interface PlatformInvoice {
-  id: number
+  id: string
   amount: number
   status: 'pending' | 'paid'
   period_start: string
@@ -923,10 +1169,12 @@ export interface PlatformSubscription {
   pending_invoice?: PlatformInvoice
   checkout_available: boolean
   legacy_checkout_active: boolean
+  /** Cancelled, the paid period still runs and a card is saved. */
+  can_resume_renewal: boolean
 }
 
 export interface PlatformCheckout {
-  invoice_id: number
+  invoice_id: string
   amount: number
   payment_session_id: string
   mode: 'COMPONENTS'
@@ -957,6 +1205,14 @@ export async function resumePlatformCheckout(token: string) {
   return (await request<PlatformCheckout>('/api/v1/platform/subscription/checkout', { token })).data
 }
 
+/** Turns auto-renewal back on after cancelling, with fresh consent. */
+export async function resumePlatformRenewal(token: string) {
+  return (await request<PlatformSubscription>(
+    '/api/v1/platform/subscription/resume-renewal',
+    { method: 'POST', token, body: { auto_renew_consent: true } },
+  )).data
+}
+
 export async function cancelPlatformSubscription(token: string) {
   return request<null>('/api/v1/platform/subscription/cancel', { method: 'POST', token })
 }
@@ -975,16 +1231,16 @@ export async function deleteBusinessPaymentGateway(token: string) {
   await request<{ removed: boolean }>('/api/v1/settings/payment-gateway', { method: 'DELETE', token })
 }
 
-export interface CheckoutAddOnSelection { add_on_id: number; quantity: number }
+export interface CheckoutAddOnSelection { add_on_id: string; quantity: number }
 export interface EmbedPlanPreview {
   business_name: string; plan_name: string; billing_cycle: string; amount: number
   due_now: number; trial_days: number; coupon_code?: string
-  add_ons: Array<{ id: number; name: string; price: number }>
+  add_ons: Array<{ id: string; name: string; price: number }>
   items: Array<{ type: string; name: string; quantity: number; subtotal: number }>
 }
 export interface EmbedCheckoutOrder {
-  checkout_url?: string; external_order_id: string; invoice_id: number; invoice_status: string
-  subscription_id: number; subscription_status: string; trial_ends_at?: string
+  checkout_url?: string; external_order_id: string; invoice_id: string; invoice_status: string
+  subscription_id: string; subscription_status: string; trial_ends_at?: string
 }
 export async function getEmbedPlan(site: string, plan: string, addOns: CheckoutAddOnSelection[] = [], couponCode = '', signal?: AbortSignal) {
   const query = new URLSearchParams({ add_ons: JSON.stringify(addOns), coupon_code: couponCode })
@@ -992,7 +1248,7 @@ export async function getEmbedPlan(site: string, plan: string, addOns: CheckoutA
 }
 export async function createEmbedCheckout(site: string, plan: string, customer: { name: string; email: string; mobile: string }, options: { add_ons?: CheckoutAddOnSelection[]; coupon_code?: string; request_id?: string } = {}) {
   return (await request<EmbedCheckoutOrder>(`/api/v1/embed/sites/${encodeURIComponent(site)}/orders`, {
-    method: 'POST', body: { ...(plan.startsWith('pl_plan_') ? { plan_public_id: plan } : { plan_id: Number(plan) }), customer, ...options },
+    method: 'POST', body: { ...(plan.startsWith('pl_plan_') ? { plan_public_id: plan } : { plan_id: plan }), customer, ...options },
   })).data
 }
 
@@ -1001,13 +1257,13 @@ export interface InvoiceEmailState {
   mode: 'disabled' | 'preview' | 'smtp'
   delivery: { status: 'queued' | 'sending' | 'sent' | 'previewed' | 'failed'; recipient: string; attempts: number; last_error: string | null; sent_at: string | null } | null
 }
-export async function getInvoiceEmail(token: string, id: number, signal?: AbortSignal) {
+export async function getInvoiceEmail(token: string, id: string, signal?: AbortSignal) {
   return (await request<InvoiceEmailState>(`/api/v1/invoices/${id}/email`, { token, signal })).data
 }
-export async function queueInvoiceEmail(token: string, id: number, signal?: AbortSignal) {
+export async function queueInvoiceEmail(token: string, id: string, signal?: AbortSignal) {
   return (await request<InvoiceEmailState>(`/api/v1/invoices/${id}/email`, { token, method: 'POST', signal })).data
 }
-export async function previewInvoiceEmail(token: string, id: number) {
+export async function previewInvoiceEmail(token: string, id: string) {
   return (await request<{subject: string; html: string; logo_warning?: string}>(`/api/v1/invoices/${id}/email-preview`, { token })).data
 }
 

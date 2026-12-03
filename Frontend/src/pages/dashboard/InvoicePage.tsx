@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import { useConfirmAction } from '../../hooks/useConfirmAction'
 import { Check, Copy, Eye, Link2, Printer } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import Modal from '../../components/ui/Modal'
@@ -28,10 +30,10 @@ import { printInvoiceDocument } from '../../lib/printInvoice'
 const PAGE_SIZE = 10
 
 const statusConfig: Record<InvoiceStatus, { label: string; className: string }> = {
-  pending: { label: 'Menunggu Pembayaran', className: 'bg-amber-100 text-amber-700' },
-  paid: { label: 'Lunas', className: 'bg-emerald-100 text-emerald-700' },
-  failed: { label: 'Gagal', className: 'bg-red-100 text-red-700' },
-  cancelled: { label: 'Dibatalkan', className: 'bg-slate-100 text-slate-700' },
+  pending: { label: 'Menunggu bayar', className: 'text-waiting dark:text-amber-300' },
+  paid: { label: 'Lunas', className: 'text-paid dark:text-emerald-300' },
+  failed: { label: 'Gagal', className: 'text-void dark:text-red-300' },
+  cancelled: { label: 'Dibatalkan', className: 'text-body' },
 }
 
 function formatDate(value: string | null) {
@@ -50,7 +52,7 @@ export default function InvoicePage() {
   const [error, setError] = useState<string | null>(null)
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [actionID, setActionID] = useState<number | null>(null)
+  const [actionID, setActionID] = useState<string | null>(null)
   const [checkoutLink, setCheckoutLink] = useState<CheckoutLink | null>(null)
   const [emailState, setEmailState] = useState<InvoiceEmailState | null>(null)
   const [emailPreview, setEmailPreview] = useState<{subject: string; html: string; logo_warning?: string} | null>(null)
@@ -163,19 +165,24 @@ export default function InvoicePage() {
     }
   }
 
-  async function handleMarkPaid(invoice: Invoice) {
-    if (!token || !window.confirm(`Tandai ${invoice.invoice_number} sebagai lunas?`)) return
-    setActionID(invoice.id)
-    setError(null)
-    try {
-      const updated = await markInvoicePaid(token, invoice.id)
-      setSelectedInvoice(updated)
-      await loadInvoices()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal memperbarui pembayaran invoice.')
-    } finally {
-      setActionID(null)
-    }
+  const markPaidConfirm = useConfirmAction<Invoice>()
+
+  function handleMarkPaid(invoice: Invoice) {
+    markPaidConfirm.ask(invoice)
+  }
+
+  async function confirmMarkPaid() {
+    await markPaidConfirm.run(async (invoice) => {
+      if (!token) return
+      setActionID(invoice.id)
+      try {
+        const updated = await markInvoicePaid(token, invoice.id)
+        setSelectedInvoice(updated)
+        await loadInvoices()
+      } finally {
+        setActionID(null)
+      }
+    }, 'Gagal memperbarui pembayaran invoice.')
   }
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -201,7 +208,7 @@ export default function InvoicePage() {
             setPage(1)
             setSearch(event.target.value)
           }}
-          className="w-full max-w-sm rounded-xl border border-white/60 bg-white/50 px-4 py-2.5 text-[14px] text-ink outline-none backdrop-blur-xl transition-colors placeholder:text-muted focus:border-brand/50 focus:bg-white/70 focus:ring-2 focus:ring-brand/30"
+          className="doc-field border w-full max-w-sm rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
         />
         <Select
           label="Filter status invoice"
@@ -236,7 +243,7 @@ export default function InvoicePage() {
               <thead>
                 <tr className="border-b border-white/50">
                   {['Invoice', 'Pelanggan', 'Plan', 'Jatuh Tempo', 'Total', 'Status', 'Aksi'].map((heading) => (
-                    <th key={heading} className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    <th key={heading} className="px-5 py-3 text-[11px] font-semibold text-muted">
                       {heading}
                     </th>
                   ))}
@@ -256,7 +263,7 @@ export default function InvoicePage() {
                       <td className="px-5 py-4 text-body">{formatDate(invoice.due_date)}</td>
                       <td className="px-5 py-4 font-semibold text-ink">{formatCurrency(invoice.amount)}</td>
                       <td className="px-5 py-4">
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusInfo.className}`}>
+                        <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${statusInfo.className}`}>
                           {statusInfo.label}
                         </span>
                         {invoice.status === 'pending' && invoice.checkout_status === 'expired' && <p className="mt-2 text-xs font-medium text-body">Checkout kedaluwarsa</p>}
@@ -279,8 +286,8 @@ export default function InvoicePage() {
         <div className="mt-4 flex items-center justify-between text-[13px] text-body">
           <span>Halaman {page} dari {totalPages} ({total} invoice)</span>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1} className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Sebelumnya</button>
-            <button type="button" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages} className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Berikutnya</button>
+            <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1} className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Sebelumnya</button>
+            <button type="button" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages} className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Berikutnya</button>
           </div>
         </div>
       )}
@@ -301,12 +308,12 @@ export default function InvoicePage() {
                 <p className="mt-1 font-semibold text-ink">{selectedInvoice.customer_name}</p>
                 <p className="text-[13px] text-muted">{selectedInvoice.customer_email || '—'}</p>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusConfig[selectedInvoice.status].className}`}>
+              <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${statusConfig[selectedInvoice.status].className}`}>
                 {statusConfig[selectedInvoice.status].label}
               </span>
             </div>
 
-            <div className="rounded-xl bg-white/40 p-4">
+            <div className="rounded-xl bg-paper p-4">
               <div className="flex items-center justify-between text-[13px]">
                 <span className="text-body">{selectedInvoice.plan_name}</span>
                 <span className="font-semibold text-ink">{formatCurrency(selectedInvoice.amount)}</span>
@@ -330,7 +337,7 @@ export default function InvoicePage() {
               <div><p className="text-muted">Metode pembayaran</p><p className="mt-1 font-medium capitalize text-ink">{selectedInvoice.payment?.provider || '—'}</p></div>
             </div>
 
-            <section className="rounded-xl border border-border bg-white/30 p-4">
+            <section className="rounded-xl border border-border bg-paper p-4">
               <h3 className="text-[14px] font-semibold text-ink">Email invoice</h3>
               <p className="mt-1 text-[12px] text-muted">{emailState?.mode === 'smtp' ? 'Email dikirim oleh PayLanggan ke alamat pelanggan.' : emailState?.mode === 'preview' ? 'Mode preview: belum ada email yang dikirim ke pelanggan.' : 'Pengiriman email belum diaktifkan.'}</p>
               {emailState?.delivery && <p role="status" aria-live="polite" aria-atomic="true" className="mt-2 break-words text-[13px] text-body">{{queued: 'Dalam antrean', sending: 'Sedang diproses', sent: 'Terkirim', previewed: 'Preview dibuat (belum dikirim)', failed: 'Pengiriman gagal'}[emailState.delivery.status]} - {emailState.delivery.recipient}</p>}
@@ -345,7 +352,7 @@ export default function InvoicePage() {
               <div className="border-t border-white/40 pt-4">
                 <label htmlFor="checkout-link" className="text-[12px] font-medium text-body">Link pembayaran</label>
                 <div className="mt-2 flex items-center gap-2">
-                  <input id="checkout-link" readOnly value={checkoutLink.checkout_url} className="min-w-0 flex-1 rounded-lg border border-border bg-white/50 px-3 py-2 text-[12px] text-ink outline-none" />
+                  <input id="checkout-link" readOnly value={checkoutLink.checkout_url} className="min-w-0 flex-1 rounded-lg border border-border bg-paper px-3 py-2 text-[12px] text-ink outline-none" />
                   <button type="button" onClick={copyCheckoutLink} title="Salin link pembayaran" aria-label="Salin link pembayaran" className="glass flex size-9 shrink-0 items-center justify-center rounded-lg text-brand">
                     {linkCopied ? <Check size={16} /> : <Copy size={16} />}
                   </button>
@@ -355,7 +362,7 @@ export default function InvoicePage() {
 
             {printError && <p role="alert" className="text-[13px] text-red-600">{printError}</p>}
             <div className="flex flex-wrap justify-end gap-2 border-t border-white/40 pt-4">
-              <button type="button" onClick={handlePrint} disabled={isPrinting} className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-50">
+              <button type="button" onClick={handlePrint} disabled={isPrinting} className="glass inline-flex items-center gap-2 rounded-[8px] px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-50">
                 <Printer size={15} /> {isPrinting ? 'Menyiapkan...' : 'Cetak'}
               </button>
               {canMarkPaid && selectedInvoice.status === 'pending' && (
@@ -372,6 +379,17 @@ export default function InvoicePage() {
           </div>
         ) : null}
       </Modal>
+      <ConfirmDialog
+        open={markPaidConfirm.open}
+        onClose={markPaidConfirm.close}
+        onConfirm={() => { void confirmMarkPaid() }}
+        title="Tandai invoice lunas?"
+        description={<>Invoice <strong className="text-ink">{markPaidConfirm.target?.invoice_number}</strong> sebesar <strong className="text-ink">{formatCurrency(markPaidConfirm.target?.amount ?? 0)}</strong> atas nama {markPaidConfirm.target?.customer_name} akan dicatat lunas tanpa pembayaran online. Lakukan ini hanya jika dana sudah Anda terima.</>}
+        confirmLabel="Tandai lunas"
+        tone="primary"
+        busy={markPaidConfirm.busy}
+        error={markPaidConfirm.error}
+      />
     </div>
   )
 }

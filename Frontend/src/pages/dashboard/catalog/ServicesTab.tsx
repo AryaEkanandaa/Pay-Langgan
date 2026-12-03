@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import { useConfirmAction } from '../../../hooks/useConfirmAction'
 import TableSkeleton from '../../../components/ui/skeletons/TableSkeleton'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import { useAuth } from '../../../context/AuthContext'
@@ -34,6 +36,11 @@ export default function ServicesTab() {
     setError(null)
     try {
       const result = await listServices(token, { page, limit: PAGE_SIZE, search: search || undefined })
+      // Deleting the last item of a page leaves it empty: go back to the last page that has items.
+      if (result.items.length === 0 && page > 1) {
+        setPage(Math.max(1, Math.ceil(result.total / PAGE_SIZE)))
+        return
+      }
       setServices(result.items)
       setTotal(result.total)
     } catch (err) {
@@ -70,16 +77,18 @@ export default function ServicesTab() {
     await loadServices()
   }
 
-  async function handleDelete(service: Service) {
-    if (!token) return
-    if (!window.confirm(`Hapus layanan "${service.name}"?`)) return
+  const deleteConfirm = useConfirmAction<Service>()
 
-    try {
+  function handleDelete(service: Service) {
+    deleteConfirm.ask(service)
+  }
+
+  async function confirmDelete() {
+    await deleteConfirm.run(async (service) => {
+      if (!token) return
       await deleteService(token, service.id)
       await loadServices()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal menghapus layanan.')
-    }
+    }, 'Gagal menghapus layanan.')
   }
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -97,7 +106,7 @@ export default function ServicesTab() {
             setPage(1)
             setSearch(event.target.value)
           }}
-          className="w-full max-w-xs rounded-xl border border-white/60 bg-white/50 px-4 py-2.5 text-[14px] text-ink outline-none backdrop-blur-xl transition-colors placeholder:text-muted focus:border-brand/50 focus:bg-white/70 focus:ring-2 focus:ring-brand/30"
+          className="doc-field border w-full max-w-xs rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
         />
         <SubmitButton type="button" onClick={openCreateModal} className="shrink-0">
           + Tambah Layanan
@@ -136,9 +145,9 @@ export default function ServicesTab() {
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead>
                 <tr className="border-b border-white/50">
-                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Nama</th>
-                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Deskripsi</th>
-                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Dibuat</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">Nama</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">Deskripsi</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">Dibuat</th>
                   <th className="px-5 py-3" />
                 </tr>
               </thead>
@@ -184,7 +193,7 @@ export default function ServicesTab() {
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Sebelumnya
             </button>
@@ -192,7 +201,7 @@ export default function ServicesTab() {
               type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Berikutnya
             </button>
@@ -205,6 +214,16 @@ export default function ServicesTab() {
         onClose={() => setModalOpen(false)}
         onSubmit={handleSubmit}
         service={editingService}
+      />
+      <ConfirmDialog
+        open={deleteConfirm.open}
+        onClose={deleteConfirm.close}
+        onConfirm={() => { void confirmDelete() }}
+        title="Hapus layanan?"
+        description={<>Layanan <strong className="text-ink">{deleteConfirm.target?.name}</strong> akan dihapus. Semua produk, plan, dan add-on di bawahnya ikut terhapus. Tindakan ini tidak bisa dibatalkan.</>}
+        confirmLabel="Hapus"
+        busy={deleteConfirm.busy}
+        error={deleteConfirm.error}
       />
     </div>
   )

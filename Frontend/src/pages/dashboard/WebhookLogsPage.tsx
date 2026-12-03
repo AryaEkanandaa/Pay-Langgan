@@ -11,9 +11,9 @@ import { WebhookNotificationsContext } from '../../hooks/useNewWebhookCount'
 
 const columns = ['Waktu diterima', 'Gateway / event', 'Referensi', 'Status', 'HTTP', 'Aksi']
 const statusConfig = {
-  accepted: { label: 'Diterima', className: 'bg-emerald-100 text-emerald-700' },
-  duplicate: { label: 'Duplikat', className: 'bg-amber-100 text-amber-700' },
-  failed: { label: 'Gagal', className: 'bg-red-100 text-red-700' },
+  accepted: { label: 'Diterima', className: 'text-paid dark:text-emerald-300' },
+  duplicate: { label: 'Duplikat', className: 'text-waiting dark:text-amber-300' },
+  failed: { label: 'Gagal', className: 'text-void dark:text-red-300' },
 }
 const errors: Record<string, string> = {
   authentication_failed: 'Verifikasi webhook gagal. Periksa token Xendit atau konfigurasi akun Midtrans.',
@@ -26,7 +26,7 @@ const date = (value: string) => new Date(value).toLocaleString('id-ID', { dateSt
 
 function StatusBadge({ status }: { status: WebhookLogDTO['status'] }) {
   const config = statusConfig[status]
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${config.className}`}>{config.label}</span>
+  return <span className={`inline-flex whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${config.className}`}>{config.label}</span>
 }
 
 export default function WebhookLogsPage() {
@@ -88,7 +88,7 @@ export default function WebhookLogsPage() {
   }
 
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.limit ?? 20)))
-  const paginationButton = 'glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50'
+  const paginationButton = 'glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50'
 
   return (
     <div>
@@ -116,7 +116,7 @@ export default function WebhookLogsPage() {
         </SubmitButton>
       </div>
       <p className="mb-4 text-[12px] text-muted">Status di sini menunjukkan penerimaan webhook, bukan status pembayaran.</p>
-      {(notifications?.count ?? 0) > 0 && !loading && <button type="button" className="webhook-new-notice mb-4 rounded-full px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => { setPage(1); setReload(value => value + 1) }} aria-live="polite">{notifications?.count} log baru, muat ulang</button>}
+      {(notifications?.count ?? 0) > 0 && !loading && <button type="button" className="webhook-new-notice mb-4 rounded-[8px] px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => { setPage(1); setReload(value => value + 1) }} aria-live="polite">{notifications?.count} log baru, muat ulang</button>}
       {error && <p role="alert" className="mb-4 text-[13px] text-red-600">{error}</p>}
       {loading ? (
         <TableSkeleton columns={columns} />
@@ -132,13 +132,13 @@ export default function WebhookLogsPage() {
             <table className="w-full min-w-[900px] text-left text-[13px]">
               <thead>
                 <tr className="border-b border-white/50">
-                  {columns.map(label => <th key={label} className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</th>)}
+                  {columns.map(label => <th key={label} className="px-5 py-3 text-[11px] font-semibold text-muted">{label}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {data.items.map(log => (
                   <tr key={log.id} className={`border-b border-white/30 last:border-0 ${visitBaseline && new Date(log.received_at).getTime() > new Date(visitBaseline).getTime() ? 'webhook-row-new' : ''}`}>
-                    <td className="whitespace-nowrap px-5 py-4 text-body">{date(log.received_at)}{visitBaseline && new Date(log.received_at).getTime() > new Date(visitBaseline).getTime() && <span className="webhook-new-label ml-2 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />Baru</span>}</td>
+                    <td className="whitespace-nowrap px-5 py-4 text-body">{date(log.received_at)}{visitBaseline && new Date(log.received_at).getTime() > new Date(visitBaseline).getTime() && <span className="webhook-new-label ml-2 inline-flex items-center gap-1.5 rounded-[8px] px-2 py-0.5 text-[11px] font-semibold"><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />Baru</span>}</td>
                     <td className="px-5 py-4">
                       <p className="font-medium capitalize text-ink">{log.provider}</p>
                       <p className="mt-1 text-[12px] text-muted">{log.event_type || 'Event tidak terbaca'}</p>
@@ -179,7 +179,7 @@ export default function WebhookLogsPage() {
               <p className="text-[13px] font-semibold capitalize text-ink">{selected.provider}</p>
               <StatusBadge status={selected.status} />
             </div>
-            <dl className="space-y-4 rounded-xl bg-white/40 p-4 text-[13px]">
+            <dl className="space-y-4 rounded-xl bg-paper p-4 text-[13px]">
               {[
                 ['Waktu diterima', date(selected.received_at)],
                 ['Event', selected.event_type || '—'],

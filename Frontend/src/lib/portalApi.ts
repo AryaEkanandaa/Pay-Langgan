@@ -5,11 +5,11 @@ export class PortalError extends Error {
   constructor(message: string, status: number) { super(message); this.status = status }
 }
 export interface PortalInvoice {
-  id: number; invoice_number: string; amount: number; status: string; plan_name: string
+  id: string; invoice_number: string; amount: number; status: string; plan_name: string
   due_date: string | null; paid_at: string | null; created_at: string
 }
 export interface PortalSubscription {
-  id: number; plan: string; price: number; status: string; cycle: string
+  id: string; plan: string; price: number; status: string; cycle: string
   start_date: string; next_billing_date: string | null; trial_ends_at: string | null
 }
 export interface PortalOverview {
@@ -18,7 +18,7 @@ export interface PortalOverview {
 }
 export interface PortalInvoiceDetail {
   invoice: PortalInvoice
-  items: { id: number; description: string; quantity: number; subtotal: number }[]
+  items: { id: string; description: string; quantity: number; subtotal: number }[]
 }
 export async function portalRequest<T>(site: string, path: string, options: { token?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const response = await fetch(`${API_BASE_URL}/api/v1/portal/${encodeURIComponent(site)}${path}`, {

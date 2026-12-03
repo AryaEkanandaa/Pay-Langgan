@@ -3,7 +3,7 @@ import { emailRegistry } from '../registry'
 import { renderEmail } from '../render'
 import type { EmailType } from '../types'
 
-const expectedTypes = ['payment-success', 'invoice-issued', 'payment-failed'] as const satisfies readonly EmailType[]
+const expectedTypes = ['payment-success', 'invoice-issued', 'payment-failed', 'trial-started'] as const satisfies readonly EmailType[]
 
 describe('transactional email registry', () => {
   it('registers every template in this stage', () => {

@@ -8,9 +8,9 @@ import StatusBadge from '../../components/ui/StatusBadge'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { getCustomerEmailHistory, getCustomerEmailPreview, getEmailReminderPreferences, setEmailReminderPreferences, retryCustomerEmail, type CustomerEmailLog, type CustomerEmailKind, type CustomerEmailStatus, type CustomerEmailPage as EmailPage, type EmailReminderPreferences } from '../../lib/api'
 
-const kinds: Record<CustomerEmailKind, string> = { invoice_issued: 'Invoice', payment_succeeded: 'Pembayaran berhasil', trial_started: 'Trial dimulai', trial_ending: 'Trial segera berakhir', invoice_due: 'Pengingat jatuh tempo' }
+const kinds: Record<CustomerEmailKind, string> = { invoice_issued: 'Invoice', payment_succeeded: 'Pembayaran berhasil', payment_failed: 'Pembayaran gagal', trial_started: 'Trial dimulai', trial_ending: 'Trial segera berakhir', invoice_due: 'Pengingat jatuh tempo' }
 const statuses: Record<CustomerEmailStatus, string> = { queued: 'Dalam antrean', sending: 'Mengirim', sent: 'Terkirim', previewed: 'Preview lokal', failed: 'Gagal', cancelled: 'Dilewati' }
-const actionClass = 'rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50'
+const actionClass = 'rounded-[8px] border border-border px-4 py-2 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50'
 function date(value?: string) { return value ? new Date(value).toLocaleString('id-ID') : '—' }
 
 export default function CustomerEmailPage() {

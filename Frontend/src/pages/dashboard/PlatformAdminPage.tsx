@@ -42,7 +42,7 @@ export default function PlatformAdminPage() {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <DashboardPageHeader title="Ringkasan PayLanggan" description="Pendapatan dan tagihan bisnis kepada PayLanggan." />
-      <button type="button" onClick={() => void exportPdf()} disabled={loading || exporting || !summary} className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-[13px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+      <button type="button" onClick={() => void exportPdf()} disabled={loading || exporting || !summary} className="inline-flex items-center gap-2 rounded-[8px] bg-brand px-4 py-2 text-[13px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
         <Download size={16} />{exporting ? 'Menyiapkan PDF...' : 'Ekspor PDF'}
       </button>
     </div>

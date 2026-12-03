@@ -171,10 +171,10 @@ export default function InvoiceCustomizationPage() {
               <div>
                 <p className="text-[13px] font-medium text-body">Logo bisnis</p>
                 <div className="mt-2 flex items-center gap-3">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/60 bg-white/40 text-muted">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/60 bg-paper text-muted">
                     {appearance.logo_url && !logoFailed ? <img src={appearance.logo_url} alt="Preview logo bisnis" onError={() => setLogoFailed(true)} className="h-full w-full object-contain p-2" /> : <ImagePlus size={22} />}
                   </div>
-                  <label className="glass inline-flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-semibold text-ink transition-colors hover:bg-white/70">
+                  <label className="glass inline-flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-semibold text-ink transition-colors hover:bg-canvas">
                     <Upload size={15} /> Unggah Logo
                     <input type="file" accept="image/png,image/jpeg" onChange={handleLogoUpload} className="sr-only" />
                   </label>
@@ -193,20 +193,20 @@ export default function InvoiceCustomizationPage() {
 
               <label className="block text-left" htmlFor="invoice_accent_color">
                 <span className="text-[13px] font-medium text-body">Warna aksen</span>
-                <span className="mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-white/60 bg-white/50 px-3">
+                <span className="mt-1.5 flex h-11 items-center gap-3 rounded-xl border border-white/60 bg-paper px-3">
                   <input id="invoice_accent_color" type="color" value={appearance.accent_color} onChange={(event) => updateAppearance('accent_color', event.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0" />
-                  <span className="text-[13px] font-medium uppercase text-ink">{appearance.accent_color}</span>
+                  <span className="text-[13px] font-medium text-ink">{appearance.accent_color}</span>
                 </span>
               </label>
 
               <label className="block text-left" htmlFor="invoice_address">
                 <span className="text-[13px] font-medium text-body">Alamat bisnis</span>
-                <textarea id="invoice_address" value={appearance.address} onChange={(event) => updateAppearance('address', event.target.value)} rows={3} placeholder="Alamat yang tampil pada invoice" className="mt-1.5 w-full resize-none rounded-xl border border-white/60 bg-white/50 px-4 py-2.5 text-[14px] text-ink outline-none backdrop-blur-xl transition-colors placeholder:text-muted focus:border-brand/50 focus:bg-white/70 focus:ring-2 focus:ring-brand/30" />
+                <textarea id="invoice_address" value={appearance.address} onChange={(event) => updateAppearance('address', event.target.value)} rows={3} placeholder="Alamat yang tampil pada invoice" className="doc-field border mt-1.5 w-full resize-none rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted" />
               </label>
 
               <label className="block text-left" htmlFor="invoice_footer_note">
                 <span className="text-[13px] font-medium text-body">Catatan footer invoice</span>
-                <textarea id="invoice_footer_note" value={appearance.footer_note} onChange={(event) => updateAppearance('footer_note', event.target.value)} rows={2} placeholder="Catatan atau ucapan terima kasih" className="mt-1.5 w-full resize-none rounded-xl border border-white/60 bg-white/50 px-4 py-2.5 text-[14px] text-ink outline-none backdrop-blur-xl transition-colors placeholder:text-muted focus:border-brand/50 focus:bg-white/70 focus:ring-2 focus:ring-brand/30" />
+                <textarea id="invoice_footer_note" value={appearance.footer_note} onChange={(event) => updateAppearance('footer_note', event.target.value)} rows={2} placeholder="Catatan atau ucapan terima kasih" className="doc-field border mt-1.5 w-full resize-none rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted" />
               </label>
 
               <div className="border-t border-border pt-5">
@@ -216,7 +216,7 @@ export default function InvoiceCustomizationPage() {
               <Input id="invoice_email_subject" label="Subjek email" value={appearance.email_subject} maxLength={200} onChange={(event) => updateAppearance('email_subject', event.target.value)} />
               <p className="text-[12px] text-body">Subjek dan pesan ini digunakan untuk email invoice. Pesan konfirmasi pembayaran dibuat otomatis setelah pembayaran berhasil.</p>
               <label className="block text-[13px] font-medium text-body" htmlFor="invoice_email_message">Pesan email
-                <textarea id="invoice_email_message" rows={4} maxLength={3000} value={appearance.email_message} onChange={(event) => updateAppearance('email_message', event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/60 bg-white/50 px-4 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand/30" />
+                <textarea id="invoice_email_message" rows={4} maxLength={3000} value={appearance.email_message} onChange={(event) => updateAppearance('email_message', event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/60 bg-paper px-4 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand/30" />
               </label>
               <p className="text-[11px] text-muted">Variabel: {'{{business_name}}, {{customer_name}}, {{invoice_number}}, {{total}}, {{due_date}}'}.</p>
               <Input id="invoice_reply_to" label="Alamat email balasan bisnis (opsional)" type="email" value={appearance.reply_to} onChange={(event) => updateAppearance('reply_to', event.target.value)} />

@@ -30,7 +30,7 @@ export default function DashboardLayout() {
   return (
     <WebhookNotificationsContext.Provider value={webhooks}>
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen max-h-screen w-64 shrink-0 flex-col overflow-y-auto bg-gradient-to-b from-ink to-deep px-5 py-6 md:flex">
+      <aside className="sticky top-0 hidden h-screen max-h-screen w-64 shrink-0 flex-col overflow-y-auto bg-ink px-5 py-6 md:flex">
         <div className="mb-8 flex items-center justify-between gap-2">
           <Logo variant="light" />
           <ThemeToggle compact />
@@ -107,7 +107,7 @@ export default function DashboardLayout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between bg-gradient-to-b from-ink to-deep px-5 py-4 md:hidden">
+        <header className="flex items-center justify-between bg-ink px-5 py-4 md:hidden">
           <Logo variant="light" />
           <div className="flex items-center gap-2">
             <ThemeToggle compact />
@@ -117,7 +117,7 @@ export default function DashboardLayout() {
           </div>
         </header>
 
-        <nav className="flex gap-1 overflow-x-auto bg-gradient-to-b from-ink to-deep px-4 py-2 md:hidden">
+        <nav className="flex gap-1 overflow-x-auto bg-ink px-4 py-2 md:hidden">
           {visibleNavItems.map((item) => {
             const isActive = isNavItemActive(item)
             return (
@@ -126,7 +126,7 @@ export default function DashboardLayout() {
                   to={item.to}
                   aria-current={isActive ? 'page' : undefined}
                   aria-label={item.label === 'Webhook Logs' ? `Webhook Logs, ${webhooks.count} baru` : undefined}
-                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[13px] font-medium transition-colors ${
                     isActive ? 'bg-brand text-white' : 'text-white/60 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -140,7 +140,7 @@ export default function DashboardLayout() {
                     <Link
                       key={child.to}
                       to={child.to}
-                      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-medium ${
+                      className={`whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[13px] font-medium ${
                         childActive ? 'bg-white/20 text-white' : 'bg-white/10 text-white/70'
                       }`}
                     >

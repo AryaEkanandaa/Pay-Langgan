@@ -34,7 +34,7 @@ export default function KatalogPage() {
             key={tab.key}
             type="button"
             onClick={() => selectTab(tab.key)}
-            className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+            className={`rounded-[8px] px-4 py-1.5 text-[13px] font-semibold transition-colors ${
               activeTab === tab.key ? 'bg-brand text-white' : 'text-body hover:text-ink'
             }`}
           >

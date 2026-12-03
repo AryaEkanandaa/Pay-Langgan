@@ -5,7 +5,7 @@ import Input from '../components/ui/Input'
 import SubmitButton from '../components/ui/SubmitButton'
 import GoogleButton from '../components/ui/GoogleButton'
 import { login, ApiError } from '../lib/api'
-import { useAuth } from '../context/AuthContext'
+import { SESSION_EXPIRED_KEY, useAuth } from '../context/AuthContext'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -15,6 +15,15 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [notice] = useState(() => {
+    try {
+      if (!sessionStorage.getItem(SESSION_EXPIRED_KEY)) return null
+      sessionStorage.removeItem(SESSION_EXPIRED_KEY)
+      return 'Sesi Anda telah berakhir. Silakan masuk kembali.'
+    } catch {
+      return null
+    }
+  })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   async function handleSubmit(event: FormEvent) {
@@ -87,6 +96,7 @@ export default function Login() {
           </Link>
         </div>
 
+        {notice && !error && <p className="text-[13px] text-amber-300">{notice}</p>}
         {error && <p className="text-[13px] text-red-400">{error}</p>}
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>

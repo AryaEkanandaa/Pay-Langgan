@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import { useConfirmAction } from '../../hooks/useConfirmAction'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import TableSkeleton from '../../components/ui/skeletons/TableSkeleton'
 import SubmitButton from '../../components/ui/SubmitButton'
@@ -19,12 +21,12 @@ const PAGE_SIZE = 10
 
 function couponStatus(coupon: Coupon) {
   if (coupon.expires_at && new Date(coupon.expires_at).getTime() < Date.now()) {
-    return { label: 'Kedaluwarsa', className: 'bg-red-100 text-red-700' }
+    return { label: 'Kedaluwarsa', className: 'text-void dark:text-red-300' }
   }
   if (coupon.max_usage !== null && coupon.used_count >= coupon.max_usage) {
-    return { label: 'Habis', className: 'bg-amber-100 text-amber-700' }
+    return { label: 'Habis', className: 'text-waiting dark:text-amber-300' }
   }
-  return { label: 'Aktif', className: 'bg-emerald-100 text-emerald-700' }
+  return { label: 'Aktif', className: 'text-paid dark:text-emerald-300' }
 }
 
 export default function KuponPage() {
@@ -50,6 +52,11 @@ export default function KuponPage() {
         limit: PAGE_SIZE,
         search: search || undefined,
       })
+      // Deleting the last item of a page leaves it empty: go back to the last page that has items.
+      if (result.items.length === 0 && page > 1) {
+        setPage(Math.max(1, Math.ceil(result.total / PAGE_SIZE)))
+        return
+      }
       setCoupons(result.items)
       setTotal(result.total)
     } catch (err) {
@@ -83,14 +90,18 @@ export default function KuponPage() {
     await loadCoupons()
   }
 
-  async function handleDelete(coupon: Coupon) {
-    if (!token || !window.confirm(`Hapus kupon "${coupon.code}"?`)) return
-    try {
+  const deleteConfirm = useConfirmAction<Coupon>()
+
+  function handleDelete(coupon: Coupon) {
+    deleteConfirm.ask(coupon)
+  }
+
+  async function confirmDelete() {
+    await deleteConfirm.run(async (coupon) => {
+      if (!token) return
       await deleteCoupon(token, coupon.id)
       await loadCoupons()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal menghapus kupon.')
-    }
+    }, 'Gagal menghapus kupon.')
   }
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -114,7 +125,7 @@ export default function KuponPage() {
           setPage(1)
           setSearch(event.target.value)
         }}
-        className="mb-4 w-full max-w-xs rounded-xl border border-white/60 bg-white/50 px-4 py-2.5 text-[14px] text-ink outline-none backdrop-blur-xl transition-colors placeholder:text-muted focus:border-brand/50 focus:bg-white/70 focus:ring-2 focus:ring-brand/30"
+        className="doc-field border mb-4 w-full max-w-xs rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
       />
 
       {error && <p className="mb-4 text-[13px] text-red-600">{error}</p>}
@@ -145,7 +156,7 @@ export default function KuponPage() {
                   {['Kode', 'Diskon', 'Kuota', 'Berlaku sampai', 'Status', ''].map((heading) => (
                     <th
                       key={heading}
-                      className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted"
+                      className="px-5 py-3 text-[11px] font-semibold text-muted"
                     >
                       {heading}
                     </th>
@@ -174,7 +185,7 @@ export default function KuponPage() {
                           : 'Tidak ada'}
                       </td>
                       <td className="px-5 py-4">
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${status.className}`}>
+                        <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${status.className}`}>
                           {status.label}
                         </span>
                       </td>
@@ -213,7 +224,7 @@ export default function KuponPage() {
               type="button"
               onClick={() => setPage((current) => Math.max(1, current - 1))}
               disabled={page <= 1}
-              className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Sebelumnya
             </button>
@@ -221,7 +232,7 @@ export default function KuponPage() {
               type="button"
               onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
               disabled={page >= totalPages}
-              className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Berikutnya
             </button>
@@ -234,6 +245,16 @@ export default function KuponPage() {
         onClose={() => setModalOpen(false)}
         onSubmit={handleSubmit}
         coupon={editingCoupon}
+      />
+      <ConfirmDialog
+        open={deleteConfirm.open}
+        onClose={deleteConfirm.close}
+        onConfirm={() => { void confirmDelete() }}
+        title="Hapus kupon?"
+        description={<>Kupon <strong className="text-ink">{deleteConfirm.target?.code}</strong> akan dihapus. Kupon tidak bisa dipakai lagi pada checkout berikutnya. Tindakan ini tidak bisa dibatalkan.</>}
+        confirmLabel="Hapus"
+        busy={deleteConfirm.busy}
+        error={deleteConfirm.error}
       />
     </div>
   )

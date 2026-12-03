@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import { useConfirmAction } from '../../../hooks/useConfirmAction'
 import TableSkeleton from '../../../components/ui/skeletons/TableSkeleton'
 import Badge from '../../../components/ui/Badge'
 import SubmitButton from '../../../components/ui/SubmitButton'
@@ -38,6 +40,11 @@ export default function ProductsTab() {
     setError(null)
     try {
       const result = await listProducts(token, { page, limit: PAGE_SIZE, search: search || undefined })
+      // Deleting the last item of a page leaves it empty: go back to the last page that has items.
+      if (result.items.length === 0 && page > 1) {
+        setPage(Math.max(1, Math.ceil(result.total / PAGE_SIZE)))
+        return
+      }
       setProducts(result.items)
       setTotal(result.total)
     } catch (err) {
@@ -58,7 +65,7 @@ export default function ProductsTab() {
       .catch(() => setServices([]))
   }, [token])
 
-  function serviceName(serviceId: number) {
+  function serviceName(serviceId: string) {
     return services.find((service) => service.id === serviceId)?.name ?? '—'
   }
 
@@ -80,7 +87,7 @@ export default function ProductsTab() {
   }) {
     if (!token) return
     const payload = {
-      service_id: Number(values.service_id),
+      service_id: values.service_id,
       name: values.name,
       description: values.description,
       status: values.status,
@@ -95,16 +102,18 @@ export default function ProductsTab() {
     await loadProducts()
   }
 
-  async function handleDelete(product: Product) {
-    if (!token) return
-    if (!window.confirm(`Hapus produk "${product.name}"?`)) return
+  const deleteConfirm = useConfirmAction<Product>()
 
-    try {
+  function handleDelete(product: Product) {
+    deleteConfirm.ask(product)
+  }
+
+  async function confirmDelete() {
+    await deleteConfirm.run(async (product) => {
+      if (!token) return
       await deleteProduct(token, product.id)
       await loadProducts()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal menghapus produk.')
-    }
+    }, 'Gagal menghapus produk.')
   }
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -122,7 +131,7 @@ export default function ProductsTab() {
             setPage(1)
             setSearch(event.target.value)
           }}
-          className="w-full max-w-xs rounded-xl border border-white/60 bg-white/50 px-4 py-2.5 text-[14px] text-ink outline-none backdrop-blur-xl transition-colors placeholder:text-muted focus:border-brand/50 focus:bg-white/70 focus:ring-2 focus:ring-brand/30"
+          className="doc-field border w-full max-w-xs rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
         />
         <SubmitButton
           type="button"
@@ -172,10 +181,10 @@ export default function ProductsTab() {
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead>
                 <tr className="border-b border-white/50">
-                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Nama</th>
-                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Layanan</th>
-                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Status</th>
-                  <th className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Dibuat</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">Nama</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">Layanan</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">Status</th>
+                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">Dibuat</th>
                   <th className="px-5 py-3" />
                 </tr>
               </thead>
@@ -226,7 +235,7 @@ export default function ProductsTab() {
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Sebelumnya
             </button>
@@ -234,7 +243,7 @@ export default function ProductsTab() {
               type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="glass rounded-full px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Berikutnya
             </button>
@@ -248,6 +257,16 @@ export default function ProductsTab() {
         onSubmit={handleSubmit}
         product={editingProduct}
         services={services}
+      />
+      <ConfirmDialog
+        open={deleteConfirm.open}
+        onClose={deleteConfirm.close}
+        onConfirm={() => { void confirmDelete() }}
+        title="Hapus produk?"
+        description={<>Produk <strong className="text-ink">{deleteConfirm.target?.name}</strong> akan dihapus. Semua plan dan add-on di bawahnya ikut terhapus. Tindakan ini tidak bisa dibatalkan.</>}
+        confirmLabel="Hapus"
+        busy={deleteConfirm.busy}
+        error={deleteConfirm.error}
       />
     </div>
   )

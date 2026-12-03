@@ -1,74 +1,91 @@
-import { lazy, Suspense } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import Home from './pages/Home'
 import Login from './pages/Login'
-import Register from './pages/Register'
-import ForgotPassword from './pages/ForgotPassword'
-import ResetPassword from './pages/ResetPassword'
 import RequireAuth from './routes/RequireAuth'
 import RequireGuest from './routes/RequireGuest'
 import RequireRole from './routes/RequireRole'
-import DashboardIndex from './routes/DashboardIndex'
 import DashboardLayout from './components/layout/DashboardLayout'
-import PelangganPage from './pages/dashboard/PelangganPage'
-import LanggananPage from './pages/dashboard/LanggananPage'
-import KatalogPage from './pages/dashboard/KatalogPage'
-import KuponPage from './pages/dashboard/KuponPage'
-import PengaturanPage from './pages/dashboard/PengaturanPage'
-import PlatformAdminPage from './pages/dashboard/PlatformAdminPage'
-import InvoicePage from './pages/dashboard/InvoicePage'
-import InvoiceCustomizationPage from './pages/dashboard/InvoiceCustomizationPage'
-import PlatformBillingRedirect from './routes/PlatformBillingRedirect'
-import IntegrationKeysPage from './pages/dashboard/IntegrationKeysPage'
-import PaymentGatewayPage from './pages/dashboard/PaymentGatewayPage'
-import WebhookLogsPage from './pages/dashboard/WebhookLogsPage'
+import { lazyPage } from './lib/lazyPage'
 
-const CheckoutPage = lazy(() => import('./pages/CheckoutPage'))
-const CustomerPortalPage = lazy(() => import('./pages/CustomerPortalPage'))
+const Home = lazyPage(() => import('./pages/Home'))
+const Register = lazyPage(() => import('./pages/Register'))
+const ForgotPassword = lazyPage(() => import('./pages/ForgotPassword'))
+const ResetPassword = lazyPage(() => import('./pages/ResetPassword'))
+const DashboardIndex = lazyPage(() => import('./routes/DashboardIndex'))
+const PelangganPage = lazyPage(() => import('./pages/dashboard/PelangganPage'))
+const LanggananPage = lazyPage(() => import('./pages/dashboard/LanggananPage'))
+const KatalogPage = lazyPage(() => import('./pages/dashboard/KatalogPage'))
+const KuponPage = lazyPage(() => import('./pages/dashboard/KuponPage'))
+const PengaturanPage = lazyPage(() => import('./pages/dashboard/PengaturanPage'))
+const PlatformAdminPage = lazyPage(() => import('./pages/dashboard/PlatformAdminPage'))
+const InvoicePage = lazyPage(() => import('./pages/dashboard/InvoicePage'))
+const InvoiceCustomizationPage = lazyPage(() => import('./pages/dashboard/InvoiceCustomizationPage'))
+const PlatformBillingRedirect = lazyPage(() => import('./routes/PlatformBillingRedirect'))
+const IntegrationKeysPage = lazyPage(() => import('./pages/dashboard/IntegrationKeysPage'))
+const PaymentGatewayPage = lazyPage(() => import('./pages/dashboard/PaymentGatewayPage'))
+const WebhookLogsPage = lazyPage(() => import('./pages/dashboard/WebhookLogsPage'))
+const CustomerEmailPage = lazyPage(() => import('./pages/dashboard/CustomerEmailPage'))
+const PembayaranPage = lazyPage(() => import('./pages/dashboard/PembayaranPage'))
+const AktivitasPage = lazyPage(() => import('./pages/dashboard/AktivitasPage'))
+const NotFound = lazyPage(() => import('./pages/NotFound'))
+const CheckoutPage = lazyPage(() => import('./pages/CheckoutPage'))
+const CustomerPortalPage = lazyPage(() => import('./pages/CustomerPortalPage'))
+
+// Pages are loaded on demand so the first visit (home, login, checkout) only
+// downloads what it shows.
+function page(element: ReactNode, label = 'Memuat halaman...') {
+  return <Suspense fallback={<p className="p-6 text-body">{label}</p>}>{element}</Suspense>
+}
 
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/portal/:site" element={<Suspense fallback={<p className="p-6 text-body">Memuat portal pelanggan...</p>}><CustomerPortalPage /></Suspense>} />
-      <Route path="/checkout/embed" element={<Suspense fallback={<p className="p-6 text-body">Memuat checkout...</p>}><CheckoutPage /></Suspense>} />
-      <Route path="/checkout/:token" element={<Suspense fallback={<p className="p-6 text-body">Memuat checkout...</p>}><CheckoutPage /></Suspense>} />
+      <Route path="/" element={page(<Home />)} />
+      <Route path="/forgot-password" element={page(<ForgotPassword />)} />
+      <Route path="/reset-password" element={page(<ResetPassword />)} />
+      <Route path="/portal/:site" element={page(<CustomerPortalPage />, 'Memuat portal pelanggan...')} />
+      <Route path="/checkout/embed" element={page(<CheckoutPage />, 'Memuat checkout...')} />
+      <Route path="/checkout/:token" element={page(<CheckoutPage />, 'Memuat checkout...')} />
 
       <Route element={<RequireGuest />}>
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
+        <Route path="/register" element={page(<Register />)} />
       </Route>
 
       <Route element={<RequireAuth />}>
         <Route path="/dashboard" element={<DashboardLayout />}>
           <Route element={<RequireRole roles={['super_admin']} fallback="/dashboard" />}>
-            <Route path="platform" element={<PlatformAdminPage />} />
+            <Route path="platform" element={page(<PlatformAdminPage />)} />
           </Route>
-          <Route index element={<DashboardIndex />} />
+          <Route index element={page(<DashboardIndex />)} />
           <Route element={<RequireRole roles={['admin', 'sales']} fallback="/dashboard" />}>
-            <Route path="pelanggan" element={<PelangganPage />} />
-            <Route path="langganan" element={<LanggananPage />} />
-            <Route path="katalog" element={<KatalogPage />} />
-            <Route path="kupon" element={<KuponPage />} />
+            <Route path="pelanggan" element={page(<PelangganPage />)} />
+            <Route path="langganan" element={page(<LanggananPage />)} />
+            <Route path="katalog" element={page(<KatalogPage />)} />
+            <Route path="kupon" element={page(<KuponPage />)} />
           </Route>
           <Route element={<RequireRole roles={['admin', 'sales', 'finance']} fallback="/dashboard" />}>
-            <Route path="invoices" element={<InvoicePage />} />
-            <Route path="email-pelanggan" element={<Navigate to="/dashboard" replace />} />
+            <Route path="invoices" element={page(<InvoicePage />)} />
+            <Route path="email-pelanggan" element={page(<CustomerEmailPage />)} />
+          </Route>
+          <Route element={<RequireRole roles={['admin', 'finance']} fallback="/dashboard" />}>
+            <Route path="pembayaran" element={page(<PembayaranPage />)} />
           </Route>
           <Route element={<RequireRole roles={['admin']} fallback="/dashboard" />}>
-			<Route path="tagihan-platform" element={<PlatformBillingRedirect />} />
-            <Route path="tagihan" element={<PlatformBillingRedirect />} />
-            <Route path="pengaturan" element={<PengaturanPage />} />
-            <Route path="pengaturan/payment-gateway" element={<PaymentGatewayPage />} />
-            <Route path="webhook-logs" element={<WebhookLogsPage />} />
+			<Route path="tagihan-platform" element={page(<PlatformBillingRedirect />)} />
+            <Route path="tagihan" element={page(<PlatformBillingRedirect />)} />
+            <Route path="pengaturan" element={page(<PengaturanPage />)} />
+            <Route path="pengaturan/payment-gateway" element={page(<PaymentGatewayPage />)} />
+            <Route path="aktivitas" element={page(<AktivitasPage />)} />
+            <Route path="webhook-logs" element={page(<WebhookLogsPage />)} />
             <Route path="pengaturan/webhook-logs" element={<Navigate to="/dashboard/webhook-logs" replace />} />
-            <Route path="integrasi" element={<IntegrationKeysPage />} />
-            <Route path="pengaturan/invoice" element={<InvoiceCustomizationPage />} />
+            <Route path="integrasi" element={page(<IntegrationKeysPage />)} />
+            <Route path="pengaturan/invoice" element={page(<InvoiceCustomizationPage />)} />
           </Route>
         </Route>
       </Route>
+
+      <Route path="*" element={page(<NotFound />)} />
     </Routes>
   )
 }
