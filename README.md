@@ -31,7 +31,6 @@ PayLanggan/
 ├── Backend/       # API, layanan domain, worker, dan integrasi
 ├── Frontend/      # Dashboard bisnis dan alur checkout pelanggan
 ├── Migrations/    # Skema dan perubahan database
-├── docs/          # Catatan desain dan dokumentasi fitur
 └── examples/      # Contoh integrasi dan penggunaan
 ```
 
@@ -50,4 +49,4 @@ Autentikasi dan otorisasi diterapkan berdasarkan peran. Data operasional bisnis 
 
 ## Dokumentasi
 
-Dokumentasi fitur dan catatan teknis tersedia di folder [`docs/`](docs/). Contoh integrasi tersedia di folder [`examples/`](examples/).
+Contoh integrasi tersedia di folder [`examples/`](examples/).

@@ -1,4 +1,19 @@
-# Binary
+# Repository ini hanya berisi kode sumber, migrasi, konfigurasi contoh,
+# script pengembangan, dan dokumentasi yang diperlukan. Semua yang dihasilkan
+# mesin, berisi data asli, atau bersifat pribadi diabaikan.
+
+# Rahasia dan konfigurasi lokal (pakai .env.example sebagai contoh)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Hasil build dan binary
 *.exe
 *.exe~
 *.dll
@@ -6,40 +21,66 @@
 *.dylib
 *.test
 *.out
+/Backend/bin/
+/Backend/api
+/Frontend/dist/
+/Frontend/dist-ssr/
+
+# Dependensi
+node_modules/
+vendor/
 
 # Go
 go.work
 go.work.sum
-vendor/
+.gocache-*/
+coverage.out
+*.coverprofile
 
-# Environment
-.env
-.env.local
-.env.*.local
+# Frontend tooling
+.vite/
+coverage/
+*.tsbuildinfo
+*.log
+npm-debug.log*
 
-# IDE
+# File sementara, eksperimen, dan runner migrasi lokal
+.tmp/
+tmp/
+temp/
+
+# Data lokal: backup database dari reset-database.bat (berisi data asli),
+# file unggahan, dan data Docker
+backup/
+/Backend/storage/
+docker-data/
+
+# Dokumen pribadi, hasil ekspor, dan catatan pengembangan (bukan kode)
+/docs/
+/Claude outputs/
+/DEV_PROGRESS.md
+*.docx
+*.xlsx
+*.pptx
+*.pdf
+*.drawio
+*.drawio.bkp
+*.tgz
+*.zip
+*.rar
+*.7z
+
+# Script bantu pengembangan lokal dan koleksi Postman (khusus mesin ini)
+/*.bat
+/Backend/scripts/
+/Backend/postman/
+
+# Editor dan sistem operasi
 .idea/
 .vscode/
 *.swp
 *.swo
 *~
-
-# OS
 .DS_Store
 Thumbs.db
-
-# Docker
-docker-data/
-
-# Temp
-tmp/
-temp/
-
-# Local development journal
-/DEV_PROGRESS.md
-
-# Go cache generated locally
-.gocache-*/
-
-.tmp
-/Backend/storage/invoice-logos/
+desktop.ini
