@@ -26,7 +26,7 @@ export default function StatCard({ icon: Icon, label, value, delta, caption, isL
         <div className="flex items-baseline gap-2">
           <span className="font-display text-[22px] font-bold text-ink">{value}</span>
           {delta && (
-            <span className="rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
+            <span className="rounded-[8px] bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
               {delta}
             </span>
           )}

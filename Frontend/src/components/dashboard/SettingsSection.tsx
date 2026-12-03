@@ -16,8 +16,8 @@ export default function SettingsSection({ title, description, children, aside, s
         <h2 id={titleId} className="text-base font-semibold text-ink">{title}</h2>
         <p className="mt-2 text-sm leading-6 text-body">{description}</p>
       </header>
-      <div className="min-w-0 [&>.glass]:shadow-sm">{children}</div>
-      {aside && <aside aria-label={`Informasi ${title}`} className="hidden min-w-0 min-[900px]:max-[1099px]:block min-[1600px]:block [&>.glass]:shadow-sm">{aside}</aside>}
+      <div className="min-w-0">{children}</div>
+      {aside && <aside aria-label={`Informasi ${title}`} className="hidden min-w-0 min-[900px]:max-[1099px]:block min-[1600px]:block">{aside}</aside>}
     </section>
   )
 }

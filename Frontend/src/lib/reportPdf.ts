@@ -1,4 +1,5 @@
-import type { DashboardSummary, PlatformDashboardSummary } from './api'
+import type { DashboardSummary, DashboardTotalKey, PlatformDashboardSummary } from './api'
+import { changeOf, changeText } from './dashboardCompare'
 import { formatCurrency } from './format'
 import { periodLabel, type DatePeriod } from './dashboardPeriod'
 
@@ -130,6 +131,11 @@ async function download(pdf: PdfDocument, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+// The PDF's standard font has no minus sign (U+2212); use a hyphen.
+function pdfChangeText(change: number | null) {
+  return changeText(change).replace('−', '-')
+}
+
 function reportDate() {
   return new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Makassar' }) + ' WITA'
 }
@@ -163,16 +169,32 @@ export async function exportBusinessReportPdf(summary: DashboardSummary, busines
       writer.row('Tagihan belum dibayar', formatCurrency(summary.outstanding_amount))
       writer.row('Di antaranya lewat jatuh tempo', formatCurrency(summary.overdue_amount))
     }
+    const comparison = range.comparison
+    // "120 (+12% dari periode sebelumnya)"; the previous value follows in the note row.
+    const withChange = (value: string, key: DashboardTotalKey) => comparison ? `${value} (${pdfChangeText(changeOf(comparison, key))})` : value
     writer.section('Statistik pada periode terpilih')
-    writer.row('Langganan baru', String(total('new_subscriptions')))
-    writer.row('Langganan berhenti', String(total('cancelled_subscriptions')))
+    if (comparison) writer.text(`Dibandingkan dengan periode sebelumnya: ${periodLabel({ from: comparison.previous_from, to: comparison.previous_to }).replace(' – ', ' - ')}.`, 9, true)
+    writer.row('Langganan baru', withChange(String(total('new_subscriptions')), 'new_subscriptions'))
+    writer.row('Langganan berhenti', withChange(String(total('cancelled_subscriptions')), 'cancelled_subscriptions'))
     if (!salesOnly) {
-      writer.row('Pendapatan diterima', formatCurrency(total('revenue')))
-      writer.row('Pembayaran berhasil', String(total('payments_succeeded')))
-      writer.row('Pembayaran gagal', String(total('payments_failed')))
-      writer.row('Debit otomatis berhasil', String(total('autopay_succeeded')))
-      writer.row('Debit otomatis gagal', String(total('autopay_failed')))
+      writer.row('Pendapatan diterima', withChange(formatCurrency(total('revenue')), 'revenue'))
+      writer.row('Pembayaran berhasil', withChange(String(total('payments_succeeded')), 'payments_succeeded'))
+      writer.row('Pembayaran gagal', withChange(String(total('payments_failed')), 'payments_failed'))
+      writer.row('Debit otomatis berhasil', withChange(String(total('autopay_succeeded')), 'autopay_succeeded'))
+      writer.row('Debit otomatis gagal', withChange(String(total('autopay_failed')), 'autopay_failed'))
+      if (comparison) {
+        writer.section('Periode sebelumnya')
+        writer.row('Langganan baru', String(comparison.previous.new_subscriptions))
+        writer.row('Langganan berhenti', String(comparison.previous.cancelled_subscriptions))
+        writer.row('Pendapatan diterima', formatCurrency(comparison.previous.revenue))
+        writer.row('Pembayaran berhasil', String(comparison.previous.payments_succeeded))
+        writer.row('Pembayaran gagal', String(comparison.previous.payments_failed))
+        writer.row('Debit otomatis berhasil', String(comparison.previous.autopay_succeeded))
+        writer.row('Debit otomatis gagal', String(comparison.previous.autopay_failed))
+        writer.text('Untuk langganan berhenti, pembayaran gagal, dan debit otomatis gagal, penurunan berarti membaik.', 8, true)
+      }
       writer.section('Pembayaran menurut paket')
+      if (comparison) writer.text(`Total: ${withChange(formatCurrency(comparison.current.plan_revenue), 'plan_revenue')}`, 9, true)
       if (!range.revenue_by_plan.length) writer.text('Belum ada data pada rentang ini.')
       range.revenue_by_plan.forEach(point => writer.row(point.name, formatCurrency(point.amount)))
       writer.section('Pendapatan per tahun - tidak terpengaruh filter')

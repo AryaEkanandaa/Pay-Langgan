@@ -22,7 +22,7 @@ function ChartTooltip({ active, payload }: TooltipContentProps<ValueType, NameTy
   const value = Number(payload[0].value)
 
   return (
-    <div className="glass flex items-center gap-2 rounded-full bg-ink/90 px-4 py-2 text-white shadow-lg">
+    <div className="glass flex items-center gap-2 rounded-[8px] bg-ink/90 px-4 py-2 text-white shadow-lg">
       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-[11px]">●</span>
       <div className="text-left">
         <p className="text-[13px] font-bold leading-tight">{formatCurrency(value)}</p>
