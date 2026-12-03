@@ -59,30 +59,30 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			db := paymentTestDB(t)
 			ctx := context.Background()
-			_, err := db.Exec(`SELECT setval(pg_get_serial_sequence('customers','id'),(SELECT max(id) FROM customers)); SELECT setval(pg_get_serial_sequence('subscriptions','id'),(SELECT max(id) FROM subscriptions)); INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('test','active',NOW()+INTERVAL '1 month'); INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES(2,1,'Trial',100000,'monthly',7)`)
+			_, err := db.Exec(`INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month'); INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Trial',100000,'monthly',7)`)
 			if err != nil {
 				t.Fatal(err)
 			}
 			mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 			gateway := &trialSessionProvider{SessionProvider: mock}
 			checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), gateway, "http://localhost:5173", "https://paylanggan.example", time.Hour)
-			runtime := &payment.BusinessGatewayRuntime{BusinessID: "test", Config: payment.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}
+			runtime := &payment.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: payment.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}
 			if name == "midtrans" {
 				checkout.SetBusinessGatewayResolver(midtransTestResolver{runtime})
 			}
 			merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
-			req := payment.MerchantOrderRequest{ExternalOrderID: "trial", PlanID: 2}
+			req := payment.MerchantOrderRequest{ExternalOrderID: "trial", PlanID: "00000000-0000-4000-8000-000000000002"}
 			req.Customer.Name = "Buyer"
 			req.Customer.Email = "buyer@example.invalid"
 			req.Customer.Mobile = "+628123456789"
-			order, err := merchant.CreateOrder(ctx, "test", req)
+			order, err := merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if order.SubscriptionStatus != "pending" || order.TrialEndsAt != nil || order.InvoiceID != 0 {
+			if order.SubscriptionStatus != "pending" || order.TrialEndsAt != nil || order.InvoiceID != "" {
 				t.Fatalf("trial active before enrollment: %+v", order)
 			}
-			retry, err := merchant.CreateOrder(ctx, "test", req)
+			retry, err := merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 			if err != nil || retry.CheckoutURL != order.CheckoutURL {
 				t.Fatalf("idempotency: %+v %v", retry, err)
 			}
@@ -133,7 +133,7 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 					t.Fatalf("registration mislabeled: %s %v", level, err)
 				}
 			}
-			final, err := merchant.GetOrder(ctx, "test", order.ExternalOrderID)
+			final, err := merchant.GetOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", order.ExternalOrderID)
 			if err != nil || final.SubscriptionStatus != "trial" || final.TrialEndsAt == nil || time.Until(*final.TrialEndsAt) < 6*24*time.Hour {
 				t.Fatalf("trial timing: %+v %v", final, err)
 			}
@@ -152,18 +152,18 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 
 func TestAbandonedTrialReleasesCoupon(t *testing.T) {
 	db := paymentTestDB(t)
-	_, err := db.Exec(`SELECT setval(pg_get_serial_sequence('customers','id'),(SELECT max(id) FROM customers)); SELECT setval(pg_get_serial_sequence('subscriptions','id'),(SELECT max(id) FROM subscriptions)); INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('test','active',NOW()+INTERVAL '1 month'); INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES(2,1,'Trial',100000,'monthly',7); INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES(1,'test','ONE','fixed',10000,1)`)
+	_, err := db.Exec(`INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month'); INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Trial',100000,'monthly',7); INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','ONE','fixed',10000,1)`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 	checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), mock, "http://localhost:5173", "https://paylanggan.example", time.Hour)
 	merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
-	req := payment.MerchantOrderRequest{ExternalOrderID: "abandoned", PlanID: 2, CouponCode: "ONE"}
+	req := payment.MerchantOrderRequest{ExternalOrderID: "abandoned", PlanID: "00000000-0000-4000-8000-000000000002", CouponCode: "ONE"}
 	req.Customer.Name = "Buyer"
 	req.Customer.Email = "buyer@example.invalid"
 	req.Customer.Mobile = "+628123456789"
-	first, err := merchant.CreateOrder(context.Background(), "test", req)
+	first, err := merchant.CreateOrder(context.Background(), "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,11 +172,11 @@ func TestAbandonedTrialReleasesCoupon(t *testing.T) {
 	}
 	req.ExternalOrderID = "next"
 	req.Customer.Email = "next@example.invalid"
-	if _, err = merchant.CreateOrder(context.Background(), "test", req); err != nil {
+	if _, err = merchant.CreateOrder(context.Background(), "b4e3c702-c7fa-595f-a950-3a764254372b", req); err != nil {
 		t.Fatal("coupon was not released:", err)
 	}
 	var used int
-	if err = db.Get(&used, `SELECT used_count FROM coupons WHERE id=1`); err != nil || used != 1 {
+	if err = db.Get(&used, `SELECT used_count FROM coupons WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || used != 1 {
 		t.Fatalf("coupon count=%d %v", used, err)
 	}
 	var status string
@@ -188,7 +188,7 @@ func TestAbandonedTrialReleasesCoupon(t *testing.T) {
 func TestTrialRecoversAfterCustomerClosesCheckout(t *testing.T) {
 	db := paymentTestDB(t)
 	ctx := context.Background()
-	_, err := db.Exec(`SELECT setval(pg_get_serial_sequence('customers','id'),(SELECT max(id) FROM customers)); SELECT setval(pg_get_serial_sequence('subscriptions','id'),(SELECT max(id) FROM subscriptions)); INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('test','active',NOW()+INTERVAL '1 month'); INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES(2,1,'Trial',100000,'monthly',7)`)
+	_, err := db.Exec(`INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month'); INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Trial',100000,'monthly',7)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,11 +196,11 @@ func TestTrialRecoversAfterCustomerClosesCheckout(t *testing.T) {
 	gateway := &trialSessionProvider{SessionProvider: mock}
 	checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), gateway, "http://localhost:5173", "https://paylanggan.example", time.Hour)
 	merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
-	req := payment.MerchantOrderRequest{ExternalOrderID: "closed", PlanID: 2}
+	req := payment.MerchantOrderRequest{ExternalOrderID: "closed", PlanID: "00000000-0000-4000-8000-000000000002"}
 	req.Customer.Name = "Buyer"
 	req.Customer.Email = "buyer@example.invalid"
 	req.Customer.Mobile = "+628123456789"
-	order, err := merchant.CreateOrder(ctx, "test", req)
+	order, err := merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestTrialRecoversAfterCustomerClosesCheckout(t *testing.T) {
 	if _, err = checkout.RunMaintenance(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
-	final, err := merchant.GetOrder(ctx, "test", order.ExternalOrderID)
+	final, err := merchant.GetOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", order.ExternalOrderID)
 	if err != nil || final.SubscriptionStatus != "trial" {
 		t.Fatalf("closed checkout not recovered: %+v %v", final, err)
 	}

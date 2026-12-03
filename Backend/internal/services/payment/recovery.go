@@ -41,7 +41,7 @@ func (s *CheckoutService) RunMaintenance(ctx context.Context, limit int) (Mainte
  FROM candidate WHERE cs.id=candidate.id`, limit); err != nil {
 		return result, err
 	}
-	var events []int64
+	var events []string
 	if err := s.db.SelectContext(ctx, &events, `SELECT id FROM webhook_events WHERE provider='xendit'
  AND event_type IN ('payment_session.completed','payment_session.expired')
  AND processed=FALSE AND dead_letter_at IS NULL AND next_attempt_at <= (NOW() AT TIME ZONE 'UTC')
@@ -63,7 +63,7 @@ func (s *CheckoutService) RunMaintenance(ctx context.Context, limit int) (Mainte
 	// Reserve just one session at a time so a long batch cannot outlive leases
 	// of records it has not started yet. Each provider call has a 15s timeout.
 	for i := 0; i < limit; i++ {
-		var id int64
+		var id string
 		err := s.db.QueryRowContext(ctx, `WITH candidate AS (
  SELECT id FROM checkout_sessions WHERE status IN ('creating','active')
  AND next_reconcile_at <= (NOW() AT TIME ZONE 'UTC')
@@ -111,7 +111,7 @@ func (s *CheckoutService) RunMaintenance(ctx context.Context, limit int) (Mainte
 	return result, nil
 }
 
-func (s *CheckoutService) noteRecovery(ctx context.Context, id int64, code string, review bool, delay time.Duration) error {
+func (s *CheckoutService) noteRecovery(ctx context.Context, id string, code string, review bool, delay time.Duration) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE checkout_sessions SET last_error=NULLIF($2,''),review_required=$3,next_reconcile_at=$4
  WHERE id=$1 AND status IN ('creating','active')`, id, code, review, time.Now().UTC().Add(delay))
 	return err
@@ -120,7 +120,7 @@ func (s *CheckoutService) noteRecovery(ctx context.Context, id int64, code strin
 // RecoverCheckout can supply an ID found in the provider dashboard when the
 // creation response was lost. The ID, reference, currency and amount are verified
 // over the provider API before any local payment status is changed.
-func (s *CheckoutService) RecoverCheckout(ctx context.Context, id int64, sessionID string) error {
+func (s *CheckoutService) RecoverCheckout(ctx context.Context, id string, sessionID string) error {
 	record, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return err

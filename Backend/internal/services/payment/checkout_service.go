@@ -72,6 +72,10 @@ func (s *CheckoutService) SetBusinessGatewayResolver(resolver businessGatewayRes
 	s.businessGateways = resolver
 }
 
+func xenditCustomerReference(customerID string) string {
+	return "paylanggancustomer" + strings.ReplaceAll(customerID, "-", "")
+}
+
 func (s *CheckoutService) gatewayForBusiness(ctx context.Context, businessID string) (*BusinessGatewayRuntime, error) {
 	if s.businessGateways == nil {
 		return nil, nil
@@ -135,8 +139,8 @@ func validBaseURL(value string, requireHTTPS bool) bool {
 	return parsed.Scheme == "http" || parsed.Scheme == "https"
 }
 
-func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID int, businessID string) (*models.CheckoutLinkResponse, error) {
-	if invoiceID < 1 || businessID == "" {
+func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, businessID string) (*models.CheckoutLinkResponse, error) {
+	if !utils.IsID(invoiceID) || businessID == "" {
 		return nil, fmt.Errorf("%w: invoice and business are required", utils.ErrBadRequest)
 	}
 	gateway, err := s.gatewayForBusiness(ctx, businessID)
@@ -200,7 +204,7 @@ func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID int, busines
 		InvoiceID:       invoiceID,
 		Provider:        providerName,
 		PublicTokenHash: hashToken(token),
-		ReferenceID:     fmt.Sprintf("invoice_%d_%s", invoiceID, suffix),
+		ReferenceID:     "invoice_" + suffix,
 		ExpiresAt:       time.Now().UTC().Add(s.ttl),
 	}
 	if err := s.repo.Create(tx, checkout); err != nil {
@@ -224,7 +228,7 @@ func (s *CheckoutService) Get(ctx context.Context, token string) (*models.Public
 	}
 	status := record.Status
 	items := []models.CheckoutLineItem{}
-	if err := s.db.SelectContext(ctx, &items, `SELECT item_type,description,quantity,subtotal FROM invoice_items WHERE invoice_id=$1 ORDER BY id`, record.InvoiceID); err != nil {
+	if err := s.db.SelectContext(ctx, &items, `SELECT item_type,description,quantity,subtotal FROM invoice_items WHERE invoice_id=$1 ORDER BY position, id`, record.InvoiceID); err != nil {
 		return nil, err
 	}
 	if time.Now().UTC().After(record.ExpiresAt) && (status == "created" || status == "failed") {
@@ -349,7 +353,7 @@ func (s *CheckoutService) Start(ctx context.Context, token string, request model
 			var response *provider.XenditSessionResponse
 			response, createErr = checkoutProvider.CreateCardSession(ctx, provider.XenditSessionRequest{
 				ReferenceID: record.ReferenceID, Amount: amount,
-				CustomerReferenceID: fmt.Sprintf("paylanggan_%s_customer_%d", record.BusinessID, record.CustomerID), CustomerName: name,
+				CustomerReferenceID: xenditCustomerReference(record.CustomerID), CustomerName: name,
 				CustomerEmail: email, CustomerMobile: mobile,
 				Description:       fmt.Sprintf("%s - %s", record.InvoiceNumber, record.PlanName),
 				ComponentsOrigins: []string{appURL.Scheme + "://" + appURL.Host},
@@ -582,7 +586,7 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 		return false, err
 	}
 	defer tx.Rollback()
-	var invoiceID int
+	var invoiceID string
 	if err = tx.GetContext(ctx, &invoiceID, `SELECT invoice_id FROM checkout_sessions WHERE reference_id=$1`, event.OrderID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			// Merchant accounts also receive dashboard test notifications and
@@ -593,14 +597,14 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 		}
 		return false, fmt.Errorf("find Midtrans checkout: %w", err)
 	}
-	var lockedInvoiceID int
+	var lockedInvoiceID string
 	if err = tx.QueryRowContext(ctx, `SELECT id FROM invoices WHERE id=$1 FOR UPDATE`, invoiceID).Scan(&lockedInvoiceID); err != nil {
 		return false, err
 	}
 	var checkout struct {
-		ID             int64   `db:"id"`
-		InvoiceID      int     `db:"invoice_id"`
-		PaymentID      *int    `db:"payment_id"`
+		ID             string  `db:"id"`
+		InvoiceID      string  `db:"invoice_id"`
+		PaymentID      *string `db:"payment_id"`
 		ReferenceID    string  `db:"reference_id"`
 		Amount         float64 `db:"amount"`
 		CheckoutStatus string  `db:"checkout_status"`
@@ -617,10 +621,10 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 		return false, fmt.Errorf("%w: Midtrans notification does not match checkout", utils.ErrBadRequest)
 	}
 	storedEvent, _ := json.Marshal(event)
-	var webhookEventID int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO webhook_events(provider,event_type,reference_id,payload,received_at,created_at)
- VALUES('midtrans',$1,$2,$3::jsonb,(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC'))
- ON CONFLICT(provider,event_type,reference_id) WHERE reference_id IS NOT NULL DO NOTHING RETURNING id`, eventType, event.OrderID, string(storedEvent)).Scan(&webhookEventID)
+	var webhookEventID string
+	err = tx.QueryRowContext(ctx, `INSERT INTO webhook_events(provider,event_type,reference_id,payload,business_id,received_at,created_at)
+ VALUES('midtrans',$1,$2,$3::jsonb,$4,(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC'))
+ ON CONFLICT(provider,event_type,reference_id) WHERE reference_id IS NOT NULL DO NOTHING RETURNING id`, eventType, event.OrderID, string(storedEvent), checkout.BusinessID).Scan(&webhookEventID)
 	if err == sql.ErrNoRows {
 		return true, tx.Commit()
 	}
@@ -635,7 +639,7 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 			return false, err
 		}
 		if checkout.PaymentID == nil {
-			var paymentID int
+			var paymentID string
 			if err = tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,provider_transaction_id,amount,status,paid_at,created_at)
  VALUES($1,'midtrans',$2,$3,'success',(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC')) RETURNING id`, checkout.InvoiceID, event.TransactionID, amount).Scan(&paymentID); err != nil {
 				return false, err
@@ -680,17 +684,17 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 // The caller owns the transaction; failed effects are rolled back to a savepoint.
 func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, event xenditSessionWebhook) error {
 	var checkout struct {
-		ID          int64   `db:"id"`
-		InvoiceID   int     `db:"invoice_id"`
-		PaymentID   *int    `db:"payment_id"`
-		CustomerID  int     `db:"customer_id"`
+		ID          string  `db:"id"`
+		InvoiceID   string  `db:"invoice_id"`
+		PaymentID   *string `db:"payment_id"`
+		CustomerID  string  `db:"customer_id"`
 		ReferenceID string  `db:"reference_id"`
 		Amount      float64 `db:"amount"`
 		Invoice     string  `db:"invoice_status"`
 		Status      string  `db:"checkout_status"`
 		SessionID   *string `db:"provider_session_id"`
 	}
-	var invoiceID int
+	var invoiceID string
 	if err := tx.GetContext(ctx, &invoiceID, `SELECT invoice_id FROM checkout_sessions WHERE reference_id=$1`, event.Data.ReferenceID); err != nil {
 		return fmt.Errorf("checkout not found: %w", err)
 	}
@@ -726,7 +730,7 @@ func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, ev
 	// creation response. Attach by our unique reference only while creating.
 	if checkout.Status == "creating" {
 		if checkout.PaymentID == nil {
-			var paymentID int
+			var paymentID string
 			if err := tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,provider_transaction_id,amount,status,created_at)
  VALUES($1,'xendit',$2,$3,'pending',(NOW() AT TIME ZONE 'UTC')) RETURNING id`, checkout.InvoiceID, event.Data.PaymentSessionID, checkout.Amount).Scan(&paymentID); err != nil {
 				return err

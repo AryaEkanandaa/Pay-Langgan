@@ -21,9 +21,9 @@ import (
 // Enrollment is separate from invoice payment. In particular, a browser SDK
 // registration receipt must never mark an invoice paid or enable automatic debit.
 type trialCardRecord struct {
-	ID             int64           `db:"id"`
-	SubscriptionID int             `db:"subscription_id"`
-	CustomerID     int             `db:"customer_id"`
+	ID             string          `db:"id"`
+	SubscriptionID string          `db:"subscription_id"`
+	CustomerID     string          `db:"customer_id"`
 	BusinessID     string          `db:"business_id"`
 	Token          string          `db:"public_token"`
 	Reference      string          `db:"reference_id"`
@@ -59,7 +59,7 @@ func trialAccount(g *BusinessGatewayRuntime) (string, string) {
 	return g.Config.Provider, merchantKeyHash(g.BusinessID + ":" + g.Config.Provider + ":" + g.Config.Environment + ":" + key)
 }
 
-func (s *CheckoutService) prepareTrialCard(ctx context.Context, tx *sqlx.Tx, subscriptionID int, businessID string, days int, amount float64, items []models.SubscriptionPreviewItem) error {
+func (s *CheckoutService) prepareTrialCard(ctx context.Context, tx *sqlx.Tx, subscriptionID string, businessID string, days int, amount float64, items []models.SubscriptionPreviewItem) error {
 	gateway, err := s.gatewayForBusiness(ctx, businessID)
 	if err != nil {
 		return err
@@ -218,7 +218,7 @@ func (s *CheckoutService) startTrialCard(ctx context.Context, token string, req 
 			frequency = 365
 		}
 		expiry := time.Now().UTC().AddDate(10, 0, 0).Format("2006-01-02")
-		session, err = account.CreateCardSession(ctx, provider.XenditSessionRequest{SessionType: "SAVE", ReferenceID: r.Reference, Amount: 0, CustomerReferenceID: fmt.Sprintf("paylanggan_%s_customer_%d", r.BusinessID, r.CustomerID), CustomerName: r.Name, CustomerEmail: r.Email, CustomerMobile: r.Mobile, Description: "Pendaftaran kartu trial - " + r.Plan, ComponentsOrigins: []string{app.Scheme + "://" + app.Host}, ReturnURL: returnURL, RecurringFrequency: frequency, RecurringExpiry: expiry})
+		session, err = account.CreateCardSession(ctx, provider.XenditSessionRequest{SessionType: "SAVE", ReferenceID: r.Reference, Amount: 0, CustomerReferenceID: xenditCustomerReference(r.CustomerID), CustomerName: r.Name, CustomerEmail: r.Email, CustomerMobile: r.Mobile, Description: "Pendaftaran kartu trial - " + r.Plan, ComponentsOrigins: []string{app.Scheme + "://" + app.Host}, ReturnURL: returnURL, RecurringFrequency: frequency, RecurringExpiry: expiry})
 		if err != nil {
 			// Never blindly recreate a session after a timeout: its webhook may arrive.
 			if provider.SessionCreationRejected(err) {
@@ -300,12 +300,12 @@ func (s *CheckoutService) reconcileOpenTrialCards(ctx context.Context, limit int
 		limit = 5
 	}
 	for i := 0; i < limit; i++ {
-		var id int64
+		var id string
 		err := s.db.QueryRowContext(ctx, `WITH candidate AS (
  SELECT id FROM trial_card_sessions WHERE provider='xendit' AND status='active'
  AND provider_session_id IS NOT NULL AND expires_at>NOW()
  AND (last_checked_at IS NULL OR last_checked_at<NOW()-INTERVAL '30 seconds')
- ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1)
+ ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
  UPDATE trial_card_sessions t SET last_checked_at=NOW() FROM candidate c
  WHERE t.id=c.id RETURNING t.id`).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -416,7 +416,7 @@ func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRec
 	if _, err = tx.ExecContext(ctx, `UPDATE trial_card_sessions SET status='completed',provider_session_id=$2,registration_token=$3,verification_level=$4,completed_at=$5 WHERE id=$1`, r.ID, sessionID, savedToken, level, now); err != nil {
 		return err
 	}
-	var paymentMethodID int
+	var paymentMethodID string
 	err = tx.QueryRowContext(ctx, `INSERT INTO payment_methods(customer_id,provider,token,is_default,created_at)
  VALUES($1,$2,$3,NOT EXISTS(SELECT 1 FROM payment_methods WHERE customer_id=$1 AND is_default),(NOW() AT TIME ZONE 'UTC'))
  ON CONFLICT(provider,token) DO UPDATE SET is_default=payment_methods.is_default

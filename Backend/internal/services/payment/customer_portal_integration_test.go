@@ -33,11 +33,11 @@ func TestCustomerPortalPostgres(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	exec(`INSERT INTO businesses(id,name) VALUES('other','Other');
- INSERT INTO merchant_embed_sites(id,business_id,name,public_id,origin) VALUES(1,'test','Portal','pl_site_test',''),(2,'other','Other','pl_site_other','');
- INSERT INTO customers(id,business_id,name,email) VALUES(2,'test','Alya duplicate','ALYA@example.com'),(3,'test','Other customer','other@example.com'),(4,'other','Other tenant','alya@example.com');
- INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date) VALUES(2,2,1,'trial',NOW()),(3,3,1,'active',NOW()),(4,4,1,'active',NOW());
- INSERT INTO invoices(id,subscription_id,invoice_number,amount,status) VALUES(2,2,'INV-DUP',150000,'pending'),(3,3,'INV-PRIVATE',150000,'pending'),(4,4,'INV-OTHER-TENANT',150000,'pending');`)
+	exec(`INSERT INTO businesses(id,name) VALUES('262acc66-6817-5440-bee6-6a5fbe4a2aba','Other');
+ INSERT INTO merchant_embed_sites(id,business_id,name,public_id,origin) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Portal','pl_site_test',''),('00000000-0000-4000-8000-000000000002','262acc66-6817-5440-bee6-6a5fbe4a2aba','Other','pl_site_other','');
+ INSERT INTO customers(id,business_id,name,email) VALUES('00000000-0000-4000-8000-000000000002','b4e3c702-c7fa-595f-a950-3a764254372b','Alya duplicate','ALYA@example.com'),('00000000-0000-4000-8000-000000000003','b4e3c702-c7fa-595f-a950-3a764254372b','Other customer','other@example.com'),('00000000-0000-4000-8000-000000000004','262acc66-6817-5440-bee6-6a5fbe4a2aba','Other tenant','alya@example.com');
+ INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','trial',NOW()),('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','active',NOW()),('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','active',NOW());
+ INSERT INTO invoices(id,subscription_id,invoice_number,amount,status) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','INV-DUP',150000,'pending'),('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000003','INV-PRIVATE',150000,'pending'),('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000004','INV-OTHER-TENANT',150000,'pending');`)
 	cfg := config.Load()
 	cfg.EmailDeliveryMode = "preview"
 	cfg.EmailPreviewDir = t.TempDir()
@@ -66,7 +66,11 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if e := svc.RunEmailBatch(ctx); e != nil {
 		t.Fatal(e)
 	}
-	content, e := os.ReadFile(filepath.Join(cfg.EmailPreviewDir, "portal-1.html"))
+	var requestID string
+	if e := db.Get(&requestID, `SELECT id FROM customer_portal_requests WHERE used_at IS NULL`); e != nil {
+		t.Fatal(e)
+	}
+	content, e := os.ReadFile(filepath.Join(cfg.EmailPreviewDir, "portal-"+requestID+".html"))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -99,10 +103,10 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if e != nil || len(view.Subscriptions) != 2 || len(view.Invoices) != 2 {
 		t.Fatalf("customer scoping %+v %v", view, e)
 	}
-	if e = svc.OwnInvoice(ctx, v, 3); !errors.Is(e, utils.ErrNotFound) {
+	if e = svc.OwnInvoice(ctx, v, "00000000-0000-4000-8000-000000000003"); !errors.Is(e, utils.ErrNotFound) {
 		t.Fatal("another customer invoice allowed", e)
 	}
-	if e = svc.OwnInvoice(ctx, v, 4); !errors.Is(e, utils.ErrNotFound) {
+	if e = svc.OwnInvoice(ctx, v, "00000000-0000-4000-8000-000000000004"); !errors.Is(e, utils.ErrNotFound) {
 		t.Fatal("another tenant invoice allowed", e)
 	}
 	xendit, e := provider.NewXenditProvider("", "callback-secret", "https://api.xendit.co", true)
@@ -130,13 +134,15 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if w := call("GET", "/overview", "fake-admin-jwt"); w.Code != 401 {
 		t.Fatal("invalid portal credential accepted", w.Code)
 	}
-	if w := call("GET", "/invoices/3", login.Token); w.Code != 404 {
+	ownInvoicePath := "/invoices/00000000-0000-4000-8000-000000000001"
+	otherInvoicePath := "/invoices/00000000-0000-4000-8000-000000000003"
+	if w := call("GET", otherInvoicePath, login.Token); w.Code != 404 {
 		t.Fatal("detail ownership bypass", w.Code)
 	}
-	if w := call("POST", "/invoices/3/checkout", login.Token); w.Code != 404 {
+	if w := call("POST", otherInvoicePath+"/checkout", login.Token); w.Code != 404 {
 		t.Fatal("checkout ownership bypass", w.Code)
 	}
-	first := call("POST", "/invoices/1/checkout", login.Token)
+	first := call("POST", ownInvoicePath+"/checkout", login.Token)
 	if first.Code != 200 {
 		t.Fatal("create checkout", first.Code, first.Body.String())
 	}
@@ -152,7 +158,7 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if _, e = checkout.Start(ctx, original, models.StartCheckoutRequest{Name: "Alya", Email: "alya@example.com", Mobile: "+628123456789"}); e != nil {
 		t.Fatal(e)
 	}
-	second := call("POST", "/invoices/1/checkout", login.Token)
+	second := call("POST", ownInvoicePath+"/checkout", login.Token)
 	if second.Code != 200 {
 		t.Fatal("resume checkout", second.Code, second.Body.String())
 	}
@@ -166,12 +172,12 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if _, e = checkout.Get(ctx, original); e != nil {
 		t.Fatal("original checkout invalidated", e)
 	}
-	db.Get(&count, `SELECT count(*) FROM payments WHERE invoice_id=1`)
+	db.Get(&count, `SELECT count(*) FROM payments WHERE invoice_id='00000000-0000-4000-8000-000000000001'`)
 	if count != 1 {
 		t.Fatal("resume created second transaction", count)
 	}
-	exec(`UPDATE invoices SET status='paid' WHERE id=1`)
-	if w := call("POST", "/invoices/1/checkout", login.Token); w.Code != 409 {
+	exec(`UPDATE invoices SET status='paid' WHERE id='00000000-0000-4000-8000-000000000001'`)
+	if w := call("POST", ownInvoicePath+"/checkout", login.Token); w.Code != 409 {
 		t.Fatal("paid invoice allowed checkout", w.Code)
 	}
 	if e = svc.Logout(ctx, login.Token); e != nil {
@@ -188,16 +194,19 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if e = svc.RunEmailBatch(ctx); e != nil {
 		t.Fatal(e)
 	}
-	content, e = os.ReadFile(filepath.Join(cfg.EmailPreviewDir, "portal-2.html"))
+	if e := db.Get(&requestID, `SELECT id FROM customer_portal_requests WHERE used_at IS NULL`); e != nil {
+		t.Fatal(e)
+	}
+	content, e = os.ReadFile(filepath.Join(cfg.EmailPreviewDir, "portal-"+requestID+".html"))
 	if e != nil {
 		t.Fatal(e)
 	}
 	magic = regexp.MustCompile(`#token=([A-Za-z0-9_-]{43})`).FindStringSubmatch(string(content))[1]
-	exec(`UPDATE customer_portal_requests SET expires_at=NOW()-INTERVAL '1 minute' WHERE id=2`)
+	exec(`UPDATE customer_portal_requests SET expires_at=NOW()-INTERVAL '1 minute' WHERE id=$1`, requestID)
 	if _, e = svc.Exchange(ctx, "pl_site_test", magic); !errors.Is(e, utils.ErrUnauthorized) {
 		t.Fatal("expired link allowed", e)
 	}
-	exec(`UPDATE customer_portal_requests SET expires_at=NOW()+INTERVAL '1 minute' WHERE id=2`)
+	exec(`UPDATE customer_portal_requests SET expires_at=NOW()+INTERVAL '1 minute' WHERE id=$1`, requestID)
 	login, e = svc.Exchange(ctx, "pl_site_test", magic)
 	if e != nil {
 		t.Fatal(e)
@@ -206,7 +215,7 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if _, e = svc.Authenticate(ctx, "pl_site_test", login.Token); !errors.Is(e, utils.ErrUnauthorized) {
 		t.Fatal("expired session allowed", e)
 	}
-	exec(`UPDATE customer_portal_sessions SET expires_at=NOW()+INTERVAL '1 hour'; UPDATE merchant_embed_sites SET revoked_at=NOW() WHERE id=1`)
+	exec(`UPDATE customer_portal_sessions SET expires_at=NOW()+INTERVAL '1 hour'; UPDATE merchant_embed_sites SET revoked_at=NOW() WHERE id='00000000-0000-4000-8000-000000000001'`)
 	if _, e = svc.Authenticate(ctx, "pl_site_test", login.Token); !errors.Is(e, utils.ErrUnauthorized) {
 		t.Fatal("revoked integration session allowed", e)
 	}

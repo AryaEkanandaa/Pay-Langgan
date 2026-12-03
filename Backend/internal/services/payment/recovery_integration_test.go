@@ -51,7 +51,7 @@ func recoveryFixture(t *testing.T) (*database.DB, *service.CheckoutService, *rec
 	if err != nil {
 		t.Fatal(err)
 	}
-	link, err := s.CreateLink(context.Background(), 1, "test")
+	link, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,10 +95,10 @@ func assertDBString(t *testing.T, db *database.DB, query, want string) {
 		t.Fatalf("query %s: got %q want %q", query, got, want)
 	}
 }
-func checkoutID(t *testing.T, db *database.DB) int64 {
+func checkoutID(t *testing.T, db *database.DB) string {
 	t.Helper()
-	var id int64
-	if err := db.Get(&id, `SELECT id FROM checkout_sessions WHERE invoice_id=1 ORDER BY id DESC LIMIT 1`); err != nil {
+	var id string
+	if err := db.Get(&id, `SELECT id FROM checkout_sessions WHERE invoice_id='00000000-0000-4000-8000-000000000001' ORDER BY id DESC LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -114,7 +114,7 @@ func TestRecoveryTimeoutAndWebhook(t *testing.T) {
 	if _, err := startRecovery(s, link); err == nil {
 		t.Fatal("uncertain session was recreated")
 	}
-	if _, err := s.CreateLink(context.Background(), 1, "test"); err == nil {
+	if _, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err == nil {
 		t.Fatal("new checkout permitted during uncertainty")
 	}
 	if p.creates != 1 {
@@ -140,7 +140,7 @@ func TestRecoveryDefinitiveRejection(t *testing.T) {
 		t.Fatal("rejection ignored")
 	}
 	assertDBString(t, db, `SELECT status FROM checkout_sessions`, "failed")
-	if _, err := s.CreateLink(context.Background(), 1, "test"); err != nil {
+	if _, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -194,12 +194,12 @@ func TestRecoveryReconciliation(t *testing.T) {
 				assertDBString(t, db, `SELECT token FROM payment_methods`, "pt-recovered")
 			case "EXPIRED":
 				assertDBString(t, db, `SELECT status FROM payments`, "expired")
-				if _, err := s.CreateLink(context.Background(), 1, "test"); err != nil {
+				if _, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err != nil {
 					t.Fatal(err)
 				}
 			default:
 				assertDBString(t, db, `SELECT status FROM checkout_sessions`, "active")
-				if _, err := s.CreateLink(context.Background(), 1, "test"); err == nil {
+				if _, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err == nil {
 					t.Fatal("local expiry allowed duplicate checkout")
 				}
 			}
@@ -290,7 +290,7 @@ func TestRecoveryDeadLetterAndManualRetry(t *testing.T) {
 	_, _ = s.RunMaintenance(context.Background(), 10)
 	assertDBString(t, db, `SELECT (dead_letter_at IS NOT NULL)::text FROM webhook_events`, "true")
 	sqlExec(t, db, `DROP TRIGGER fail_payment_update ON payments`)
-	var eventID int64
+	var eventID string
 	if err := db.Get(&eventID, `SELECT id FROM webhook_events`); err != nil {
 		t.Fatal(err)
 	}

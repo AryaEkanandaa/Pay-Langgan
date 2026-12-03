@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"pay-langgan/internal/database"
+	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/utils"
 )
 
@@ -79,7 +81,7 @@ func validateBusinessGateway(input BusinessGatewayInput) (BusinessGatewayInput, 
 	return input, nil
 }
 
-func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, input BusinessGatewayInput) (*BusinessGatewaySummary, error) {
+func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, input BusinessGatewayInput, actorID string) (*BusinessGatewaySummary, error) {
 	if s.db == nil || s.vault == nil {
 		return nil, fmt.Errorf("%w: payment gateway credential encryption is not configured", utils.ErrConflict)
 	}
@@ -102,9 +104,24 @@ func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, in
 	if err != nil {
 		return nil, err
 	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var previous struct {
+		Provider    string `db:"provider"`
+		Environment string `db:"environment"`
+	}
+	hadPrevious := true
+	if err = tx.GetContext(ctx, &previous, `SELECT provider,environment FROM business_payment_gateways WHERE business_id=$1 FOR UPDATE`, businessID); errors.Is(err, sql.ErrNoRows) {
+		hadPrevious = false
+	} else if err != nil {
+		return nil, fmt.Errorf("read business payment gateway: %w", err)
+	}
 	var saved BusinessGatewaySummary
 	var webhookID string
-	err = s.db.QueryRowxContext(ctx, `INSERT INTO business_payment_gateways
+	err = tx.QueryRowxContext(ctx, `INSERT INTO business_payment_gateways
  (business_id,provider,environment,encrypted_credentials,webhook_id,configured_at,updated_at,verified_at)
  VALUES ($1,$2,$3,$4,$5,(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC'),NULL)
  ON CONFLICT (business_id) DO UPDATE SET provider=EXCLUDED.provider,environment=EXCLUDED.environment,
@@ -114,6 +131,18 @@ func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, in
 		&saved.Provider, &saved.Environment, &saved.ConfiguredAt, &saved.UpdatedAt, &saved.VerifiedAt, &webhookID)
 	if err != nil {
 		return nil, fmt.Errorf("save business payment gateway: %w", err)
+	}
+	// Only the provider and environment are logged, never credentials.
+	var oldValue models.JSONMap
+	if hadPrevious {
+		oldValue = models.JSONMap{"provider": previous.Provider, "environment": previous.Environment}
+	}
+	if err = audit.Record(ctx, tx, audit.Entry(businessID, actorID, "update_payment_gateway", "payment_gateway", businessID,
+		oldValue, models.JSONMap{"provider": saved.Provider, "environment": saved.Environment})); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
 	}
 	saved.WebhookURL = s.webhookBase + "/api/v1/webhooks/business-gateways/" + webhookID
 	saved.Status = "configured"
@@ -164,19 +193,31 @@ func (s *BusinessGatewayService) Get(ctx context.Context, businessID string) (*B
 	return &result, nil
 }
 
-func (s *BusinessGatewayService) Delete(ctx context.Context, businessID string) error {
+func (s *BusinessGatewayService) Delete(ctx context.Context, businessID string, actorID string) error {
 	if s.db == nil || businessID == "" {
 		return utils.ErrBadRequest
 	}
-	result, err := s.db.ExecContext(ctx, `DELETE FROM business_payment_gateways WHERE business_id=$1`, businessID)
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var removed struct {
+		Provider    string `db:"provider"`
+		Environment string `db:"environment"`
+	}
+	err = tx.GetContext(ctx, &removed, `DELETE FROM business_payment_gateways WHERE business_id=$1 RETURNING provider,environment`, businessID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return utils.ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("remove business payment gateway: %w", err)
 	}
-	count, _ := result.RowsAffected()
-	if count == 0 {
-		return utils.ErrNotFound
+	if err = audit.Record(ctx, tx, audit.Entry(businessID, actorID, "delete_payment_gateway", "payment_gateway", businessID,
+		models.JSONMap{"provider": removed.Provider, "environment": removed.Environment}, nil)); err != nil {
+		return err
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *BusinessGatewayService) LoadForBusiness(ctx context.Context, businessID string) (*BusinessGatewayRuntime, error) {

@@ -14,13 +14,22 @@ import (
 )
 
 type EmbedSite struct {
-	ID        int64      `db:"id" json:"id"`
+	ID        string     `db:"id" json:"id"`
 	Name      string     `db:"name" json:"-"`
 	PublicID  string     `db:"public_id" json:"public_id"`
-	Origin    string     `db:"origin" json:"-"`
+	Origin    string     `db:"origin" json:"origin"`
 	CreatedAt time.Time  `db:"created_at" json:"created_at"`
 	RevokedAt *time.Time `db:"revoked_at" json:"revoked_at,omitempty"`
+	// Latest ping from paylanggan.js on the registered website.
+	LastSeenAt      *time.Time `db:"last_seen_at" json:"last_seen_at"`
+	LastSeenOrigin  *string    `db:"last_seen_origin" json:"-"`
+	CheckoutButtons *int       `db:"last_seen_buttons" json:"checkout_buttons"`
+	// InstallStatus is "installed" once the script was seen on the registered
+	// origin, otherwise "not_seen".
+	InstallStatus string `db:"-" json:"install_status"`
 }
+
+const embedSiteColumns = `id,name,public_id,origin,created_at,revoked_at,last_seen_at,last_seen_origin,last_seen_buttons`
 
 type CreateEmbedSiteRequest struct {
 	Name   string `json:"name"`
@@ -54,8 +63,8 @@ func (s *MerchantIntegrationService) CreateEmbedSite(ctx context.Context, busine
 		return nil, utils.ErrBadRequest
 	}
 	var existing EmbedSite
-	err := s.db.GetContext(ctx, &existing, `SELECT id,name,public_id,origin,created_at,revoked_at
- FROM merchant_embed_sites WHERE business_id=$1 AND revoked_at IS NULL ORDER BY id DESC LIMIT 1`, businessID)
+	err := s.db.GetContext(ctx, &existing, `SELECT `+embedSiteColumns+`
+ FROM merchant_embed_sites WHERE business_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`, businessID)
 	if err == nil {
 		if _, err = s.db.ExecContext(ctx, `UPDATE merchant_embed_sites SET revoked_at=(NOW() AT TIME ZONE 'UTC')
  WHERE business_id=$1 AND revoked_at IS NULL AND id<>$2`, businessID, existing.ID); err != nil {
@@ -64,11 +73,14 @@ func (s *MerchantIntegrationService) CreateEmbedSite(ctx context.Context, busine
 		if strings.TrimSpace(request.Name) == "" && strings.TrimSpace(request.Origin) == "" {
 			existing.Name = "Integrasi bisnis"
 			existing.Origin = ""
-			if _, err = s.db.ExecContext(ctx, `UPDATE merchant_embed_sites SET name=$2,origin=''
- WHERE id=$1`, existing.ID, existing.Name); err != nil {
+			existing.LastSeenAt, existing.LastSeenOrigin, existing.CheckoutButtons = nil, nil, nil
+			if _, err = s.db.ExecContext(ctx, `UPDATE merchant_embed_sites SET name=$2,origin='',
+ last_seen_at=NULL,last_seen_origin=NULL,last_seen_buttons=NULL
+ WHERE id=$1 AND business_id=$3`, existing.ID, existing.Name, businessID); err != nil {
 				return nil, err
 			}
 		}
+		existing.setInstallStatus()
 		return &existing, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -84,20 +96,24 @@ func (s *MerchantIntegrationService) CreateEmbedSite(ctx context.Context, busine
 	if err != nil {
 		return nil, err
 	}
+	site.setInstallStatus()
 	return site, nil
 }
 
 func (s *MerchantIntegrationService) ListEmbedSites(ctx context.Context, businessID string) ([]EmbedSite, error) {
 	sites := []EmbedSite{}
-	err := s.db.SelectContext(ctx, &sites, `SELECT id,name,public_id,origin,created_at,revoked_at
- FROM merchant_embed_sites WHERE business_id=$1 ORDER BY id DESC LIMIT 100`, businessID)
+	err := s.db.SelectContext(ctx, &sites, `SELECT `+embedSiteColumns+`
+ FROM merchant_embed_sites WHERE business_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100`, businessID)
 	if err != nil {
 		return nil, err
+	}
+	for i := range sites {
+		sites[i].setInstallStatus()
 	}
 	return sites, nil
 }
 
-func (s *MerchantIntegrationService) RevokeEmbedSite(ctx context.Context, businessID string, siteID int64) (bool, error) {
+func (s *MerchantIntegrationService) RevokeEmbedSite(ctx context.Context, businessID string, siteID string) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `UPDATE merchant_embed_sites SET revoked_at=(NOW() AT TIME ZONE 'UTC')
  WHERE id=$1 AND business_id=$2 AND revoked_at IS NULL`, siteID, businessID)
 	if err != nil {
@@ -112,7 +128,7 @@ type EmbedOrderRequest struct {
 	AddOns       []CheckoutAddOn `json:"add_ons,omitempty"`
 	CouponCode   string          `json:"coupon_code,omitempty"`
 	PlanPublicID string          `json:"plan_public_id"`
-	PlanID       int             `json:"plan_id"` // Legacy buttons created before public plan IDs.
+	PlanID       string          `json:"plan_id"` // Legacy buttons created before public plan IDs.
 	Customer     struct {
 		Name   string `json:"name"`
 		Email  string `json:"email"`
@@ -142,6 +158,9 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
 	if !strings.HasPrefix(siteID, "pl_site_") || len(siteID) > 64 || len(planID) > 40 {
 		return nil, utils.ErrNotFound
 	}
+	if id, err := utils.ParseID(planID); err == nil {
+		planID = id
+	}
 	var preview EmbedPlanPreview
 	err := s.db.GetContext(ctx, &preview, `SELECT b.name AS business_name, p.name AS plan_name, p.billing_cycle, p.price AS amount
  FROM merchant_embed_sites es JOIN businesses b ON b.id=es.business_id
@@ -156,7 +175,7 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
 	}
 	var owner struct {
 		BusinessID string `db:"business_id"`
-		ProductID  int    `db:"product_id"`
+		ProductID  string `db:"product_id"`
 		TrialDays  int    `db:"trial_days"`
 	}
 	err = s.db.GetContext(ctx, &owner, `SELECT sv.business_id,p.product_id,p.trial_days FROM plans p JOIN products pr ON pr.id=p.product_id JOIN services sv ON sv.id=pr.service_id JOIN merchant_embed_sites es ON es.business_id=sv.business_id WHERE es.public_id=$1 AND (p.public_id=$2 OR p.id::text=$2)`, siteID, planID)
@@ -175,7 +194,7 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
 		preview.DueNow = 0
 	}
 	preview.AddOns = []CheckoutAddOnOption{}
-	err = s.db.SelectContext(ctx, &preview.AddOns, `SELECT id,name,price FROM add_ons WHERE product_id=$1 AND billing_cycle=$2 AND visible_in_checkout=TRUE ORDER BY id`, owner.ProductID, preview.BillingCycle)
+	err = s.db.SelectContext(ctx, &preview.AddOns, `SELECT id,name,price FROM add_ons WHERE product_id=$1 AND billing_cycle=$2 AND visible_in_checkout=TRUE ORDER BY created_at, id`, owner.ProductID, preview.BillingCycle)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +205,7 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
 // is not a secret or merchant auth key; Origin is not used as an access-control boundary.
 func (s *MerchantIntegrationService) CreateEmbedOrder(ctx context.Context, publicID, _ string, request EmbedOrderRequest) (*MerchantOrderResponse, error) {
 	if !strings.HasPrefix(publicID, "pl_site_") || len(publicID) > 64 ||
-		(request.PlanPublicID == "" && request.PlanID < 1) {
+		(request.PlanPublicID == "" && !utils.IsID(request.PlanID)) {
 		return nil, utils.ErrNotFound
 	}
 	var site struct {

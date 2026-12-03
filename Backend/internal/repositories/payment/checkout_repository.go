@@ -32,7 +32,7 @@ const checkoutRecordColumns = `SELECT cs.id AS checkout_id, cs.invoice_id, cs.pa
  JOIN businesses b ON b.id = c.business_id
  JOIN plans pl ON pl.id = s.plan_id`
 
-func (r *CheckoutRepository) FindInvoiceForCheckout(tx *sqlx.Tx, invoiceID int, businessID string) (*models.CheckoutRecord, error) {
+func (r *CheckoutRepository) FindInvoiceForCheckout(tx *sqlx.Tx, invoiceID string, businessID string) (*models.CheckoutRecord, error) {
 	var record models.CheckoutRecord
 	err := tx.Get(&record, `SELECT i.id AS invoice_id, i.invoice_number, i.amount AS invoice_amount,
  i.status AS invoice_status, c.id AS customer_id, c.name AS customer_name,
@@ -81,7 +81,7 @@ func (r *CheckoutRepository) FindByTokenHash(ctx context.Context, tokenHash stri
 	return &record, nil
 }
 
-func (r *CheckoutRepository) FindByID(ctx context.Context, id int64) (*models.CheckoutRecord, error) {
+func (r *CheckoutRepository) FindByID(ctx context.Context, id string) (*models.CheckoutRecord, error) {
 	var record models.CheckoutRecord
 	err := r.db.GetContext(ctx, &record, checkoutRecordColumns+` WHERE cs.id=$1`, id)
 	if err == sql.ErrNoRows {
@@ -93,13 +93,13 @@ func (r *CheckoutRepository) FindByID(ctx context.Context, id int64) (*models.Ch
 	return &record, nil
 }
 
-func (r *CheckoutRepository) Claim(ctx context.Context, checkoutID int64, email, mobile string) (bool, error) {
+func (r *CheckoutRepository) Claim(ctx context.Context, checkoutID string, email, mobile string) (bool, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin claim checkout: %w", err)
 	}
 	defer tx.Rollback()
-	var invoiceID int
+	var invoiceID string
 	err = tx.GetContext(ctx, &invoiceID, `SELECT cs.invoice_id FROM checkout_sessions cs
  JOIN invoices i ON i.id = cs.invoice_id
  WHERE cs.id = $1 AND cs.status = 'created' AND cs.expires_at > (NOW() AT TIME ZONE 'UTC')
@@ -146,7 +146,7 @@ func (r *CheckoutRepository) Claim(ctx context.Context, checkoutID int64, email,
 	return true, nil
 }
 
-func (r *CheckoutRepository) MarkFailed(ctx context.Context, checkoutID int64) error {
+func (r *CheckoutRepository) MarkFailed(ctx context.Context, checkoutID string) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE checkout_sessions SET status = 'failed',last_error='session_creation_rejected',review_required=FALSE, updated_at = (NOW() AT TIME ZONE 'UTC')
  WHERE id = $1 AND status = 'creating'`, checkoutID)
 	return err
@@ -154,7 +154,7 @@ func (r *CheckoutRepository) MarkFailed(ctx context.Context, checkoutID int64) e
 
 // Persist the provider ID before activating the payment. This permits recovery
 // if the following transaction fails. Never store the Components SDK key.
-func (r *CheckoutRepository) RememberSession(ctx context.Context, checkoutID int64, sessionID string) error {
+func (r *CheckoutRepository) RememberSession(ctx context.Context, checkoutID string, sessionID string) error {
 	result, err := r.db.ExecContext(ctx, `UPDATE checkout_sessions SET provider_session_id=$2
  WHERE id=$1 AND status IN ('creating','active','completed','expired')
  AND (provider_session_id IS NULL OR provider_session_id=$2)`, checkoutID, sessionID)
@@ -171,7 +171,7 @@ func (r *CheckoutRepository) RememberSession(ctx context.Context, checkoutID int
 	return nil
 }
 
-func (r *CheckoutRepository) Activate(ctx context.Context, checkoutID int64, invoiceID int, providerName string, amount float64, providerSessionID string, expiresAt time.Time) error {
+func (r *CheckoutRepository) Activate(ctx context.Context, checkoutID string, invoiceID string, providerName string, amount float64, providerSessionID string, expiresAt time.Time) error {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin activate checkout: %w", err)
@@ -201,7 +201,7 @@ func (r *CheckoutRepository) Activate(ctx context.Context, checkoutID int64, inv
 		}
 		return fmt.Errorf("checkout activation lost its claim")
 	}
-	var paymentID int
+	var paymentID string
 	err = tx.QueryRowContext(ctx, `INSERT INTO payments (invoice_id, provider, provider_transaction_id, amount, status, created_at)
 	 VALUES ($1, $2, $3, $4, 'pending', (NOW() AT TIME ZONE 'UTC')) RETURNING id`, invoiceID, providerName, providerSessionID, amount).Scan(&paymentID)
 	if err != nil {

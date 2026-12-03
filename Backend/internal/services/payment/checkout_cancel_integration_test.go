@@ -17,10 +17,8 @@ import (
 
 func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 	db := paymentTestDB(t)
-	_, err := db.Exec(`SELECT setval(pg_get_serial_sequence('customers','id'),(SELECT max(id) FROM customers));
-	 SELECT setval(pg_get_serial_sequence('subscriptions','id'),(SELECT max(id) FROM subscriptions));
-	 SELECT setval(pg_get_serial_sequence('invoices','id'),(SELECT max(id) FROM invoices));
-	 INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('test','active',NOW()+INTERVAL '1 month')`)
+	_, err := db.Exec(`
+	 INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,9 +29,9 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 	}
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
-	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "first", PlanID: 1}
+	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "first", PlanID: "00000000-0000-4000-8000-000000000001"}
 	req.Customer.Name, req.Customer.Email, req.Customer.Mobile = "Buyer", "buyer@example.invalid", "+628123456789"
-	order, err := merchant.CreateOrder(ctx, "test", req)
+	order, err := merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,18 +63,17 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 		t.Fatalf("invoice=%s subscription=%s", invoiceStatus, subscriptionStatus)
 	}
 	req.ExternalOrderID = "second"
-	if _, err = merchant.CreateOrder(ctx, "test", req); err != nil {
+	if _, err = merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req); err != nil {
 		t.Fatalf("new checkout after cancellation: %v", err)
 	}
 }
 
 func TestCancelTrialCardSessionBeforeVerification(t *testing.T) {
 	db := paymentTestDB(t)
-	_, err := db.Exec(`SELECT setval(pg_get_serial_sequence('customers','id'),(SELECT max(id) FROM customers));
-	 SELECT setval(pg_get_serial_sequence('subscriptions','id'),(SELECT max(id) FROM subscriptions));
-	 INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('test','active',NOW()+INTERVAL '1 month');
-	 INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES(2,1,'Trial',100000,'monthly',7);
-	 INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES(1,'test','ONE','fixed',10000,1)`)
+	_, err := db.Exec(`
+	 INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month');
+	 INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Trial',100000,'monthly',7);
+	 INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','ONE','fixed',10000,1)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,9 +84,9 @@ func TestCancelTrialCardSessionBeforeVerification(t *testing.T) {
 	}
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
-	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "trial-first", PlanID: 2, CouponCode: "ONE"}
+	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "trial-first", PlanID: "00000000-0000-4000-8000-000000000002", CouponCode: "ONE"}
 	req.Customer.Name, req.Customer.Email, req.Customer.Mobile = "Buyer", "buyer@example.invalid", "+628123456789"
-	order, err := merchant.CreateOrder(ctx, "test", req)
+	order, err := merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,21 +112,19 @@ func TestCancelTrialCardSessionBeforeVerification(t *testing.T) {
 		t.Fatalf("subscription=%s err=%v", subscriptionStatus, err)
 	}
 	var used int
-	if err = db.Get(&used, `SELECT used_count FROM coupons WHERE id=1`); err != nil || used != 0 {
+	if err = db.Get(&used, `SELECT used_count FROM coupons WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || used != 0 {
 		t.Fatalf("coupon usage=%d err=%v", used, err)
 	}
 	req.ExternalOrderID = "trial-second"
-	if _, err = merchant.CreateOrder(ctx, "test", req); err != nil {
+	if _, err = merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req); err != nil {
 		t.Fatalf("new trial after cancel: %v", err)
 	}
 }
 
 func TestCancelMidtransCheckoutBeforeCardCharge(t *testing.T) {
 	db := paymentTestDB(t)
-	_, err := db.Exec(`SELECT setval(pg_get_serial_sequence('customers','id'),(SELECT max(id) FROM customers));
-	 SELECT setval(pg_get_serial_sequence('subscriptions','id'),(SELECT max(id) FROM subscriptions));
-	 SELECT setval(pg_get_serial_sequence('invoices','id'),(SELECT max(id) FROM invoices));
-	 INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('test','active',NOW()+INTERVAL '1 month')`)
+	_, err := db.Exec(`
+	 INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,12 +133,12 @@ func TestCancelMidtransCheckoutBeforeCardCharge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout.SetBusinessGatewayResolver(midtransTestResolver{&paymentservice.BusinessGatewayRuntime{BusinessID: "test", Config: paymentservice.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}})
+	checkout.SetBusinessGatewayResolver(midtransTestResolver{&paymentservice.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: paymentservice.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}})
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
-	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "midtrans-cancel", PlanID: 1}
+	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "midtrans-cancel", PlanID: "00000000-0000-4000-8000-000000000001"}
 	req.Customer.Name, req.Customer.Email, req.Customer.Mobile = "Buyer", "buyer@example.invalid", "+628123456789"
-	order, err := merchant.CreateOrder(ctx, "test", req)
+	order, err := merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 	if err != nil {
 		t.Fatal(err)
 	}

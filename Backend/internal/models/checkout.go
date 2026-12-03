@@ -3,9 +3,9 @@ package models
 import "time"
 
 type CheckoutSession struct {
-	ID                int64     `db:"id" json:"id"`
-	InvoiceID         int       `db:"invoice_id" json:"invoice_id"`
-	PaymentID         *int      `db:"payment_id" json:"payment_id,omitempty"`
+	ID                string    `db:"id" json:"id"`
+	InvoiceID         string    `db:"invoice_id" json:"invoice_id"`
+	PaymentID         *string   `db:"payment_id" json:"payment_id,omitempty"`
 	PublicTokenHash   string    `db:"public_token_hash" json:"-"`
 	ReferenceID       string    `db:"reference_id" json:"reference_id"`
 	Provider          string    `db:"provider" json:"provider"`
@@ -22,11 +22,11 @@ type CheckoutSession struct {
 type CheckoutRecord struct {
 	CheckoutMode      string    `db:"checkout_mode"`
 	AuthenticationURL *string   `db:"authentication_url"`
-	ID                int64     `db:"checkout_id"`
+	ID                string    `db:"checkout_id"`
 	BusinessID        string    `db:"business_id"`
 	Provider          string    `db:"provider"`
-	InvoiceID         int       `db:"invoice_id"`
-	PaymentID         *int      `db:"payment_id"`
+	InvoiceID         string    `db:"invoice_id"`
+	PaymentID         *string   `db:"payment_id"`
 	ReferenceID       string    `db:"reference_id"`
 	ProviderSessionID *string   `db:"provider_session_id"`
 	PaymentLinkURL    *string   `db:"payment_link_url"`
@@ -35,7 +35,7 @@ type CheckoutRecord struct {
 	InvoiceNumber     string    `db:"invoice_number" json:"invoice_number"`
 	InvoiceAmount     float64   `db:"invoice_amount" json:"amount"`
 	InvoiceStatus     string    `db:"invoice_status" json:"invoice_status"`
-	CustomerID        int       `db:"customer_id" json:"-"`
+	CustomerID        string    `db:"customer_id" json:"-"`
 	CustomerName      string    `db:"customer_name" json:"customer_name"`
 	DefaultEmail      *string   `db:"default_email" json:"customer_email,omitempty"`
 	DefaultMobile     *string   `db:"default_mobile" json:"customer_mobile,omitempty"`

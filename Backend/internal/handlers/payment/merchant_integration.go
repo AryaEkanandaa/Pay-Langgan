@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -50,8 +50,8 @@ func (h *MerchantIntegrationHandler) ListKeys(c echo.Context) error {
 }
 
 func (h *MerchantIntegrationHandler) RevokeKey(c echo.Context) error {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid key id")
 	}
 	revoked, err := h.service.RevokeKey(c.Request().Context(), middlewares.GetBusinessID(c), id)
@@ -126,8 +126,8 @@ func (h *MerchantIntegrationHandler) ListEmbedSites(c echo.Context) error {
 }
 
 func (h *MerchantIntegrationHandler) RevokeEmbedSite(c echo.Context) error {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid website id")
 	}
 	revoked, err := h.service.RevokeEmbedSite(c.Request().Context(), middlewares.GetBusinessID(c), id)
@@ -138,6 +138,60 @@ func (h *MerchantIntegrationHandler) RevokeEmbedSite(c echo.Context) error {
 		return utils.NotFound(c, "website not found")
 	}
 	return utils.Success(c, "Embed website revoked", map[string]bool{"revoked": true})
+}
+
+func (h *MerchantIntegrationHandler) UpdateEmbedSite(c echo.Context) error {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
+		return utils.BadRequest(c, "invalid website id")
+	}
+	var body struct {
+		Origin string `json:"origin"`
+	}
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 8<<10)
+	if err := c.Bind(&body); err != nil {
+		return utils.BadRequest(c, "invalid request body")
+	}
+	site, err := h.service.UpdateEmbedSiteOrigin(c.Request().Context(), middlewares.GetBusinessID(c), id, body.Origin)
+	if errors.Is(err, utils.ErrNotFound) {
+		return utils.NotFound(c, "website not found")
+	}
+	if err != nil {
+		return merchantError(c, err)
+	}
+	return utils.Success(c, "Embed website updated", site)
+}
+
+// PingEmbedSite is called by paylanggan.js once per page view. It is public
+// and answers without a body, so it never reveals anything about the business.
+// The body is sent as text/plain (navigator.sendBeacon) to avoid a preflight.
+func (h *MerchantIntegrationHandler) PingEmbedSite(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 1<<10)
+	raw, err := io.ReadAll(c.Request().Body)
+	if err != nil {
+		return c.NoContent(http.StatusRequestEntityTooLarge)
+	}
+	var body struct {
+		Buttons int `json:"buttons"`
+	}
+	if len(raw) > 0 && json.Unmarshal(raw, &body) != nil {
+		return c.NoContent(http.StatusBadRequest)
+	}
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+	defer cancel()
+	_, err = h.service.RecordEmbedPing(ctx, c.Param("site"), c.Request().Header.Get("Origin"), body.Buttons)
+	switch {
+	case err == nil:
+		return c.NoContent(http.StatusNoContent)
+	case errors.Is(err, paymentservice.ErrEmbedOriginMismatch):
+		return c.NoContent(http.StatusForbidden)
+	case errors.Is(err, utils.ErrNotFound):
+		return c.NoContent(http.StatusNotFound)
+	default:
+		slog.Error("embed ping failed", "error", err)
+		return c.NoContent(http.StatusServiceUnavailable)
+	}
 }
 
 func (h *MerchantIntegrationHandler) CreateEmbedOrder(c echo.Context) error {

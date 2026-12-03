@@ -7,5 +7,5 @@ func InvoiceSQL(invoiceID string) string {
 	return `COALESCE((SELECT CASE
  WHEN cs.status IN ('created','failed') AND cs.expires_at <= (NOW() AT TIME ZONE 'UTC') THEN 'expired'
  ELSE cs.status END FROM checkout_sessions cs WHERE cs.invoice_id=` + invoiceID + `
- ORDER BY CASE WHEN cs.status IN ('creating','active') THEN 0 ELSE 1 END, cs.id DESC LIMIT 1), '')`
+ ORDER BY CASE WHEN cs.status IN ('creating','active') THEN 0 ELSE 1 END, cs.created_at DESC, cs.id DESC LIMIT 1), '')`
 }

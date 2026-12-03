@@ -13,12 +13,16 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
+	identityhttp "pay-langgan/internal/handlers/identity"
 	handler "pay-langgan/internal/handlers/payment"
 	billingrepo "pay-langgan/internal/repositories/billing"
+	identityrepo "pay-langgan/internal/repositories/identity"
 	repo "pay-langgan/internal/repositories/payment"
 	"pay-langgan/internal/routes"
 	billingservice "pay-langgan/internal/services/billing"
+	identitysvc "pay-langgan/internal/services/identity"
 	service "pay-langgan/internal/services/payment"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
@@ -58,8 +62,9 @@ func (p *autopayProvider) GetRecurringCharge(context.Context, string) (*provider
 func autopayFixture(t *testing.T) (*database.DB, *service.CheckoutService, *autopayProvider) {
 	t.Helper()
 	db := paymentTestDB(t)
-	sqlExec(t, db, `INSERT INTO users(id,business_id,name,email,password,role) VALUES(1,'test','Finance','finance@example.com','not-a-real-password','finance');
- INSERT INTO payment_methods(id,customer_id,provider,token,is_default) VALUES(1,1,'xendit','pt-secret-token',TRUE);
+	sqlExec(t, db, `INSERT INTO users(id,business_id,name,email,password,role) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Finance','finance@example.com','not-a-real-password','finance');
+ INSERT INTO business_payment_gateways(business_id,provider,environment,encrypted_credentials,webhook_id) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','xendit','sandbox','test','autopay-test');
+ INSERT INTO payment_methods(id,customer_id,provider,token,is_default) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','xendit','pt-secret-token',TRUE);
  UPDATE subscriptions SET billing_cycle='monthly',billing_anchor=(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 month';
  UPDATE invoices SET period_start=(NOW() AT TIME ZONE 'UTC')-INTERVAL '30 minutes',period_end=(NOW() AT TIME ZONE 'UTC')+INTERVAL '1 month',due_date=(NOW() AT TIME ZONE 'UTC')-INTERVAL '30 minutes'`)
 	p := &autopayProvider{recoveryProvider: &recoveryProvider{}}
@@ -67,7 +72,7 @@ func autopayFixture(t *testing.T) (*database.DB, *service.CheckoutService, *auto
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.SetAutopay(context.Background(), 1, "test", 1, service.AutopayRequest{Enabled: true, PaymentMethodID: 1, ConsentReference: "consent-document-123", ConsentedAt: time.Now().Add(-time.Hour), ConsentExpiresAt: time.Now().AddDate(1, 0, 0), MaxAmount: 200000})
+	_, err = s.SetAutopay(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", service.AutopayRequest{Enabled: true, PaymentMethodID: "00000000-0000-4000-8000-000000000001", ConsentReference: "consent-document-123", ConsentedAt: time.Now().Add(-time.Hour), ConsentExpiresAt: time.Now().AddDate(1, 0, 0), MaxAmount: 200000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +101,7 @@ func TestAutopaySuccessAndNoDoubleCharge(t *testing.T) {
 	assertDBString(t, db, `SELECT status FROM invoices`, "paid")
 	assertDBString(t, db, `SELECT status FROM payment_attempts`, "success")
 	assertDBString(t, db, `SELECT count(*)::text FROM payments`, "1")
-	items, total, err := s.PaymentHistory(context.Background(), "test", 1, 0, 1, 10, "")
+	items, total, err := s.PaymentHistory(context.Background(), "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", "", 1, 10, "")
 	if err != nil || total != 1 || items[0].Status != "success" || items[0].PaidAt == nil {
 		t.Fatalf("history=%+v err=%v", items, err)
 	}
@@ -114,7 +119,7 @@ func TestAutopayEligibility(t *testing.T) {
 			case "disabled":
 				s.EnableAutopay(false)
 			case "revoked":
-				if _, err := s.SetAutopay(context.Background(), 1, "test", 1, service.AutopayRequest{Enabled: false}); err != nil {
+				if _, err := s.SetAutopay(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", service.AutopayRequest{Enabled: false}); err != nil {
 					t.Fatal(err)
 				}
 			case "paused", "cancelled":
@@ -128,7 +133,7 @@ func TestAutopayEligibility(t *testing.T) {
 			case "above limit":
 				sqlExec(t, db, `UPDATE subscription_autopay SET max_amount=100000`)
 			case "manual checkout":
-				link, err := s.CreateLink(context.Background(), 1, "test")
+				link, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -157,11 +162,11 @@ func TestAutopayTimeoutRecoveryAndManualBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertDBString(t, db, `SELECT status FROM autopay_charges`, "review_required")
-	if _, err := s.CreateLink(context.Background(), 1, "test"); err == nil {
+	if _, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err == nil {
 		t.Fatal("uncertain charge permits checkout")
 	}
 	billing := billingservice.NewInvoiceService(db, billingrepo.NewInvoiceRepository(db))
-	if _, err := billing.MarkPaid(1, "test"); err == nil {
+	if _, err := billing.MarkPaid("00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", ""); err == nil {
 		t.Fatal("uncertain charge permits mark-paid")
 	}
 	if _, err := s.RunMaintenance(context.Background(), 10); err != nil {
@@ -170,7 +175,7 @@ func TestAutopayTimeoutRecoveryAndManualBlock(t *testing.T) {
 	if p.chargeCalls != 1 {
 		t.Fatal("uncertain debit resent")
 	}
-	var id int64
+	var id string
 	if err := db.Get(&id, `SELECT id FROM autopay_charges`); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +195,7 @@ func TestAutopayDeclineAndReconciliation(t *testing.T) {
 			}
 			assertDBString(t, db, `SELECT status FROM invoices`, "pending")
 			if status == "FAILED" {
-				if _, err := s.CreateLink(context.Background(), 1, "test"); err != nil {
+				if _, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := s.RunMaintenance(context.Background(), 10); err != nil {
@@ -213,15 +218,15 @@ func TestAutopayDeclineAndReconciliation(t *testing.T) {
 }
 
 func TestPaymentControlsTenantAndRoles(t *testing.T) {
-	_, s, _ := autopayFixture(t)
-	if _, err := s.SetAutopay(context.Background(), 1, "other-business", 1, service.AutopayRequest{Enabled: false}); !errors.Is(err, utils.ErrNotFound) {
+	db, s, _ := autopayFixture(t)
+	if _, err := s.SetAutopay(context.Background(), "00000000-0000-4000-8000-000000000001", "3137f4ff-8701-5cbf-a95d-251b067e09d5", "00000000-0000-4000-8000-000000000001", service.AutopayRequest{Enabled: false}); !errors.Is(err, utils.ErrNotFound) {
 		t.Fatal("cross-tenant setting allowed", err)
 	}
-	items, total, err := s.PaymentHistory(context.Background(), "other-business", 0, 0, 1, 10, "")
+	items, total, err := s.PaymentHistory(context.Background(), "3137f4ff-8701-5cbf-a95d-251b067e09d5", "", "", 1, 10, "")
 	if err != nil || total != 0 || len(items) != 0 {
 		t.Fatal("cross-tenant history leaked")
 	}
-	methods, err := s.PaymentMethods(context.Background(), "test", 1)
+	methods, err := s.PaymentMethods(context.Background(), "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,14 +234,15 @@ func TestPaymentControlsTenantAndRoles(t *testing.T) {
 	if strings.Contains(string(body), "token") {
 		t.Fatal("method token leaked")
 	}
-	_, err = s.SetAutopay(context.Background(), 1, "test", 1, service.AutopayRequest{Enabled: true})
+	_, err = s.SetAutopay(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", service.AutopayRequest{Enabled: true})
 	if !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatal("consent-free activation allowed")
 	}
 	e := echo.New()
-	routes.RegisterRoutes(e, &routes.AllHandlers{Checkout: handler.NewCheckoutHandler(s)}, "test-secret")
+	auth := identitysvc.NewAuthService(identityrepo.NewAuthRepository(db), &config.Config{})
+	routes.RegisterRoutes(e, &routes.AllHandlers{Auth: identityhttp.NewAuthHandler(auth), Checkout: handler.NewCheckoutHandler(s)}, "test-secret")
 	for role, want := range map[string]int{"admin": 200, "finance": 200, "sales": 403, "super_admin": 403} {
-		token, err := utils.GenerateToken("test-secret", time.Hour, 1, "test", "finance@example.com", role)
+		token, err := utils.GenerateToken("test-secret", time.Hour, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", "finance@example.com", role)
 		if err != nil {
 			t.Fatal(err)
 		}

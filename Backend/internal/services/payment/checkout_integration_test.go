@@ -60,13 +60,13 @@ func paymentTestDB(t *testing.T) *database.DB {
 			t.Fatalf("migration %s: %v", filepath.Base(file), err)
 		}
 	}
-	_, err = db.Exec(`INSERT INTO businesses(id,name) VALUES ('test','Studio Test');
- INSERT INTO services(id,business_id,name) VALUES (1,'test','Service');
- INSERT INTO products(id,service_id,name) VALUES (1,1,'Product');
- INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES (1,1,'Pro',150000,'monthly');
- INSERT INTO customers(id,business_id,name,email,contact) VALUES (1,'test','Alya','alya@example.com','+628123456789');
- INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date) VALUES (1,1,1,'active',NOW());
- INSERT INTO invoices(id,subscription_id,invoice_number,amount,status) VALUES (1,1,'INV-TEST',150000,'pending')`)
+	_, err = db.Exec(`INSERT INTO businesses(id,name) VALUES ('b4e3c702-c7fa-595f-a950-3a764254372b','Studio Test');
+ INSERT INTO services(id,business_id,name) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Service');
+ INSERT INTO products(id,service_id,name) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Product');
+ INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Pro',150000,'monthly');
+ INSERT INTO customers(id,business_id,name,email,contact) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Alya','alya@example.com','+628123456789');
+ INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','active',NOW());
+ INSERT INTO invoices(id,subscription_id,invoice_number,amount,status) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','INV-TEST',150000,'pending')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func paymentTestDB(t *testing.T) *database.DB {
 
 func TestCheckoutPostgres(t *testing.T) {
 	db := paymentTestDB(t)
-	if _, err := db.Exec(`UPDATE subscriptions SET status='pending' WHERE id=1`); err != nil {
+	if _, err := db.Exec(`UPDATE subscriptions SET status='pending' WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	xendit, err := provider.NewXenditProvider("", "callback-secret", "https://api.xendit.co", true)
@@ -88,11 +88,11 @@ func TestCheckoutPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	link, err := service.CreateLink(ctx, 1, "test")
+	link, err := service.CreateLink(ctx, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil || link.Token == "" {
 		t.Fatalf("link=%+v err=%v", link, err)
 	}
-	replacement, err := service.CreateLink(ctx, 1, "test")
+	replacement, err := service.CreateLink(ctx, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil || replacement.Token == link.Token {
 		t.Fatalf("replacement=%+v err=%v", replacement, err)
 	}
@@ -116,14 +116,14 @@ func TestCheckoutPostgres(t *testing.T) {
 		t.Fatal("failed to resume components checkout", err)
 	}
 	var payments int
-	if err := db.Get(&payments, `SELECT count(*) FROM payments WHERE invoice_id=1`); err != nil || payments != 1 {
+	if err := db.Get(&payments, `SELECT count(*) FROM payments WHERE invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || payments != 1 {
 		t.Fatal("resume created another payment", err)
 	}
-	if _, err := service.CreateLink(ctx, 1, "test"); err == nil {
+	if _, err := service.CreateLink(ctx, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err == nil {
 		t.Fatal("second link was created while a Xendit session was active")
 	}
 	var providerSessionID, referenceID string
-	if err := db.QueryRow(`SELECT provider_session_id, reference_id FROM checkout_sessions WHERE invoice_id=1 AND status='active'`).Scan(&providerSessionID, &referenceID); err != nil {
+	if err := db.QueryRow(`SELECT provider_session_id, reference_id FROM checkout_sessions WHERE invoice_id='00000000-0000-4000-8000-000000000001' AND status='active'`).Scan(&providerSessionID, &referenceID); err != nil {
 		t.Fatal(err)
 	}
 	payload := fmt.Sprintf(`{"event":"payment_session.completed","data":{"payment_session_id":%q,"reference_id":%q,"status":"COMPLETED","currency":"IDR","amount":150000,"payment_token_id":"pt-test","payment_request_id":"pr-test","payment_id":"py-test"}}`, providerSessionID, referenceID)
@@ -136,7 +136,7 @@ func TestCheckoutPostgres(t *testing.T) {
 		t.Fatalf("replayed webhook duplicate=%v err=%v", duplicate, err)
 	}
 	var invoiceStatus, paymentStatus, paymentID string
-	if err := db.QueryRow(`SELECT i.status, p.status, p.provider_transaction_id FROM invoices i JOIN payments p ON p.invoice_id=i.id WHERE i.id=1`).Scan(&invoiceStatus, &paymentStatus, &paymentID); err != nil {
+	if err := db.QueryRow(`SELECT i.status, p.status, p.provider_transaction_id FROM invoices i JOIN payments p ON p.invoice_id=i.id WHERE i.id='00000000-0000-4000-8000-000000000001'`).Scan(&invoiceStatus, &paymentStatus, &paymentID); err != nil {
 		t.Fatal(err)
 	}
 	if invoiceStatus != "paid" || paymentStatus != "success" || paymentID != "py-test" {
@@ -150,10 +150,10 @@ func TestCheckoutPostgres(t *testing.T) {
 	}
 	var confirmations int
 	var subscriptionStatus string
-	if err := db.Get(&subscriptionStatus, `SELECT status FROM subscriptions WHERE id=1`); err != nil || subscriptionStatus != "active" {
+	if err := db.Get(&subscriptionStatus, `SELECT status FROM subscriptions WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || subscriptionStatus != "active" {
 		t.Fatalf("Xendit subscription=%s %v", subscriptionStatus, err)
 	}
-	if err := db.Get(&confirmations, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id=1 AND event_type='payment_succeeded'`); err != nil || confirmations != 1 {
+	if err := db.Get(&confirmations, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001' AND event_type='payment_succeeded'`); err != nil || confirmations != 1 {
 		t.Fatalf("Xendit confirmations=%d %v", confirmations, err)
 	}
 }

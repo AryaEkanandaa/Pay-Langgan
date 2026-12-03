@@ -10,13 +10,14 @@ import (
 
 type HistoryItem struct {
 	ID              string     `db:"id" json:"id"`
-	InvoiceID       int        `db:"invoice_id" json:"invoice_id"`
+	InvoiceID       string     `db:"invoice_id" json:"invoice_id"`
 	InvoiceNumber   string     `db:"invoice_number" json:"invoice_number"`
-	SubscriptionID  int        `db:"subscription_id" json:"subscription_id"`
-	CustomerID      int        `db:"customer_id" json:"customer_id"`
-	PaymentID       *int       `db:"payment_id" json:"payment_id"`
-	CheckoutID      *int64     `db:"checkout_id" json:"checkout_id"`
-	AutopayChargeID *int64     `db:"autopay_charge_id" json:"autopay_charge_id"`
+	SubscriptionID  string     `db:"subscription_id" json:"subscription_id"`
+	CustomerID      string     `db:"customer_id" json:"customer_id"`
+	CustomerName    string     `db:"customer_name" json:"customer_name"`
+	PaymentID       *string    `db:"payment_id" json:"payment_id"`
+	CheckoutID      *string    `db:"checkout_id" json:"checkout_id"`
+	AutopayChargeID *string    `db:"autopay_charge_id" json:"autopay_charge_id"`
 	Provider        string     `db:"provider" json:"provider"`
 	Amount          float64    `db:"amount" json:"amount"`
 	Status          string     `db:"status" json:"status"`
@@ -28,7 +29,7 @@ type HistoryItem struct {
 }
 
 const historyRows = `WITH attempts AS (
- SELECT 'checkout:'||cs.id::text AS id,cs.invoice_id,cs.payment_id,cs.id AS checkout_id,NULL::bigint AS autopay_charge_id,cs.provider,
+ SELECT 'checkout:'||cs.id::text AS id,cs.invoice_id,cs.payment_id,cs.id AS checkout_id,NULL::uuid AS autopay_charge_id,cs.provider,
  COALESCE(p.amount,i.amount) AS amount,COALESCE(p.status,cs.status) AS status,cs.status AS session_status,
  cs.last_error AS failure_code,cs.review_required,cs.created_at,p.paid_at
  FROM checkout_sessions cs JOIN invoices i ON i.id=cs.invoice_id LEFT JOIN payments p ON p.id=cs.payment_id
@@ -38,14 +39,14 @@ const historyRows = `WITH attempts AS (
  FROM payments p LEFT JOIN autopay_charges ac ON ac.payment_id=p.id
  WHERE NOT EXISTS(SELECT 1 FROM checkout_sessions cs WHERE cs.payment_id=p.id)
 ), history AS (
- SELECT a.*,i.invoice_number,i.subscription_id,c.id AS customer_id FROM attempts a
+ SELECT a.*,i.invoice_number,i.subscription_id,c.id AS customer_id,c.name AS customer_name FROM attempts a
  JOIN invoices i ON i.id=a.invoice_id JOIN subscriptions s ON s.id=i.subscription_id
  JOIN customers c ON c.id=s.customer_id WHERE c.business_id=$1
- AND ($2::int=0 OR i.id=$2) AND ($3::int=0 OR s.id=$3) AND ($4::text='' OR a.status=$4)
+ AND (NULLIF($2, '') IS NULL OR i.id=NULLIF($2, '')::uuid) AND (NULLIF($3, '') IS NULL OR s.id=NULLIF($3, '')::uuid) AND ($4::text='' OR a.status=$4)
 ) `
 
-func (s *CheckoutService) PaymentHistory(ctx context.Context, businessID string, invoiceID, subscriptionID, page, limit int, status string) ([]HistoryItem, int, error) {
-	if businessID == "" || invoiceID < 0 || subscriptionID < 0 || page < 1 || limit < 1 || limit > 100 {
+func (s *CheckoutService) PaymentHistory(ctx context.Context, businessID string, invoiceID, subscriptionID string, page, limit int, status string) ([]HistoryItem, int, error) {
+	if businessID == "" || (invoiceID != "" && !utils.IsID(invoiceID)) || (subscriptionID != "" && !utils.IsID(subscriptionID)) || page < 1 || limit < 1 || limit > 100 {
 		return nil, 0, utils.ErrBadRequest
 	}
 	switch status {
@@ -66,13 +67,13 @@ func (s *CheckoutService) PaymentHistory(ctx context.Context, businessID string,
 }
 
 type PaymentMethodSummary struct {
-	ID        int       `db:"id" json:"id"`
+	ID        string    `db:"id" json:"id"`
 	Provider  string    `db:"provider" json:"provider"`
 	IsDefault bool      `db:"is_default" json:"is_default"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
 
-func (s *CheckoutService) PaymentMethods(ctx context.Context, businessID string, customerID int) ([]PaymentMethodSummary, error) {
+func (s *CheckoutService) PaymentMethods(ctx context.Context, businessID string, customerID string) ([]PaymentMethodSummary, error) {
 	var exists bool
 	if err := s.db.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM customers WHERE id=$1 AND business_id=$2)`, customerID, businessID); err != nil {
 		return nil, err
@@ -82,7 +83,7 @@ func (s *CheckoutService) PaymentMethods(ctx context.Context, businessID string,
 	}
 	items := []PaymentMethodSummary{}
 	if err := s.db.SelectContext(ctx, &items, `SELECT pm.id,pm.provider,pm.is_default,pm.created_at FROM payment_methods pm
- JOIN customers c ON c.id=pm.customer_id WHERE pm.customer_id=$1 AND c.business_id=$2 ORDER BY pm.id`, customerID, businessID); err != nil {
+ JOIN customers c ON c.id=pm.customer_id WHERE pm.customer_id=$1 AND c.business_id=$2 ORDER BY pm.created_at, pm.id`, customerID, businessID); err != nil {
 		return nil, fmt.Errorf("list payment methods: %w", err)
 	}
 	return items, nil

@@ -30,7 +30,7 @@ func NewMerchantIntegrationService(db *database.DB, checkout *CheckoutService, i
 
 type MerchantOrderRequest struct {
 	ExternalOrderID string          `json:"external_order_id"`
-	PlanID          int             `json:"plan_id"`
+	PlanID          string          `json:"plan_id"`
 	AddOns          []CheckoutAddOn `json:"add_ons,omitempty"`
 	CouponCode      string          `json:"coupon_code,omitempty"`
 	Customer        struct {
@@ -42,16 +42,16 @@ type MerchantOrderRequest struct {
 
 type MerchantOrderResponse struct {
 	ExternalOrderID    string     `db:"external_order_id" json:"external_order_id"`
-	InvoiceID          int        `db:"invoice_id" json:"invoice_id"`
+	InvoiceID          string     `db:"invoice_id" json:"invoice_id"`
 	InvoiceStatus      string     `db:"invoice_status" json:"invoice_status"`
 	CheckoutURL        string     `json:"checkout_url,omitempty"`
-	SubscriptionID     int        `db:"subscription_id" json:"subscription_id"`
+	SubscriptionID     string     `db:"subscription_id" json:"subscription_id"`
 	SubscriptionStatus string     `db:"subscription_status" json:"subscription_status"`
 	TrialEndsAt        *time.Time `db:"trial_ends_at" json:"trial_ends_at,omitempty"`
 }
 
 type MerchantKeyInfo struct {
-	ID        int64      `db:"id" json:"id"`
+	ID        string     `db:"id" json:"id"`
 	Name      string     `db:"name" json:"name"`
 	CreatedAt time.Time  `db:"created_at" json:"created_at"`
 	RevokedAt *time.Time `db:"revoked_at" json:"revoked_at,omitempty"`
@@ -89,11 +89,11 @@ func (s *MerchantIntegrationService) CreateKey(ctx context.Context, businessID, 
 func (s *MerchantIntegrationService) ListKeys(ctx context.Context, businessID string) ([]MerchantKeyInfo, error) {
 	keys := []MerchantKeyInfo{}
 	err := s.db.SelectContext(ctx, &keys, `SELECT id, name, created_at, revoked_at FROM merchant_api_keys
- WHERE business_id=$1 ORDER BY id DESC`, businessID)
+ WHERE business_id=$1 ORDER BY created_at DESC, id DESC`, businessID)
 	return keys, err
 }
 
-func (s *MerchantIntegrationService) RevokeKey(ctx context.Context, businessID string, keyID int64) (bool, error) {
+func (s *MerchantIntegrationService) RevokeKey(ctx context.Context, businessID string, keyID string) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `UPDATE merchant_api_keys SET revoked_at=(NOW() AT TIME ZONE 'UTC')
  WHERE id=$1 AND business_id=$2 AND revoked_at IS NULL`, keyID, businessID)
 	if err != nil {
@@ -128,7 +128,7 @@ func validateMerchantOrder(req MerchantOrderRequest) (MerchantOrderRequest, erro
 	}
 	req.AddOns = append([]CheckoutAddOn{}, req.AddOns...)
 	sort.Slice(req.AddOns, func(i, j int) bool { return req.AddOns[i].AddOnID < req.AddOns[j].AddOnID })
-	if req.PlanID < 1 || req.ExternalOrderID == "" || len(req.ExternalOrderID) > 100 ||
+	if !utils.IsID(req.PlanID) || req.ExternalOrderID == "" || len(req.ExternalOrderID) > 100 ||
 		strings.ContainsAny(req.ExternalOrderID, "\r\n") || len(req.Customer.Email) > 100 || len(req.Customer.Mobile) > 20 ||
 		validateCheckoutContact(req.Customer.Name, req.Customer.Email, req.Customer.Mobile) != nil {
 		return req, utils.ErrBadRequest
@@ -170,18 +170,18 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 		return nil, fmt.Errorf("%w: this plan is not supported by card checkout", utils.ErrBadRequest)
 	}
 	fingerprintData, _ := json.Marshal(struct {
-		Plan   int
+		Plan   string
 		Email  string
 		AddOns []CheckoutAddOn
 		Coupon string
 	}{req.PlanID, strings.ToLower(req.Customer.Email), req.AddOns, req.CouponCode})
 	fingerprint := merchantKeyHash(string(fingerprintData))
-	var orderID int64
+	var orderID string
 	err = tx.QueryRowContext(ctx, `INSERT INTO merchant_orders (business_id, external_order_id, plan_id, customer_email,request_hash)
  VALUES ($1,$2,$3,$4,$5) ON CONFLICT (business_id, external_order_id) DO NOTHING RETURNING id`, businessID, req.ExternalOrderID, req.PlanID, req.Customer.Email, fingerprint).Scan(&orderID)
 	if errors.Is(err, sql.ErrNoRows) {
 		var existing struct {
-			PlanID        int     `db:"plan_id"`
+			PlanID        string  `db:"plan_id"`
 			CustomerEmail string  `db:"customer_email"`
 			RequestHash   *string `db:"request_hash"`
 		}
@@ -201,7 +201,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 		return nil, err
 	}
 
-	var customerID int
+	var customerID string
 	// Serialize purchases for the same business and email so concurrent orders
 	// reuse one customer record instead of creating more duplicates.
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext(lower($2)))`, businessID, req.Customer.Email); err != nil {
@@ -209,7 +209,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	}
 	err = tx.QueryRowContext(ctx, `SELECT c.id FROM customers c
  WHERE c.business_id=$1 AND lower(btrim(c.email))=lower($2)
- ORDER BY EXISTS (SELECT 1 FROM payment_methods pm WHERE pm.customer_id=c.id AND pm.is_default=true) DESC, c.id
+ ORDER BY EXISTS (SELECT 1 FROM payment_methods pm WHERE pm.customer_id=c.id AND pm.is_default=true) DESC, c.created_at, c.id
  LIMIT 1`, businessID, req.Customer.Email).Scan(&customerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = tx.QueryRowContext(ctx, `INSERT INTO customers (business_id,name,email,contact,meta)
@@ -249,7 +249,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	if trialEnd != nil {
 		next = anchor
 	}
-	var subscriptionID int
+	var subscriptionID string
 	err = tx.QueryRowContext(ctx, `INSERT INTO subscriptions
  (customer_id,plan_id,status,start_date,billing_anchor,billing_cycle,next_billing_date,trial_ends_at,meta)
  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'{}'::jsonb) RETURNING id`, customerID, req.PlanID, status, now, anchor, plan.BillingCycle, next, trialEnd).Scan(&subscriptionID)
@@ -261,7 +261,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 			return nil, err
 		}
 	}
-	if couponID > 0 {
+	if couponID != "" {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO subscription_coupons(subscription_id,coupon_id) VALUES($1,$2)`, subscriptionID, couponID); err != nil {
 			return nil, err
 		}
@@ -269,7 +269,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 			return nil, err
 		}
 	}
-	var invoiceID *int
+	var invoiceID *string
 	if plan.TrialDays == 0 {
 		invoice, issueErr := billingsvc.IssueInvoiceContext(ctx, tx, s.invoices, subscriptionID, now, next, plan.BillingCycle, true)
 		if issueErr != nil {
@@ -296,8 +296,8 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 
 func (s *MerchantIntegrationService) GetOrder(ctx context.Context, businessID, externalOrderID string) (*MerchantOrderResponse, error) {
 	var result MerchantOrderResponse
-	err := s.db.GetContext(ctx, &result, `SELECT o.external_order_id, COALESCE(o.invoice_id,0) AS invoice_id, COALESCE(i.status,'not_issued') AS invoice_status,
- COALESCE(o.subscription_id,i.subscription_id,0) AS subscription_id,s.status AS subscription_status,s.trial_ends_at
+	err := s.db.GetContext(ctx, &result, `SELECT o.external_order_id, COALESCE(o.invoice_id::text, '') AS invoice_id, COALESCE(i.status,'not_issued') AS invoice_status,
+ COALESCE(o.subscription_id,i.subscription_id) AS subscription_id,s.status AS subscription_status,s.trial_ends_at
  FROM merchant_orders o LEFT JOIN invoices i ON i.id=o.invoice_id JOIN subscriptions s ON s.id=COALESCE(o.subscription_id,i.subscription_id)
  WHERE o.business_id=$1 AND o.external_order_id=$2`, businessID, externalOrderID)
 	if errors.Is(err, sql.ErrNoRows) {

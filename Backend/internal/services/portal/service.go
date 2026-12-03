@@ -30,7 +30,7 @@ func NewService(db *database.DB, cfg *config.Config) *Service { return &Service{
 type Business struct {
 	ID     string `db:"business_id" json:"-"`
 	Name   string `db:"name" json:"name"`
-	SiteID int64  `db:"site_id" json:"-"`
+	SiteID string `db:"site_id" json:"-"`
 }
 
 func (s *Service) Business(ctx context.Context, site string) (*Business, error) {
@@ -180,7 +180,7 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 }
 
 type Subscription struct {
-	ID        int        `db:"id" json:"id"`
+	ID        string     `db:"id" json:"id"`
 	Plan      string     `db:"plan" json:"plan"`
 	Status    string     `db:"status" json:"status"`
 	Price     float64    `db:"price" json:"price"`
@@ -209,17 +209,17 @@ func (s *Service) Overview(ctx context.Context, v *Identity, subPage, invoicePag
 	if e := s.db.GetContext(ctx, &o.SubscriptionTotal, `SELECT COUNT(*)`+subFrom, v.BusinessID, v.Email); e != nil {
 		return nil, e
 	}
-	if e := s.db.SelectContext(ctx, &o.Subscriptions, `SELECT s.id,p.name plan,s.status,p.price,COALESCE(s.billing_cycle,p.billing_cycle) cycle,s.start_date,s.next_billing_date,s.trial_ends_at`+subFrom+` ORDER BY s.id DESC LIMIT 20 OFFSET $3`, v.BusinessID, v.Email, (subPage-1)*20); e != nil {
+	if e := s.db.SelectContext(ctx, &o.Subscriptions, `SELECT s.id,p.name plan,s.status,p.price,COALESCE(s.billing_cycle,p.billing_cycle) cycle,s.start_date,s.next_billing_date,s.trial_ends_at`+subFrom+` ORDER BY s.created_at DESC, s.id DESC LIMIT 20 OFFSET $3`, v.BusinessID, v.Email, (subPage-1)*20); e != nil {
 		return nil, e
 	}
 	invFrom := ` FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id JOIN plans p ON p.id=s.plan_id WHERE ` + customerScope
 	if e := s.db.GetContext(ctx, &o.InvoiceTotal, `SELECT COUNT(*)`+invFrom, v.BusinessID, v.Email); e != nil {
 		return nil, e
 	}
-	e := s.db.SelectContext(ctx, &o.Invoices, `SELECT i.id,i.subscription_id,i.invoice_number,i.amount,i.status,i.due_date,i.paid_at,i.created_at,i.period_start,i.period_end,c.id customer_id,c.name customer_name,c.email customer_email,p.name plan_name`+invFrom+` ORDER BY i.id DESC LIMIT 20 OFFSET $3`, v.BusinessID, v.Email, (invoicePage-1)*20)
+	e := s.db.SelectContext(ctx, &o.Invoices, `SELECT i.id,i.subscription_id,i.invoice_number,i.amount,i.status,i.due_date,i.paid_at,i.created_at,i.period_start,i.period_end,c.id customer_id,c.name customer_name,c.email customer_email,p.name plan_name`+invFrom+` ORDER BY i.created_at DESC, i.id DESC LIMIT 20 OFFSET $3`, v.BusinessID, v.Email, (invoicePage-1)*20)
 	return o, e
 }
-func (s *Service) OwnInvoice(ctx context.Context, v *Identity, id int) error {
+func (s *Service) OwnInvoice(ctx context.Context, v *Identity, id string) error {
 	var exists bool
 	e := s.db.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id WHERE i.id=$3 AND `+customerScope+`)`, v.BusinessID, v.Email, id)
 	if e != nil {

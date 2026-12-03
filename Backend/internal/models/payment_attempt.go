@@ -5,9 +5,9 @@ import (
 )
 
 type PaymentAttempt struct {
-	ID            int       `db:"id" json:"id"`
-	PaymentID     int       `db:"payment_id" json:"payment_id"`
-	InvoiceID     int       `db:"invoice_id" json:"invoice_id"`
+	ID            string    `db:"id" json:"id"`
+	PaymentID     string    `db:"payment_id" json:"payment_id"`
+	InvoiceID     string    `db:"invoice_id" json:"invoice_id"`
 	Provider      string    `db:"provider" json:"provider"`
 	AttemptNumber int       `db:"attempt_number" json:"attempt_number"`
 	Status        string    `db:"status" json:"status"`

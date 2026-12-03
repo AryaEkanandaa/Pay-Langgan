@@ -20,7 +20,7 @@ type RecurringProvider interface {
 func (s *CheckoutService) EnableAutopay(enabled bool) { s.autopayEnabled = enabled }
 
 type chargeWork struct {
-	ID         int64
+	ID         string
 	BusinessID string
 	Provider   string
 	Request    provider.RecurringChargeRequest
@@ -35,9 +35,9 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
 	var row struct {
 		BusinessID string    `db:"business_id"`
 		Provider   string    `db:"provider"`
-		InvoiceID  int       `db:"invoice_id"`
+		InvoiceID  string    `db:"invoice_id"`
 		Amount     float64   `db:"amount"`
-		MethodID   int       `db:"payment_method_id"`
+		MethodID   string    `db:"payment_method_id"`
 		Token      string    `db:"token"`
 		MaxAmount  int64     `db:"max_amount"`
 		ExpiresAt  time.Time `db:"consent_expires_at"`
@@ -66,11 +66,11 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
 		return nil, err
 	}
 	ref = "autopay_" + ref
-	var paymentID int
+	var paymentID string
 	if err := tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,amount,status,created_at) VALUES($1,$2,$3,'pending',(NOW() AT TIME ZONE 'UTC')) RETURNING id`, row.InvoiceID, row.Provider, row.Amount).Scan(&paymentID); err != nil {
 		return nil, err
 	}
-	var chargeID int64
+	var chargeID string
 	if err := tx.QueryRowContext(ctx, `INSERT INTO autopay_charges(invoice_id,payment_id,payment_method_id,reference_id,status)
  VALUES($1,$2,$3,$4,'creating') RETURNING id`, row.InvoiceID, paymentID, row.MethodID, ref).Scan(&chargeID); err != nil {
 		return nil, err
@@ -102,13 +102,13 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
 
 // This transaction is separate from the provider call: a process crash cannot
 // erase the fact that a charge may already have been sent.
-func (s *CheckoutService) failAutopay(ctx context.Context, id int64, code string, definitive bool) error {
+func (s *CheckoutService) failAutopay(ctx context.Context, id string, code string, definitive bool) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var paymentID int
+	var paymentID string
 	status := "review_required"
 	if definitive {
 		status = "failed"
@@ -128,7 +128,7 @@ func (s *CheckoutService) failAutopay(ctx context.Context, id int64, code string
 		if _, err := tx.ExecContext(ctx, `UPDATE payment_attempts SET status='failed',error_message=$2 WHERE payment_id=$1 AND status='pending'`, paymentID, code); err != nil {
 			return err
 		}
-		var invoiceID int
+		var invoiceID string
 		if err := tx.GetContext(ctx, &invoiceID, `SELECT invoice_id FROM payments WHERE id=$1`, paymentID); err != nil {
 			return err
 		}
@@ -145,7 +145,7 @@ func (s *CheckoutService) failAutopay(ctx context.Context, id int64, code string
 	return tx.Commit()
 }
 
-func (s *CheckoutService) applyAutopay(ctx context.Context, id int64, response *provider.RecurringChargeResponse) error {
+func (s *CheckoutService) applyAutopay(ctx context.Context, id string, response *provider.RecurringChargeResponse) error {
 	if response == nil || response.PaymentRequestID == "" {
 		return fmt.Errorf("missing payment request identity")
 	}
@@ -154,7 +154,7 @@ func (s *CheckoutService) applyAutopay(ctx context.Context, id int64, response *
 		return err
 	}
 	defer tx.Rollback()
-	var invoiceID int
+	var invoiceID string
 	if err := tx.GetContext(ctx, &invoiceID, `SELECT invoice_id FROM autopay_charges WHERE id=$1`, id); err != nil {
 		return err
 	}
@@ -163,7 +163,7 @@ func (s *CheckoutService) applyAutopay(ctx context.Context, id int64, response *
 		return err
 	}
 	var row struct {
-		PaymentID int     `db:"payment_id"`
+		PaymentID string  `db:"payment_id"`
 		Ref       string  `db:"reference_id"`
 		RequestID *string `db:"provider_request_id"`
 		Amount    float64 `db:"amount"`
@@ -243,7 +243,7 @@ func (s *CheckoutService) runAutopay(ctx context.Context, limit int, result *Mai
 	}
 	for i := 0; i < limit; i++ {
 		var row struct {
-			ID         int64   `db:"id"`
+			ID         string  `db:"id"`
 			BusinessID string  `db:"business_id"`
 			Provider   string  `db:"provider"`
 			RequestID  *string `db:"provider_request_id"`
@@ -396,7 +396,7 @@ func (s *CheckoutService) recurringProviderForBusiness(ctx context.Context, busi
 }
 
 // Operator recovery for a charge whose response was lost. Never resend a debit.
-func (s *CheckoutService) RecoverAutopay(ctx context.Context, id int64, requestID string) error {
+func (s *CheckoutService) RecoverAutopay(ctx context.Context, id string, requestID string) error {
 	if requestID == "" {
 		return fmt.Errorf("provider payment request ID required")
 	}

@@ -5,7 +5,7 @@ import (
 )
 
 type WebhookEvent struct {
-	ID          int            `db:"id" json:"id"`
+	ID          string         `db:"id" json:"id"`
 	Provider    string         `db:"provider" json:"provider"`
 	EventType   string         `db:"event_type" json:"event_type"`
 	ReferenceID *string        `db:"reference_id" json:"reference_id"`

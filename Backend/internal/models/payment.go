@@ -5,8 +5,8 @@ import (
 )
 
 type Payment struct {
-	ID                    int        `db:"id" json:"id"`
-	InvoiceID             int        `db:"invoice_id" json:"invoice_id"`
+	ID                    string     `db:"id" json:"id"`
+	InvoiceID             string     `db:"invoice_id" json:"invoice_id"`
 	Provider              string     `db:"provider" json:"provider"`
 	ProviderTransactionID *string    `db:"provider_transaction_id" json:"provider_transaction_id"`
 	Amount                float64    `db:"amount" json:"amount"`
@@ -16,8 +16,8 @@ type Payment struct {
 }
 
 type PaymentMethod struct {
-	ID         int       `db:"id" json:"id"`
-	CustomerID int       `db:"customer_id" json:"customer_id"`
+	ID         string    `db:"id" json:"id"`
+	CustomerID string    `db:"customer_id" json:"customer_id"`
 	Provider   string    `db:"provider" json:"provider"`
 	Token      string    `db:"token" json:"-"`
 	IsDefault  bool      `db:"is_default" json:"is_default"`

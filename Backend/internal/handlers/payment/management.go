@@ -1,8 +1,6 @@
 package payment
 
 import (
-	"strconv"
-
 	"github.com/labstack/echo/v4"
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -12,11 +10,11 @@ import (
 
 func (h *CheckoutHandler) History(c echo.Context) error {
 	page, limit, _ := utils.ParsePagination(c)
-	ids := []int{0, 0}
+	ids := []string{"", ""}
 	for i, key := range []string{"invoice_id", "subscription_id"} {
 		if value := c.QueryParam(key); value != "" {
-			id, err := strconv.Atoi(value)
-			if err != nil || id < 1 {
+			id, err := utils.ParseID(value)
+			if err != nil {
 				return utils.BadRequest(c, "invalid "+key)
 			}
 			ids[i] = id
@@ -30,8 +28,8 @@ func (h *CheckoutHandler) History(c echo.Context) error {
 }
 
 func (h *CheckoutHandler) Methods(c echo.Context) error {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid customer id")
 	}
 	items, err := h.service.PaymentMethods(c.Request().Context(), middlewares.GetBusinessID(c), id)
@@ -42,8 +40,8 @@ func (h *CheckoutHandler) Methods(c echo.Context) error {
 }
 
 func (h *CheckoutHandler) GetAutopay(c echo.Context) error {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid subscription id")
 	}
 	settings, err := h.service.AutopaySettings(c.Request().Context(), id, middlewares.GetBusinessID(c))
@@ -54,8 +52,8 @@ func (h *CheckoutHandler) GetAutopay(c echo.Context) error {
 }
 
 func (h *CheckoutHandler) SetAutopay(c echo.Context) error {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id < 1 {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid subscription id")
 	}
 	var request service.AutopayRequest

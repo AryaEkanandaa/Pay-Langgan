@@ -43,12 +43,12 @@ func TestMidtransCoreCheckoutPostgres(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			gateway := &paymentservice.BusinessGatewayRuntime{BusinessID: "test", Config: paymentservice.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransMerchantID: "merchant-test", MidtransClientKey: "public-key"}}
+			gateway := &paymentservice.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: paymentservice.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransMerchantID: "merchant-test", MidtransClientKey: "public-key"}}
 			service.SetBusinessGatewayResolver(midtransTestResolver{gateway})
 			stub := &coreCardStub{result: &provider.MidtransCardTransaction{StatusCode: "201", TransactionID: "card-transaction", GrossAmount: "150000.00", Currency: "IDR", PaymentType: "credit_card", MerchantID: "merchant-test", TransactionStatus: "pending", RedirectURL: "https://api.sandbox.midtrans.com/v2/token/authentication"}}
 			service.SetMidtransCardProviderFactory(func(*paymentservice.BusinessGatewayRuntime) paymentservice.MidtransCardProvider { return stub })
 			ctx := context.Background()
-			link, err := service.CreateLink(ctx, 1, "test")
+			link, err := service.CreateLink(ctx, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +83,7 @@ func TestMidtransCoreCheckoutPostgres(t *testing.T) {
 				t.Fatalf("charged %d times", stub.charges)
 			}
 			var status string
-			if err := db.Get(&status, `SELECT status FROM invoices WHERE id=1`); err != nil || status != "pending" {
+			if err := db.Get(&status, `SELECT status FROM invoices WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || status != "pending" {
 				t.Fatal("unverified payment marked paid", status, err)
 			}
 			if scenario == "wrong-amount" {
@@ -106,7 +106,7 @@ func TestMidtransCoreCheckoutPostgres(t *testing.T) {
 			if stub.charges != 1 {
 				t.Fatal("verification submitted another charge")
 			}
-			if err := db.Get(&status, `SELECT status FROM invoices WHERE id=1`); err != nil || status != "paid" {
+			if err := db.Get(&status, `SELECT status FROM invoices WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || status != "paid" {
 				t.Fatal("verified payment not applied", status, err)
 			}
 			var count int

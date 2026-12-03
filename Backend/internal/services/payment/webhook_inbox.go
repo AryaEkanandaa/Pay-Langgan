@@ -20,12 +20,25 @@ func (s *CheckoutService) acceptSessionEvent(ctx context.Context, event xenditSe
 	if err != nil {
 		return false, err
 	}
-	var id int64
+	var owner string
+	err = s.db.GetContext(ctx, &owner, `SELECT c.business_id FROM checkout_sessions cs
+ JOIN invoices i ON i.id=cs.invoice_id JOIN subscriptions sub ON sub.id=i.subscription_id
+ JOIN customers c ON c.id=sub.customer_id
+ WHERE cs.provider='xendit' AND cs.reference_id=$1
+ AND (cs.provider_session_id=$2 OR cs.provider_session_id IS NULL)`,
+		event.Data.ReferenceID, event.Data.PaymentSessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: webhook does not match a checkout", utils.ErrBadRequest)
+	}
+	if err != nil {
+		return false, err
+	}
+	var id string
 	err = s.db.QueryRowContext(ctx, `INSERT INTO webhook_events
- (provider,event_type,reference_id,payload,received_at,created_at)
- VALUES('xendit',$1,$2,$3::jsonb,(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC'))
+ (provider,event_type,reference_id,payload,business_id,received_at,created_at)
+ VALUES('xendit',$1,$2,$3::jsonb,$4,(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC'))
  ON CONFLICT (provider,event_type,reference_id) WHERE reference_id IS NOT NULL DO NOTHING RETURNING id`,
-		event.Event, event.Data.PaymentSessionID, string(payload)).Scan(&id)
+		event.Event, event.Data.PaymentSessionID, string(payload), owner).Scan(&id)
 	if err == sql.ErrNoRows {
 		return true, nil
 	}
@@ -56,7 +69,7 @@ func retryDelay(attempt int) time.Duration {
 
 // ProcessStoredWebhook is safe across workers and duplicate deliveries. Payment
 // effects and processed=true commit together; failures retain inbox diagnostics.
-func (s *CheckoutService) ProcessStoredWebhook(ctx context.Context, id int64) (bool, error) {
+func (s *CheckoutService) ProcessStoredWebhook(ctx context.Context, id string) (bool, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -108,13 +121,13 @@ func (s *CheckoutService) ProcessStoredWebhook(ctx context.Context, id int64) (b
 		return false, err
 	}
 	if processErr != nil {
-		return false, fmt.Errorf("webhook %d processing deferred or requires review", id)
+		return false, fmt.Errorf("webhook %s processing deferred or requires review", id)
 	}
 	return true, nil
 }
 
 // RetryWebhook is an operator action (CLI), never exposed on the public route.
-func (s *CheckoutService) RetryWebhook(ctx context.Context, id int64) error {
+func (s *CheckoutService) RetryWebhook(ctx context.Context, id string) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE webhook_events SET attempts=0,dead_letter_at=NULL,
  next_attempt_at=(NOW() AT TIME ZONE 'UTC'),last_error=NULL
  WHERE id=$1 AND provider='xendit' AND processed=FALSE

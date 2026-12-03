@@ -11,7 +11,7 @@ import (
 )
 
 type WebhookLog struct {
-	ID          int64     `db:"id" json:"id"`
+	ID          string    `db:"id" json:"id"`
 	Provider    string    `db:"provider" json:"provider"`
 	EventType   string    `db:"event_type" json:"event_type"`
 	ReferenceID string    `db:"reference_id" json:"reference_id"`
@@ -35,8 +35,8 @@ type WebhookUnread struct {
 	CheckedAt  time.Time `db:"checked_at" json:"checked_at"`
 }
 
-func (s *CheckoutService) NewWebhookCount(ctx context.Context, businessID string, userID int) (*WebhookUnread, error) {
-	if businessID == "" || userID < 1 {
+func (s *CheckoutService) NewWebhookCount(ctx context.Context, businessID string, userID string) (*WebhookUnread, error) {
+	if businessID == "" || !utils.IsID(userID) {
 		return nil, utils.ErrUnauthorized
 	}
 	result := &WebhookUnread{}
@@ -49,8 +49,8 @@ func (s *CheckoutService) NewWebhookCount(ctx context.Context, businessID string
 	return result, err
 }
 
-func (s *CheckoutService) MarkWebhookLogsSeen(ctx context.Context, businessID string, userID int, through time.Time) (*WebhookUnread, error) {
-	if businessID == "" || userID < 1 {
+func (s *CheckoutService) MarkWebhookLogsSeen(ctx context.Context, businessID string, userID string, through time.Time) (*WebhookUnread, error) {
+	if businessID == "" || !utils.IsID(userID) {
 		return nil, utils.ErrUnauthorized
 	}
 	if through.IsZero() {

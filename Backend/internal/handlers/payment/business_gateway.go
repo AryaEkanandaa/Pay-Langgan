@@ -38,7 +38,7 @@ func (h *BusinessGatewayHandler) Save(c echo.Context) error {
 	if err := c.Bind(&body); err != nil {
 		return utils.BadRequest(c, "invalid payment gateway configuration")
 	}
-	item, err := h.service.Save(c.Request().Context(), middlewares.GetBusinessID(c), body)
+	item, err := h.service.Save(c.Request().Context(), middlewares.GetBusinessID(c), body, middlewares.GetUserID(c))
 	if err != nil {
 		return businessGatewayError(c, err)
 	}
@@ -46,7 +46,7 @@ func (h *BusinessGatewayHandler) Save(c echo.Context) error {
 }
 
 func (h *BusinessGatewayHandler) Delete(c echo.Context) error {
-	if err := h.service.Delete(c.Request().Context(), middlewares.GetBusinessID(c)); err != nil {
+	if err := h.service.Delete(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c)); err != nil {
 		return businessGatewayError(c, err)
 	}
 	return utils.Success(c, "Payment gateway configuration removed", map[string]bool{"removed": true})

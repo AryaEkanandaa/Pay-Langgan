@@ -30,44 +30,44 @@ func TestWebhookUnreadPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec(`INSERT INTO businesses(id,name) VALUES('other','Other');
- INSERT INTO users(id,business_id,name,email,password) VALUES(1,'test','Admin A','a@example.invalid','unused'),(2,'test','Admin B','b@example.invalid','unused'),(3,'other','Admin C','c@example.invalid','unused');
+	exec(`INSERT INTO businesses(id,name) VALUES('262acc66-6817-5440-bee6-6a5fbe4a2aba','Other');
+ INSERT INTO users(id,business_id,name,email,password) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Admin A','a@example.invalid','unused'),('00000000-0000-4000-8000-000000000002','b4e3c702-c7fa-595f-a950-3a764254372b','Admin B','b@example.invalid','unused'),('00000000-0000-4000-8000-000000000003','262acc66-6817-5440-bee6-6a5fbe4a2aba','Admin C','c@example.invalid','unused');
  UPDATE users SET webhook_logs_last_seen_at=NOW()-INTERVAL '1 hour';
- INSERT INTO business_webhook_logs(business_id,provider,status,http_status,received_at) VALUES('test','midtrans','accepted',200,NOW()-INTERVAL '2 hours'),('test','xendit','failed',401,NOW()-INTERVAL '1 minute'),('other','midtrans','accepted',200,NOW()-INTERVAL '1 minute')`)
+ INSERT INTO business_webhook_logs(business_id,provider,status,http_status,received_at) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','midtrans','accepted',200,NOW()-INTERVAL '2 hours'),('b4e3c702-c7fa-595f-a950-3a764254372b','xendit','failed',401,NOW()-INTERVAL '1 minute'),('262acc66-6817-5440-bee6-6a5fbe4a2aba','midtrans','accepted',200,NOW()-INTERVAL '1 minute')`)
 	ctx := context.Background()
-	initial, err := service.NewWebhookCount(ctx, "test", 1)
+	initial, err := service.NewWebhookCount(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001")
 	if err != nil || initial.Count != 1 {
 		t.Fatalf("tenant count: %+v %v", initial, err)
 	}
-	if _, err = service.NewWebhookCount(ctx, "other", 1); !errors.Is(err, utils.ErrUnauthorized) {
+	if _, err = service.NewWebhookCount(ctx, "262acc66-6817-5440-bee6-6a5fbe4a2aba", "00000000-0000-4000-8000-000000000001"); !errors.Is(err, utils.ErrUnauthorized) {
 		t.Fatal("cross-tenant user accepted", err)
 	}
-	exec(`INSERT INTO business_webhook_logs(business_id,provider,status,http_status,received_at) VALUES('test','midtrans','duplicate',200,$1)`, initial.CheckedAt.Add(time.Microsecond))
-	seen, err := service.MarkWebhookLogsSeen(ctx, "test", 1, initial.CheckedAt)
+	exec(`INSERT INTO business_webhook_logs(business_id,provider,status,http_status,received_at) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','midtrans','duplicate',200,$1)`, initial.CheckedAt.Add(time.Microsecond))
+	seen, err := service.MarkWebhookLogsSeen(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", initial.CheckedAt)
 	if err != nil || seen.Count != 1 {
 		t.Fatalf("arrival during list load was lost: %+v %v", seen, err)
 	}
-	otherAdmin, err := service.NewWebhookCount(ctx, "test", 2)
+	otherAdmin, err := service.NewWebhookCount(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000002")
 	if err != nil || otherAdmin.Count != 2 {
 		t.Fatalf("other admin changed: %+v %v", otherAdmin, err)
 	}
-	seen, err = service.MarkWebhookLogsSeen(ctx, "test", 1, seen.CheckedAt)
+	seen, err = service.MarkWebhookLogsSeen(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", seen.CheckedAt)
 	if err != nil || seen.Count != 0 {
 		t.Fatalf("read count: %+v %v", seen, err)
 	}
 	last := seen.LastSeenAt
-	seen, err = service.MarkWebhookLogsSeen(ctx, "test", 1, initial.LastSeenAt)
+	seen, err = service.MarkWebhookLogsSeen(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", initial.LastSeenAt)
 	if err != nil || !seen.LastSeenAt.Equal(last) {
 		t.Fatal("older device moved cursor backwards", err)
 	}
-	seen, err = service.MarkWebhookLogsSeen(ctx, "test", 1, time.Now().Add(24*time.Hour))
+	seen, err = service.MarkWebhookLogsSeen(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", time.Now().Add(24*time.Hour))
 	if err != nil || seen.LastSeenAt.After(seen.CheckedAt) {
 		t.Fatal("future cursor accepted", err)
 	}
-	if _, err = service.MarkWebhookLogsSeen(ctx, "other", 1, initial.CheckedAt); !errors.Is(err, utils.ErrUnauthorized) {
+	if _, err = service.MarkWebhookLogsSeen(ctx, "262acc66-6817-5440-bee6-6a5fbe4a2aba", "00000000-0000-4000-8000-000000000001", initial.CheckedAt); !errors.Is(err, utils.ErrUnauthorized) {
 		t.Fatal("cross-tenant update accepted", err)
 	}
-	if _, err = service.MarkWebhookLogsSeen(ctx, "test", 1, time.Time{}); !errors.Is(err, utils.ErrBadRequest) {
+	if _, err = service.MarkWebhookLogsSeen(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", time.Time{}); !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatal("empty cursor accepted", err)
 	}
 
@@ -78,7 +78,7 @@ func TestWebhookUnreadPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(strings.Split(string(migration), "-- +goose Down")[0])
-	migrated, err := service.NewWebhookCount(ctx, "test", 2)
+	migrated, err := service.NewWebhookCount(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000002")
 	if err != nil || migrated.Count != 0 {
 		t.Fatalf("old history marked new after migration: %+v %v", migrated, err)
 	}

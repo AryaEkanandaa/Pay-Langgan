@@ -31,8 +31,8 @@ func (h *CheckoutHandler) RateLimit(write bool) echo.MiddlewareFunc {
 }
 
 func (h *CheckoutHandler) CreateLink(c echo.Context) error {
-	invoiceID, err := strconv.Atoi(c.Param("id"))
-	if err != nil || invoiceID < 1 {
+	invoiceID, err := utils.ParseID(c.Param("id"))
+	if err != nil {
 		return utils.BadRequest(c, "invalid invoice id")
 	}
 	link, err := h.service.CreateLink(c.Request().Context(), invoiceID, middlewares.GetBusinessID(c))

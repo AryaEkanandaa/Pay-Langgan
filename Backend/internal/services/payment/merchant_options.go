@@ -16,18 +16,18 @@ import (
 )
 
 type CheckoutAddOn struct {
-	AddOnID  int `json:"add_on_id"`
-	Quantity int `json:"quantity"`
+	AddOnID  string `json:"add_on_id"`
+	Quantity int    `json:"quantity"`
 }
 
 type CheckoutAddOnOption struct {
-	ID    int     `db:"id" json:"id"`
+	ID    string  `db:"id" json:"id"`
 	Name  string  `db:"name" json:"name"`
 	Price float64 `db:"price" json:"price"`
 }
 
 type checkoutCatalogPlan struct {
-	ProductID    int     `db:"product_id"`
+	ProductID    string  `db:"product_id"`
 	Name         string  `db:"name"`
 	Price        float64 `db:"price"`
 	BillingCycle string  `db:"billing_cycle"`
@@ -38,9 +38,9 @@ func validateCheckoutOptions(addOns []CheckoutAddOn, coupon string) error {
 	if len(addOns) > 20 || len(coupon) > 50 {
 		return fmt.Errorf("%w: terlalu banyak add-on atau kode kupon terlalu panjang", utils.ErrBadRequest)
 	}
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	for _, item := range addOns {
-		if item.AddOnID < 1 || item.Quantity < 1 || item.Quantity > 100 || seen[item.AddOnID] {
+		if !utils.IsID(item.AddOnID) || item.Quantity < 1 || item.Quantity > 100 || seen[item.AddOnID] {
 			return fmt.Errorf("%w: pilihan atau jumlah add-on tidak valid", utils.ErrBadRequest)
 		}
 		seen[item.AddOnID] = true
@@ -57,13 +57,13 @@ func moneyCents(value float64) (int64, error) {
 
 // quoteCheckout reads prices from the tenant's catalog, never from browser amounts.
 // A transaction is used during creation so coupon quota and invoice are committed together.
-func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, plan checkoutCatalogPlan, options []CheckoutAddOn, coupon string, lock bool) ([]models.SubscriptionPreviewItem, float64, int, error) {
+func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, plan checkoutCatalogPlan, options []CheckoutAddOn, coupon string, lock bool) ([]models.SubscriptionPreviewItem, float64, string, error) {
 	if err := validateCheckoutOptions(options, coupon); err != nil {
-		return nil, 0, 0, err
+		return nil, 0, "", err
 	}
 	cents, err := moneyCents(plan.Price)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, 0, "", err
 	}
 	charges := []billing.QuoteCharge{{Kind: "plan", Name: plan.Name, Quantity: 1, Cents: cents, Cycle: plan.BillingCycle}}
 	for _, item := range options {
@@ -74,21 +74,21 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		}
 		err := sqlx.GetContext(ctx, db, &addon, query, item.AddOnID, plan.ProductID, plan.BillingCycle, business)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, 0, 0, fmt.Errorf("%w: add-on tidak tersedia untuk paket ini", utils.ErrBadRequest)
+			return nil, 0, "", fmt.Errorf("%w: add-on tidak tersedia untuk paket ini", utils.ErrBadRequest)
 		}
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, 0, "", err
 		}
 		cents, err = moneyCents(addon.Price)
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, 0, "", err
 		}
 		charges = append(charges, billing.QuoteCharge{Kind: "add_on", Name: addon.Name, Quantity: int64(item.Quantity), Cents: cents, Cycle: plan.BillingCycle})
 	}
-	couponID := 0
+	couponID := ""
 	if strings.TrimSpace(coupon) != "" {
 		var c struct {
-			ID      int        `db:"id"`
+			ID      string     `db:"id"`
 			Code    string     `db:"code"`
 			Kind    string     `db:"discount_type"`
 			Value   float64    `db:"discount_value"`
@@ -102,27 +102,27 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		}
 		err := sqlx.GetContext(ctx, db, &c, query, business, coupon)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, 0, 0, fmt.Errorf("%w: kode kupon tidak ditemukan", utils.ErrBadRequest)
+			return nil, 0, "", fmt.Errorf("%w: kode kupon tidak ditemukan", utils.ErrBadRequest)
 		}
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, 0, "", err
 		}
 		if c.Expires != nil && !c.Expires.After(time.Now().UTC()) || c.Max != nil && c.Used >= *c.Max {
-			return nil, 0, 0, fmt.Errorf("%w: kupon kedaluwarsa atau batas penggunaan telah tercapai", utils.ErrBadRequest)
+			return nil, 0, "", fmt.Errorf("%w: kupon kedaluwarsa atau batas penggunaan telah tercapai", utils.ErrBadRequest)
 		}
 		cents, err = moneyCents(c.Value)
 		if err != nil {
-			return nil, 0, 0, err
+			return nil, 0, "", err
 		}
 		charges = append(charges, billing.QuoteCharge{Kind: c.Kind, Name: "Coupon " + c.Code, Quantity: 1, Cents: cents})
 		couponID = c.ID
 	}
 	subtotals, total, err := billing.PriceQuote(charges, plan.BillingCycle)
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("%w: rincian harga tidak valid", utils.ErrBadRequest)
+		return nil, 0, "", fmt.Errorf("%w: rincian harga tidak valid", utils.ErrBadRequest)
 	}
 	if total != 0 && (total < 500000 || total > 20000000000 || total%100 != 0) {
-		return nil, 0, 0, fmt.Errorf("%w: total pembayaran kartu harus Rp 5.000–Rp 200.000.000 dalam rupiah bulat", utils.ErrBadRequest)
+		return nil, 0, "", fmt.Errorf("%w: total pembayaran kartu harus Rp 5.000–Rp 200.000.000 dalam rupiah bulat", utils.ErrBadRequest)
 	}
 	items := make([]models.SubscriptionPreviewItem, 0, len(charges))
 	for i, c := range charges {

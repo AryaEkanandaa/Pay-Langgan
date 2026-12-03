@@ -28,7 +28,7 @@ func (r midtransTestResolver) LoadForWebhook(context.Context, string) (*payments
 
 func TestMidtransWebhookPostgres(t *testing.T) {
 	db := paymentTestDB(t)
-	if _, err := db.Exec(`UPDATE subscriptions SET status='pending' WHERE id=1`); err != nil {
+	if _, err := db.Exec(`UPDATE subscriptions SET status='pending' WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	xendit, err := provider.NewXenditProvider("", "unused", "https://api.xendit.co", true)
@@ -41,12 +41,12 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	service.SetBusinessGatewayResolver(midtransTestResolver{&paymentservice.BusinessGatewayRuntime{
-		BusinessID: "test", Config: paymentservice.BusinessGatewayInput{
+		BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: paymentservice.BusinessGatewayInput{
 			Provider: "midtrans", Environment: "sandbox", MidtransMerchantID: "merchant-test", MidtransServerKey: "server-test",
 		},
 	}})
 	ctx := context.Background()
-	if _, err := db.Exec(`INSERT INTO business_payment_gateways(business_id,provider,environment,encrypted_credentials,webhook_id) VALUES('test','midtrans','sandbox','\x00','test-hook')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO business_payment_gateways(business_id,provider,environment,encrypted_credentials,webhook_id) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','midtrans','sandbox','\x00','test-hook')`); err != nil {
 		t.Fatal(err)
 	}
 	notification := func(order, amount, merchant, key string) []byte {
@@ -69,20 +69,20 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 	if _, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", notification("dashboard-test", "150000.00", "merchant-test", "server-test")); err != nil {
 		t.Fatalf("authenticated external order should be acknowledged: %v", err)
 	}
-	logs, err := service.ListWebhookLogs(ctx, "test", "midtrans", "failed", 1)
+	logs, err := service.ListWebhookLogs(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "midtrans", "failed", 1)
 	if err != nil || logs.Total != 2 || len(logs.Items) != 2 || logs.Items[0].ErrorCode != "authentication_failed" || logs.Items[0].HTTPStatus != 401 {
 		t.Fatalf("failed deliveries missing: %+v %v", logs, err)
 	}
-	other, err := service.ListWebhookLogs(ctx, "another-business", "", "", 1)
+	other, err := service.ListWebhookLogs(ctx, "e5991f19-dc30-51ab-9099-0691bb9a64c9", "", "", 1)
 	if err != nil || other.Total != 0 {
 		t.Fatal("webhook logs crossed tenant boundary", err)
 	}
-	if _, err := service.ListWebhookLogs(ctx, "test", "invalid", "", 1); !errors.Is(err, utils.ErrBadRequest) {
+	if _, err := service.ListWebhookLogs(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "invalid", "", 1); !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatal("invalid filter accepted")
 	}
 	var status string
 	var count int
-	if err := db.Get(&status, `SELECT status FROM invoices WHERE id=1`); err != nil || status != "pending" {
+	if err := db.Get(&status, `SELECT status FROM invoices WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || status != "pending" {
 		t.Fatalf("invoice changed: %s %v", status, err)
 	}
 	for _, table := range []string{"payments", "webhook_events"} {
@@ -90,11 +90,11 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 			t.Fatalf("unexpected %s effects: %d %v", table, count, err)
 		}
 	}
-	if _, err := service.CreateLink(ctx, 1, "test"); err != nil {
+	if _, err := service.CreateLink(ctx, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b"); err != nil {
 		t.Fatal(err)
 	}
 	var reference string
-	if err := db.Get(&reference, `SELECT reference_id FROM checkout_sessions WHERE invoice_id=1`); err != nil {
+	if err := db.Get(&reference, `SELECT reference_id FROM checkout_sessions WHERE invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", notification(reference, "1.00", "merchant-test", "server-test")); !errors.Is(err, utils.ErrBadRequest) {
@@ -107,16 +107,16 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 	if duplicate, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", payload); err != nil || !duplicate {
 		t.Fatalf("duplicate not handled: %v %v", duplicate, err)
 	}
-	if err := db.Get(&status, `SELECT status FROM invoices WHERE id=1`); err != nil || status != "paid" {
+	if err := db.Get(&status, `SELECT status FROM invoices WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || status != "paid" {
 		t.Fatalf("invoice not paid: %s %v", status, err)
 	}
 	if err := db.Get(&count, `SELECT count(*) FROM payments WHERE status='success'`); err != nil || count != 1 {
 		t.Fatalf("payment count: %d %v", count, err)
 	}
-	if err := db.Get(&status, `SELECT status FROM subscriptions WHERE id=1`); err != nil || status != "active" {
+	if err := db.Get(&status, `SELECT status FROM subscriptions WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || status != "active" {
 		t.Fatalf("Midtrans subscription=%s %v", status, err)
 	}
-	if err := db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id=1 AND event_type='payment_succeeded'`); err != nil || count != 1 {
+	if err := db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001' AND event_type='payment_succeeded'`); err != nil || count != 1 {
 		t.Fatalf("Midtrans confirmation count=%d %v", count, err)
 	}
 	if _, err := db.Exec(`DROP TABLE checkout_sessions CASCADE`); err != nil {

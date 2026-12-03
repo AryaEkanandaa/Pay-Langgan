@@ -134,14 +134,14 @@ func (h *Handler) Logout(c echo.Context) error {
 	}
 	return utils.Success(c, "Berhasil keluar", nil)
 }
-func (h *Handler) owned(c echo.Context) (*service.Identity, int, error) {
+func (h *Handler) owned(c echo.Context) (*service.Identity, string, error) {
 	v, e := h.identity(c)
 	if e != nil {
-		return nil, 0, e
+		return nil, "", e
 	}
-	id, e := strconv.Atoi(c.Param("id"))
-	if e != nil || id < 1 {
-		return nil, 0, utils.ErrBadRequest
+	id, e := utils.ParseID(c.Param("id"))
+	if e != nil {
+		return nil, "", utils.ErrBadRequest
 	}
 	e = h.Service.OwnInvoice(c.Request().Context(), v, id)
 	return v, id, e

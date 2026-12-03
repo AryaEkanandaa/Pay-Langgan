@@ -25,17 +25,15 @@ import (
 
 func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	db := paymentTestDB(t)
-	_, err := db.Exec(`SELECT setval(pg_get_serial_sequence('customers','id'),(SELECT max(id) FROM customers));
- SELECT setval(pg_get_serial_sequence('subscriptions','id'),(SELECT max(id) FROM subscriptions));
- SELECT setval(pg_get_serial_sequence('invoices','id'),(SELECT max(id) FROM invoices));
- INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('test','active',NOW()+INTERVAL '1 month');
- INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES(1,1,'Extra seats',25000,'monthly'),(2,1,'Yearly seats',25000,'yearly');
- INSERT INTO businesses(id,name) VALUES('another','Other tenant');
- INSERT INTO services(id,business_id,name) VALUES(2,'another','Other service');
- INSERT INTO products(id,service_id,name) VALUES(2,2,'Other product');
- INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES(3,2,'Private addon',10000,'monthly');
- INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES(1,'test','SAVE10','percentage',10,10),(2,'test','ONCE','fixed',10000,1),(3,'test','FREE','percentage',100,10),(4,'another','PRIVATE','fixed',5000,5);
- INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES(2,1,'Trial Pro',100000,'monthly',7);`)
+	_, err := db.Exec(`
+ INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month');
+ INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Extra seats',25000,'monthly'),('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Yearly seats',25000,'yearly');
+ INSERT INTO businesses(id,name) VALUES('f568ae28-8932-5414-8570-ef3fa6f34c5a','Other tenant');
+ INSERT INTO services(id,business_id,name) VALUES('00000000-0000-4000-8000-000000000002','f568ae28-8932-5414-8570-ef3fa6f34c5a','Other service');
+ INSERT INTO products(id,service_id,name) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','Other product');
+ INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','Private addon',10000,'monthly');
+ INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','SAVE10','percentage',10,10),('00000000-0000-4000-8000-000000000002','b4e3c702-c7fa-595f-a950-3a764254372b','ONCE','fixed',10000,1),('00000000-0000-4000-8000-000000000003','b4e3c702-c7fa-595f-a950-3a764254372b','FREE','percentage',100,10),('00000000-0000-4000-8000-000000000004','f568ae28-8932-5414-8570-ef3fa6f34c5a','PRIVATE','fixed',5000,5);
+ INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Trial Pro',100000,'monthly',7);`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,31 +45,31 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	}
 	svc := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
-	site, err := svc.CreateEmbedSite(ctx, "test", payment.CreateEmbedSiteRequest{})
+	site, err := svc.CreateEmbedSite(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", payment.CreateEmbedSiteRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var publicPlan string
-	db.Get(&publicPlan, `SELECT public_id FROM plans WHERE id=1`)
-	options := []payment.CheckoutAddOn{{AddOnID: 1, Quantity: 2}}
+	db.Get(&publicPlan, `SELECT public_id FROM plans WHERE id='00000000-0000-4000-8000-000000000001'`)
+	options := []payment.CheckoutAddOn{{AddOnID: "00000000-0000-4000-8000-000000000001", Quantity: 2}}
 	// Catalog visibility persists and is enforced for both public quotes and orders.
 	catalog := catalogsvc.NewAddOnService(catalogrepo.NewAddOnRepository(db), catalogrepo.NewProductRepository(db))
 	hidden := false
-	if _, err := db.Exec(`SELECT setval(pg_get_serial_sequence('add_ons','id'),(SELECT max(id) FROM add_ons))`); err != nil {
+	if _, err := db.Exec(``); err != nil {
 		t.Fatal(err)
 	}
-	created, err := catalog.Create("test", models.CreateAddOnRequest{ProductID: 1, Name: "Admin only", Price: 10000, BillingCycle: "monthly", VisibleInCheckout: &hidden})
+	created, err := catalog.Create("b4e3c702-c7fa-595f-a950-3a764254372b", models.CreateAddOnRequest{ProductID: "00000000-0000-4000-8000-000000000001", Name: "Admin only", Price: 10000, BillingCycle: "monthly", VisibleInCheckout: &hidden}, "")
 	if err != nil || created.VisibleInCheckout {
 		t.Fatalf("create hidden addon: %+v %v", created, err)
 	}
-	if _, err := catalog.Update(created.ID, "test", models.UpdateAddOnRequest{Name: "Admin only updated"}); err != nil {
+	if _, err := catalog.Update(created.ID, "b4e3c702-c7fa-595f-a950-3a764254372b", models.UpdateAddOnRequest{Name: "Admin only updated"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	stored, err := catalog.GetByID(created.ID, "test")
+	stored, err := catalog.GetByID(created.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil || stored.VisibleInCheckout {
 		t.Fatalf("omitted visibility must preserve hidden state: %+v %v", stored, err)
 	}
-	addon, err := catalog.Update(1, "test", models.UpdateAddOnRequest{VisibleInCheckout: &hidden})
+	addon, err := catalog.Update("00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", models.UpdateAddOnRequest{VisibleInCheckout: &hidden}, "")
 	if err != nil || addon.VisibleInCheckout {
 		t.Fatalf("hide addon: %+v %v", addon, err)
 	}
@@ -82,15 +80,15 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if _, err := svc.QuoteEmbedPlan(ctx, site.PublicID, publicPlan, options, ""); !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatalf("hidden addon accepted by quote: %v", err)
 	}
-	hiddenRequest := payment.MerchantOrderRequest{ExternalOrderID: "hidden-addon", PlanID: 1, AddOns: options}
+	hiddenRequest := payment.MerchantOrderRequest{ExternalOrderID: "hidden-addon", PlanID: "00000000-0000-4000-8000-000000000001", AddOns: options}
 	hiddenRequest.Customer.Name = "Buyer"
 	hiddenRequest.Customer.Email = "hidden@example.invalid"
 	hiddenRequest.Customer.Mobile = "+628123456789"
-	if _, err := svc.CreateOrder(ctx, "test", hiddenRequest); !errors.Is(err, utils.ErrBadRequest) {
+	if _, err := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", hiddenRequest); !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatalf("hidden addon accepted by order: %v", err)
 	}
 	visible := true
-	if _, err := catalog.Update(1, "test", models.UpdateAddOnRequest{VisibleInCheckout: &visible}); err != nil {
+	if _, err := catalog.Update("00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", models.UpdateAddOnRequest{VisibleInCheckout: &visible}, ""); err != nil {
 		t.Fatal(err)
 	}
 	quote, err := svc.QuoteEmbedPlan(ctx, site.PublicID, publicPlan, options, "SAVE10")
@@ -98,14 +96,14 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		t.Fatalf("quote=%+v err=%v", quote, err)
 	}
 	makeRequest := func(ref, email string) payment.MerchantOrderRequest {
-		r := payment.MerchantOrderRequest{ExternalOrderID: ref, PlanID: 1, AddOns: options, CouponCode: "SAVE10"}
+		r := payment.MerchantOrderRequest{ExternalOrderID: ref, PlanID: "00000000-0000-4000-8000-000000000001", AddOns: options, CouponCode: "SAVE10"}
 		r.Customer.Name = "Buyer"
 		r.Customer.Email = email
 		r.Customer.Mobile = "+628123456789"
 		return r
 	}
 	req := makeRequest("options-order", "options@example.invalid")
-	order, err := svc.CreateOrder(ctx, "test", req)
+	order, err := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,15 +115,15 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if amount != quote.Amount {
 		t.Fatalf("invoice=%v quote=%v", amount, quote.Amount)
 	}
-	retry, err := svc.CreateOrder(ctx, "test", req)
+	retry, err := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req)
 	if err != nil || retry.InvoiceID != order.InvoiceID {
 		t.Fatalf("retry %+v %v", retry, err)
 	}
-	req.AddOns = []payment.CheckoutAddOn{{AddOnID: 1, Quantity: 3}}
-	if _, err = svc.CreateOrder(ctx, "test", req); !errors.Is(err, utils.ErrConflict) {
+	req.AddOns = []payment.CheckoutAddOn{{AddOnID: "00000000-0000-4000-8000-000000000001", Quantity: 3}}
+	if _, err = svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req); !errors.Is(err, utils.ErrConflict) {
 		t.Fatalf("changed request must conflict: %v", err)
 	}
-	for _, bad := range [][]payment.CheckoutAddOn{{{AddOnID: 2, Quantity: 1}}, {{AddOnID: 3, Quantity: 1}}, {{AddOnID: 1, Quantity: 0}}, {{AddOnID: 1, Quantity: 1}, {AddOnID: 1, Quantity: 1}}} {
+	for _, bad := range [][]payment.CheckoutAddOn{{{AddOnID: "00000000-0000-4000-8000-000000000002", Quantity: 1}}, {{AddOnID: "00000000-0000-4000-8000-000000000003", Quantity: 1}}, {{AddOnID: "00000000-0000-4000-8000-000000000001", Quantity: 0}}, {{AddOnID: "00000000-0000-4000-8000-000000000001", Quantity: 1}, {AddOnID: "00000000-0000-4000-8000-000000000001", Quantity: 1}}} {
 		if _, err = svc.QuoteEmbedPlan(ctx, site.PublicID, publicPlan, bad, ""); !errors.Is(err, utils.ErrBadRequest) {
 			t.Fatalf("invalid addons accepted: %+v %v", bad, err)
 		}
@@ -144,7 +142,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 			defer wg.Done()
 			r := makeRequest(ref, ref+"@example.invalid")
 			r.CouponCode = "ONCE"
-			_, e := svc.CreateOrder(ctx, "test", r)
+			_, e := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", r)
 			results <- e
 		}(ref, i)
 	}
@@ -163,12 +161,12 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	}
 	free := makeRequest("free-order", "free@example.invalid")
 	free.CouponCode = "FREE"
-	freeOrder, err := svc.CreateOrder(ctx, "test", free)
+	freeOrder, err := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", free)
 	if err != nil || freeOrder.InvoiceStatus != "paid" || freeOrder.CheckoutURL != "" || freeOrder.SubscriptionStatus != "active" {
 		t.Fatalf("free=%+v %v", freeOrder, err)
 	}
 	var trialPublic string
-	db.Get(&trialPublic, `SELECT public_id FROM plans WHERE id=2`)
+	db.Get(&trialPublic, `SELECT public_id FROM plans WHERE id='00000000-0000-4000-8000-000000000002'`)
 	trialQuote, err := svc.QuoteEmbedPlan(ctx, site.PublicID, trialPublic, options, "SAVE10")
 	if err != nil || trialQuote.TrialDays != 7 || trialQuote.DueNow != 0 || trialQuote.Amount != 135000 {
 		t.Fatalf("trial quote=%+v %v", trialQuote, err)
@@ -178,7 +176,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	trial.Customer.Email = "trial@example.invalid"
 	trial.Customer.Mobile = "+628123456789"
 	first, err := svc.CreateEmbedOrder(ctx, site.PublicID, "", trial)
-	if err != nil || first.InvoiceID != 0 || first.CheckoutURL == "" || first.SubscriptionStatus != "pending" || first.TrialEndsAt != nil {
+	if err != nil || first.InvoiceID != "" || first.CheckoutURL == "" || first.SubscriptionStatus != "pending" || first.TrialEndsAt != nil {
 		t.Fatalf("trial=%+v %v", first, err)
 	}
 	again, err := svc.CreateEmbedOrder(ctx, site.PublicID, "", trial)
@@ -202,8 +200,8 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if err != nil || result.InvoicesCreated != 1 || len(result.Failures) > 0 {
 		t.Fatalf("renewal=%+v %v", result, err)
 	}
-	renewed, err := svc.GetOrder(ctx, "test", first.ExternalOrderID)
-	if err != nil || renewed.InvoiceID == 0 || renewed.InvoiceStatus != "pending" || renewed.SubscriptionStatus != "pending" {
+	renewed, err := svc.GetOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", first.ExternalOrderID)
+	if err != nil || renewed.InvoiceID == "" || renewed.InvoiceStatus != "pending" || renewed.SubscriptionStatus != "pending" {
 		t.Fatalf("renewed=%+v %v", renewed, err)
 	}
 	db.Get(&amount, `SELECT amount FROM invoices WHERE id=$1`, renewed.InvoiceID)
@@ -223,16 +221,16 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = rollbackTx.Exec(`UPDATE invoices SET status='paid' WHERE id=1`); err != nil {
+	if _, err = rollbackTx.Exec(`UPDATE invoices SET status='paid' WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
-	if err = billing.QueuePaymentConfirmation(ctx, rollbackTx, 1); err != nil {
+	if err = billing.QueuePaymentConfirmation(ctx, rollbackTx, "00000000-0000-4000-8000-000000000001"); err != nil {
 		t.Fatal(err)
 	}
 	if err = rollbackTx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id=1`); err != nil || count != 0 {
+	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || count != 0 {
 		t.Fatal("confirmation survived payment rollback")
 	}
 	tx, err := db.BeginTxx(ctx, nil)
@@ -254,7 +252,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		t.Fatalf("confirmation worker count=%d %v", count, err)
 	}
 	var jobs []struct {
-		ID    int    `db:"id"`
+		ID    string `db:"id"`
 		Event string `db:"event_type"`
 		Token string `db:"public_token"`
 	}
@@ -262,7 +260,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, job := range jobs {
-		body, err := os.ReadFile(filepath.Join(previewDir, fmt.Sprintf("checkout-%d.html", job.ID)))
+		body, err := os.ReadFile(filepath.Join(previewDir, fmt.Sprintf("checkout-%s.html", job.ID)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,8 +270,8 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 			}
 		} else {
 			id, biz, _, err := invoiceService.PublicEmailInvoice(ctx, job.Token)
-			if err != nil || id != freeOrder.InvoiceID || biz != "test" {
-				t.Fatalf("receipt link %d %s %v", id, biz, err)
+			if err != nil || id != freeOrder.InvoiceID || biz != "b4e3c702-c7fa-595f-a950-3a764254372b" {
+				t.Fatalf("receipt link %s %s %v", id, biz, err)
 			}
 		}
 	}

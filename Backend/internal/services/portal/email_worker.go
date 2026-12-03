@@ -30,7 +30,7 @@ func (s *Service) RunEmailBatch(ctx context.Context) error {
 	}
 	for i := 0; i < 20; i++ {
 		var job struct {
-			ID        int64  `db:"id"`
+			ID        string `db:"id"`
 			Recipient string `db:"recipient"`
 			Nonce     []byte `db:"nonce"`
 			Hash      []byte `db:"token_hash"`
@@ -38,7 +38,7 @@ func (s *Service) RunEmailBatch(ctx context.Context) error {
 			Site      string `db:"public_id"`
 			Business  string `db:"name"`
 		}
-		e = s.db.GetContext(ctx, &job, `WITH claimed AS (UPDATE customer_portal_requests SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=(SELECT id FROM customer_portal_requests WHERE status IN ('queued','sending') AND used_at IS NULL AND expires_at>NOW() AND attempts<3 AND next_attempt_at<=NOW() ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *) SELECT r.id,r.recipient,r.nonce,r.token_hash,r.attempts,es.public_id,b.name FROM claimed r JOIN merchant_embed_sites es ON es.id=r.site_id JOIN businesses b ON b.id=es.business_id`)
+		e = s.db.GetContext(ctx, &job, `WITH claimed AS (UPDATE customer_portal_requests SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=(SELECT id FROM customer_portal_requests WHERE status IN ('queued','sending') AND used_at IS NULL AND expires_at>NOW() AND attempts<3 AND next_attempt_at<=NOW() ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *) SELECT r.id,r.recipient,r.nonce,r.token_hash,r.attempts,es.public_id,b.name FROM claimed r JOIN merchant_embed_sites es ON es.id=r.site_id JOIN businesses b ON b.id=es.business_id`)
 		if errors.Is(e, sql.ErrNoRows) {
 			return nil
 		}
@@ -56,10 +56,10 @@ func (s *Service) RunEmailBatch(ctx context.Context) error {
 				status = "previewed"
 				e = os.MkdirAll(s.cfg.EmailPreviewDir, 0700)
 				if e == nil {
-					e = os.WriteFile(filepath.Join(s.cfg.EmailPreviewDir, fmt.Sprintf("portal-%d.html", job.ID)), []byte(body), 0600)
+					e = os.WriteFile(filepath.Join(s.cfg.EmailPreviewDir, fmt.Sprintf("portal-%s.html", job.ID)), []byte(body), 0600)
 				}
 			} else {
-				e = mailer.Send(ctx, s.cfg, job.Recipient, "", "Tautan portal pelanggan", body, fmt.Sprintf("portal-%d", job.ID))
+				e = mailer.Send(ctx, s.cfg, job.Recipient, "", "Tautan portal pelanggan", body, fmt.Sprintf("portal-%s", job.ID))
 			}
 			if e != nil {
 				status = "queued"

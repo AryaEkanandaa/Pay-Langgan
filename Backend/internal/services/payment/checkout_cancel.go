@@ -158,7 +158,7 @@ func (s *CheckoutService) cancelInvoiceCheckout(ctx context.Context, token strin
 	if status != r.Status || invoiceStatus != "pending" {
 		return fmt.Errorf("%w: status pembayaran berubah; periksa kembali", utils.ErrConflict)
 	}
-	var subscriptionID int
+	var subscriptionID string
 	err = tx.GetContext(ctx, &subscriptionID, `SELECT i.subscription_id FROM merchant_orders o JOIN invoices i ON i.id=o.invoice_id WHERE o.invoice_id=$1`, r.InvoiceID)
 	if err != nil && err != sql.ErrNoRows {
 		return err
@@ -199,7 +199,7 @@ func (s *CheckoutService) cancelInvoiceCheckout(ctx context.Context, token strin
 
 func releaseCheckoutCoupons(ctx context.Context, tx interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, subscriptionID int) error {
+}, subscriptionID string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE coupons c SET used_count=GREATEST(0,c.used_count-q.uses) FROM
  (SELECT coupon_id,count(*)::int uses FROM subscription_coupons WHERE subscription_id=$1 GROUP BY coupon_id) q
  WHERE c.id=q.coupon_id`, subscriptionID)

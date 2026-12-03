@@ -13,7 +13,7 @@ import (
 // Caller must verify customer ownership before invoking this method.
 // Aliases resume an existing checkout without invalidating its original token
 // or creating another provider transaction (including an in-progress 3DS flow).
-func (s *CheckoutService) CreatePortalLink(ctx context.Context, invoiceID int, businessID string) (*models.CheckoutLinkResponse, error) {
+func (s *CheckoutService) CreatePortalLink(ctx context.Context, invoiceID string, businessID string) (*models.CheckoutLinkResponse, error) {
 	tx, e := s.db.BeginTxx(ctx, nil)
 	if e != nil {
 		return nil, e
@@ -29,10 +29,10 @@ func (s *CheckoutService) CreatePortalLink(ctx context.Context, invoiceID int, b
 	if record.InvoiceStatus != "pending" {
 		return nil, utils.ErrConflict
 	}
-	var id int64
+	var id string
 	var status string
 	var expires time.Time
-	e = tx.QueryRowContext(ctx, `SELECT id,status,expires_at FROM checkout_sessions WHERE invoice_id=$1 AND status IN ('created','creating','active') ORDER BY id DESC LIMIT 1 FOR UPDATE`, invoiceID).Scan(&id, &status, &expires)
+	e = tx.QueryRowContext(ctx, `SELECT id,status,expires_at FROM checkout_sessions WHERE invoice_id=$1 AND status IN ('created','creating','active') ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`, invoiceID).Scan(&id, &status, &expires)
 	if e != nil && !errors.Is(e, sql.ErrNoRows) {
 		return nil, e
 	}
