@@ -1,0 +1,131 @@
+import type { AuditLogEntry, UserRole } from './api'
+
+export const roleNames: Record<UserRole, string> = { super_admin: 'Super Admin', admin: 'Admin', sales: 'Sales', finance: 'Finance' }
+
+/** Groups shown in the "Jenis aksi" filter; each sends its actions to the API. */
+export const activityGroups: Array<{ value: string; label: string; actions: string[] }> = [
+  { value: 'customer', label: 'Pelanggan', actions: ['create_customer', 'update_customer', 'delete_customer'] },
+  { value: 'subscription', label: 'Langganan', actions: ['create_subscription', 'cancel_subscription', 'pause_subscription', 'resume_subscription', 'add_subscription_add_on', 'remove_subscription_add_on', 'apply_subscription_coupon', 'remove_subscription_coupon'] },
+  { value: 'invoice', label: 'Invoice lunas', actions: ['mark_invoice_paid'] },
+  { value: 'catalog', label: 'Katalog', actions: ['create_service', 'update_service', 'delete_service', 'create_product', 'update_product', 'delete_product', 'create_plan', 'update_plan', 'delete_plan', 'create_add_on', 'update_add_on', 'delete_add_on'] },
+  { value: 'coupon', label: 'Kupon', actions: ['create_coupon', 'update_coupon', 'delete_coupon'] },
+  { value: 'team', label: 'Tim', actions: ['change_user_role', 'deactivate_user'] },
+  { value: 'gateway', label: 'Payment gateway', actions: ['update_payment_gateway', 'delete_payment_gateway'] },
+  { value: 'platform', label: 'Langganan PayLanggan', actions: ['resume_platform_auto_renew'] },
+]
+
+export function activityGroupOf(action: string) {
+  return activityGroups.find(group => group.actions.includes(action))?.value ?? 'other'
+}
+
+const catalogNames: Record<string, string> = { service: 'layanan', product: 'produk', plan: 'plan', add_on: 'add-on' }
+const providerNames: Record<string, string> = { xendit: 'Xendit', midtrans: 'Midtrans' }
+const environmentNames: Record<string, string> = { sandbox: 'Sandbox', production: 'Produksi' }
+
+function text(value: unknown) {
+  return typeof value === 'string' && value.trim() ? value.trim() : ''
+}
+
+function quoted(name: string) {
+  return name ? ` ${name}` : ''
+}
+
+/** Who did it: "Ayu (Sales)", or "Sistem" when no member is attached. */
+export function activityActor(entry: AuditLogEntry) {
+  if (!entry.actor) return 'Sistem'
+  return `${entry.actor.name} (${roleNames[entry.actor.role] ?? entry.actor.role})`
+}
+
+/** What was done, as the rest of a sentence: "menandai INV-202612-0142 lunas". */
+export function activityDescription(entry: AuditLogEntry) {
+  const next = entry.new_value ?? {}
+  const prev = entry.old_value ?? {}
+  const [verb, ...rest] = entry.action.split('_')
+  const type = rest.join('_')
+
+  if (type in catalogNames && (verb === 'create' || verb === 'update' || verb === 'delete')) {
+    const kind = catalogNames[type]
+    if (verb === 'create') return `menambahkan ${kind}${quoted(text(next.name))}`
+    if (verb === 'delete') return `menghapus ${kind}${quoted(text(prev.name))}`
+    const before = text(prev.name)
+    const after = text(next.name)
+    return before && after && before !== after ? `mengganti nama ${kind} ${before} menjadi ${after}` : `mengubah ${kind}${quoted(after || before)}`
+  }
+
+  const subscription = (() => {
+    const plan = text(next.plan)
+    const customer = text(next.customer)
+    if (plan && customer) return `langganan ${plan} milik ${customer}`
+    return customer ? `langganan milik ${customer}` : 'sebuah langganan'
+  })()
+
+  switch (entry.action) {
+    case 'create_customer': return `menambahkan pelanggan${quoted(text(next.name))}`
+    case 'update_customer': {
+      const before = text(prev.name)
+      const after = text(next.name)
+      return before && after && before !== after ? `mengganti nama pelanggan ${before} menjadi ${after}` : `mengubah data pelanggan${quoted(after || before)}`
+    }
+    case 'delete_customer': return `menghapus pelanggan${quoted(text(prev.name))}`
+    case 'create_subscription': {
+      const plan = text(next.plan)
+      const customer = text(next.customer)
+      return plan && customer ? `membuat langganan ${plan} untuk ${customer}` : 'membuat langganan baru'
+    }
+    case 'cancel_subscription': return `membatalkan ${subscription}`
+    case 'pause_subscription': return `menjeda ${subscription}`
+    case 'resume_subscription': return `melanjutkan ${subscription}`
+    case 'add_subscription_add_on': return `menambahkan add-on ke ${subscription}`
+    case 'remove_subscription_add_on': return `menghapus add-on dari ${subscription}`
+    case 'apply_subscription_coupon': return `menerapkan kupon ke ${subscription}`
+    case 'remove_subscription_coupon': return `menghapus kupon dari ${subscription}`
+    case 'mark_invoice_paid': return `menandai ${text(next.number) || 'sebuah invoice'} lunas`
+    case 'create_coupon': return `membuat kupon${quoted(text(next.code))}`
+    case 'update_coupon': return `mengubah kupon${quoted(text(next.code) || text(prev.code))}`
+    case 'delete_coupon': return `menghapus kupon${quoted(text(prev.code))}`
+    case 'change_user_role': {
+      const name = text(next.name) || text(prev.name) || 'anggota'
+      const before = roleNames[text(prev.role) as UserRole]
+      const after = roleNames[text(next.role) as UserRole]
+      return before && after ? `mengubah peran ${name} dari ${before} menjadi ${after}` : `mengubah peran ${name}`
+    }
+    case 'deactivate_user': return `mencabut akses ${text(prev.name) || text(next.name) || 'anggota tim'}`
+    case 'update_payment_gateway': {
+      const provider = providerNames[text(next.provider)] ?? text(next.provider)
+      const environment = environmentNames[text(next.environment)] ?? text(next.environment)
+      const target = provider ? `${provider}${environment ? ` (${environment})` : ''}` : ''
+      return text(prev.provider) ? `mengubah payment gateway${target ? ` menjadi ${target}` : ''}` : `menghubungkan payment gateway${quoted(target)}`
+    }
+    case 'delete_payment_gateway': return `memutuskan payment gateway${quoted(providerNames[text(prev.provider)] ?? text(prev.provider))}`
+    case 'resume_platform_auto_renew': return 'mengaktifkan lagi perpanjangan otomatis langganan PayLanggan'
+    default: return `melakukan aksi ${entry.action.replaceAll('_', ' ')}`
+  }
+}
+
+const relative = new Intl.RelativeTimeFormat('id-ID', { numeric: 'auto' })
+
+/** "baru saja", "5 menit lalu", "kemarin", "3 hari lalu"; older than a month falls back to the date. */
+export function relativeTime(value: string, now = new Date()) {
+  const seconds = Math.round((new Date(value).getTime() - now.getTime()) / 1000)
+  const abs = Math.abs(seconds)
+  if (abs < 45) return 'baru saja'
+  if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute')
+  if (abs < 86400) return relative.format(Math.round(seconds / 3600), 'hour')
+  if (abs < 30 * 86400) return relative.format(Math.round(seconds / 86400), 'day')
+  return new Date(value).toLocaleDateString('id-ID', { dateStyle: 'medium' })
+}
+
+export function absoluteTime(value: string) {
+  return new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/** Heading for the day group an entry falls in: "Hari ini", "Kemarin", or a date. */
+export function dayHeading(value: string, now = new Date()) {
+  const day = new Date(value)
+  const key = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (key(day) === key(now)) return 'Hari ini'
+  if (key(day) === key(yesterday)) return 'Kemarin'
+  return day.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+}

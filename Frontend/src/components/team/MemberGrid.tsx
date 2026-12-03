@@ -2,13 +2,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { UserDTO } from '../../lib/api'
 import useHorizontalScroll from '../../hooks/useHorizontalScroll'
 import MemberCard from './MemberCard'
+import type { MemberAction } from './MemberMenu'
 
-export default function MemberGrid({ members }: { members: UserDTO[] }) {
+export default function MemberGrid({ members, actionsFor }: { members: UserDTO[]; actionsFor?: (member: UserDTO) => ((member: UserDTO, action: MemberAction) => void) | undefined }) {
   const { scrollRef, left, right, progress, scrollByPage } = useHorizontalScroll(members.length)
   return <div className="min-w-0">
     <div className="relative">
       <div ref={scrollRef} role="region" aria-label="Daftar anggota tim" tabIndex={0} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); scrollByPage(event.key === 'ArrowLeft' ? -1 : 1) } }} className="team-scroll min-w-0 overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-        {members.length ? <div className={`grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-3 ${members.length > 1 ? 'grid-rows-2' : 'grid-rows-1'}`}>{members.map(member => <div key={member.id} className="snap-start"><MemberCard member={member} /></div>)}</div> : <p className="rounded-xl bg-white/30 p-6 text-sm text-body dark:bg-white/5">Belum ada anggota tim.</p>}
+        {members.length ? <div className={`grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-3 ${members.length > 1 ? 'grid-rows-2' : 'grid-rows-1'}`}>{members.map(member => <div key={member.id} className="snap-start"><MemberCard member={member} onAction={actionsFor?.(member)} /></div>)}</div> : <p className="rounded-xl bg-paper p-6 text-sm text-body dark:bg-white/5">Belum ada anggota tim.</p>}
       </div>
       {left && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-6 rounded-l-xl bg-gradient-to-r from-slate-100 to-transparent dark:from-slate-900" />}
       {right && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-6 rounded-r-xl bg-gradient-to-l from-slate-100 to-transparent dark:from-slate-900" />}
