@@ -10,7 +10,7 @@
 *.key
 *.p12
 *.pfx
-.claude/settings.local.json
+.claude/
 CLAUDE.local.md
 
 # Hasil build dan binary
