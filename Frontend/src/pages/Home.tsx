@@ -1,10 +1,11 @@
 import { MotionConfig } from 'motion/react'
 import LandingNav from '../components/landing/LandingNav'
 import Hero from '../components/landing/Hero'
-import PaymentMarquee from '../components/landing/PaymentMarquee'
 import HowItWorks from '../components/landing/HowItWorks'
 import Features from '../components/landing/Features'
+import Security from '../components/landing/Security'
 import Pricing from '../components/landing/Pricing'
+import PaymentMarquee from '../components/landing/PaymentMarquee'
 import { FinalCta, LandingFooter } from '../components/landing/FinalCta'
 import '../components/landing/landing.css'
 
@@ -17,10 +18,11 @@ export default function Home() {
         <LandingNav />
         <main>
           <Hero />
-          <PaymentMarquee />
           <HowItWorks />
           <Features />
+          <Security />
           <Pricing />
+          <PaymentMarquee />
           <FinalCta />
         </main>
         <LandingFooter />

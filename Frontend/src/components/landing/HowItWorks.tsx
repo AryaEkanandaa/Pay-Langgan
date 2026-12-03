@@ -2,12 +2,13 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring } from 'motion/react'
 import { CheckCircle2, Mail, RefreshCw } from 'lucide-react'
 import StatusStamp from '../ui/StatusStamp'
+import { example } from './data'
 import { ease, Reveal, WordsReveal } from './motion'
 
 const steps = [
   {
     title: 'Pelanggan mulai trial',
-    body: 'Rina memilih paket biji kopi bulanan dengan trial 14 hari. Langganannya langsung tercatat, belum ada tagihan.',
+    body: `${example.customer} mencoba ${example.seller} paket Pro selama 14 hari. Langganannya langsung tercatat, belum ada tagihan.`,
   },
   {
     title: 'Invoice terbit sendiri',
@@ -15,15 +16,15 @@ const steps = [
   },
   {
     title: 'Email tagihan terkirim',
-    body: 'Rina menerima email berisi invoice dan tautan pembayaran. Setiap pengiriman tercatat di halaman Email Pelanggan.',
+    body: 'Pelanggan menerima email berisi invoice dan tautan pembayaran. Setiap pengiriman tercatat di dashboard.',
   },
   {
     title: 'Dibayar lewat Xendit atau Midtrans',
-    body: 'Begitu gateway mengonfirmasi pembayaran, invoice berubah menjadi lunas. Tidak ada yang perlu dicocokkan manual.',
+    body: 'Begitu pembayaran dikonfirmasi, invoice berubah menjadi lunas. Tidak ada yang perlu dicocokkan manual.',
   },
   {
     title: 'Bulan depan berulang',
-    body: 'Langganan diperpanjang dan tagihan berikutnya terjadwal. Dengan debit otomatis, kartu pelanggan ditagih tanpa membuka email.',
+    body: 'Langganan diperpanjang dan tagihan berikutnya sudah terjadwal. Dengan bayar otomatis tiap bulan, pelanggan tidak perlu membuka email lagi.',
   },
 ]
 
@@ -33,8 +34,8 @@ function TrialVisual() {
     <div className="lp-visual">
       <div className="lp-visual-row">
         <div>
-          <strong>Rina Pratiwi</strong>
-          <p className="lp-muted">Paket biji kopi bulanan</p>
+          <strong>{example.customer}</strong>
+          <p className="lp-muted">{example.plan}</p>
         </div>
         <StatusStamp tone="info">Masa trial</StatusStamp>
       </div>
@@ -68,7 +69,7 @@ function TrialVisual() {
           <p className="lp-muted" style={{ marginTop: 8 }}>
             Tagihan pertama
           </p>
-          <strong className="lp-num">Rp 185.000</strong>
+          <strong className="lp-num">{example.totalLabel}</strong>
         </div>
       </div>
     </div>
@@ -77,21 +78,21 @@ function TrialVisual() {
 
 function InvoiceVisual() {
   const lines = [
-    ['Paket biji kopi bulanan', 'Rp 185.000'],
-    ['Add-on gilingan halus', 'Rp 20.000'],
-    ['Kupon PELANGGANBARU', '-Rp 20.000'],
+    [example.plan, example.planPrice],
+    [example.addon, example.addonPrice],
+    [example.coupon, example.couponPrice],
   ]
   return (
     <div className="lp-visual">
       <div className="lp-visual-row">
-        <strong>Kopi Senja</strong>
+        <strong>{example.seller}</strong>
         <motion.span
           className="lp-muted lp-num"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.2 }}
         >
-          INV-202612-0142
+          {example.invoice}
         </motion.span>
       </div>
       {lines.map(([label, amount], index) => (
@@ -114,7 +115,7 @@ function InvoiceVisual() {
         transition={{ delay: 0.9 }}
       >
         <strong>Total</strong>
-        <strong className="lp-num">Rp 185.000</strong>
+        <strong className="lp-num">{example.totalLabel}</strong>
       </motion.div>
       <div className="lp-visual-row">
         <span className="lp-muted">Jatuh tempo 17 Des 2026</span>
@@ -137,13 +138,15 @@ function EmailVisual() {
           <Mail size={16} />
         </span>
         <div>
-          <strong style={{ fontSize: 14 }}>Invoice Desember dari Kopi Senja</strong>
-          <p className="lp-muted">Halo Rina, tagihan langganan Anda sudah terbit sebesar Rp 185.000.</p>
+          <strong style={{ fontSize: 14 }}>Invoice Desember dari {example.seller}</strong>
+          <p className="lp-muted">
+            Halo {example.customer}, tagihan langganan Anda sudah terbit sebesar {example.totalLabel}.
+          </p>
           <span className="lp-mail-cta">Bayar sekarang</span>
         </div>
       </motion.div>
       <div className="lp-visual-row">
-        <span className="lp-muted">Terkirim ke rina@kopisenja.id, 15 Des 08.00</span>
+        <span className="lp-muted">Terkirim ke {example.email}, 15 Des 08.00</span>
         <StatusStamp tone="paid">Terkirim</StatusStamp>
       </div>
     </div>
@@ -179,7 +182,7 @@ function PaidVisual() {
       </svg>
       <div>
         <strong style={{ fontSize: 20 }} className="lp-num">
-          Rp 185.000 diterima
+          {example.totalLabel} diterima
         </strong>
         <p className="lp-muted">Xendit, 15 Des pukul 10.12</p>
       </div>
@@ -231,7 +234,7 @@ function RenewVisual() {
         ))}
       </div>
       <div className="lp-visual-row">
-        <span className="lp-muted">Tagihan berikutnya 15 Jan 2027, debit otomatis</span>
+        <span className="lp-muted">Tagihan berikutnya 15 Jan 2027, bayar otomatis</span>
         <StatusStamp tone="info">Terjadwal</StatusStamp>
       </div>
     </div>
@@ -240,6 +243,12 @@ function RenewVisual() {
 
 const visuals = [TrialVisual, InvoiceVisual, EmailVisual, PaidVisual, RenewVisual]
 
+/**
+ * On wide screens the whole section (heading, steps and the visual) is pinned
+ * for one screen while the page scrolls through the five steps; the track
+ * around it supplies the scroll distance. On small screens it is a plain
+ * stacked list with each step's visual inline.
+ */
 export default function HowItWorks() {
   const trackRef = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(0)
@@ -254,59 +263,61 @@ export default function HowItWorks() {
 
   return (
     <section id="cara-kerja" className="lp-how">
-      <div className="lp-wrap">
-        <div className="lp-section-head">
-          <span className="lp-kicker">Cara kerja</span>
-          <WordsReveal text="Satu langganan, dari trial sampai lunas" className="lp-h2" />
-        </div>
-      </div>
-
       <div ref={trackRef} className="lp-how-track">
-        <div className="lp-wrap lp-how-sticky">
-          <div className="lp-steps">
-            <span className="lp-steps-rail" aria-hidden="true" />
-            <motion.span className="lp-steps-fill" style={{ scaleY: fill }} aria-hidden="true" />
-            <ol className="lp-steps-list">
-            {steps.map((step, index) => {
-              const Visual = visuals[index]
-              const state = index === active ? 'is-active' : index < active ? 'is-done' : ''
-              return (
-                <li key={step.title} className={`lp-step ${state}`}>
-                  <span className="lp-step-dot" aria-hidden="true" />
-                  <h3 className="lp-step-title">{step.title}</h3>
-                  <p className="lp-step-body">{step.body}</p>
-                  <div className="lp-step-visual">
-                    <Reveal>
-                      <div className="lp-card" style={{ padding: 18 }}>
-                        <Visual />
-                      </div>
-                    </Reveal>
-                  </div>
-                </li>
-              )
-            })}
-            </ol>
-          </div>
+        <div className="lp-how-sticky">
+          <div className="lp-wrap lp-how-inner">
+            <div className="lp-section-head">
+              <span className="lp-kicker">Cara kerja</span>
+              <WordsReveal text="Satu langganan, dari trial sampai lunas" className="lp-h2" />
+            </div>
 
-          <div className="lp-stage" aria-hidden="true">
-            <div className="lp-stage-glow" />
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={active}
-                className="lp-card lp-stage-card"
-                initial={{ opacity: 0, y: 30, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -24, scale: 0.97 }}
-                transition={{ duration: 0.45, ease }}
-              >
-                <p className="lp-stage-step">
-                  Langkah {active + 1} dari {steps.length}
-                </p>
-                <div style={{ marginTop: 14 }}>
-                  <ActiveVisual />
-                </div>
-              </motion.div>
-            </AnimatePresence>
+            <div className="lp-how-grid">
+              <div className="lp-steps">
+                <span className="lp-steps-rail" aria-hidden="true" />
+                <motion.span className="lp-steps-fill" style={{ scaleY: fill }} aria-hidden="true" />
+                <ol className="lp-steps-list">
+                  {steps.map((step, index) => {
+                    const Visual = visuals[index]
+                    const state = index === active ? 'is-active' : index < active ? 'is-done' : ''
+                    return (
+                      <li key={step.title} className={`lp-step ${state}`}>
+                        <span className="lp-step-dot" aria-hidden="true" />
+                        <h3 className="lp-step-title">{step.title}</h3>
+                        <p className="lp-step-body">{step.body}</p>
+                        <div className="lp-step-visual">
+                          <Reveal>
+                            <div className="lp-card" style={{ padding: 18 }}>
+                              <Visual />
+                            </div>
+                          </Reveal>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </div>
+
+              <div className="lp-stage" aria-hidden="true">
+                <div className="lp-stage-glow" />
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={active}
+                    className="lp-card lp-stage-card"
+                    initial={{ opacity: 0, y: 30, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -24, scale: 0.97 }}
+                    transition={{ duration: 0.4, ease }}
+                  >
+                    <p className="lp-stage-step">
+                      Langkah {active + 1} dari {steps.length}
+                    </p>
+                    <div style={{ marginTop: 14 }}>
+                      <ActiveVisual />
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </div>
           </div>
         </div>
       </div>

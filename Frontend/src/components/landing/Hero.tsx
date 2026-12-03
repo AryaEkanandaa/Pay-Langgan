@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ArrowRight, CheckCircle2, CreditCard, FileText, Mail, ShieldCheck, TrendingUp } from 'lucide-react'
+import { ArrowRight, CheckCircle2, CreditCard, FileText, Mail, TrendingUp } from 'lucide-react'
 import StatusStamp from '../ui/StatusStamp'
+import { example } from './data'
 import { CountUp, ease, Magnetic, RotatingWord, Tilt } from './motion'
 
 /** Invoice life in the hero: issued, then emailed, then paid, on a loop. */
@@ -49,32 +50,32 @@ function HeroInvoice() {
         >
           <div className="lp-invoice-head">
             <div>
-              <p className="lp-invoice-biz">Kopi Senja</p>
-              <p className="lp-muted">Tagihan untuk Rina Pratiwi</p>
+              <p className="lp-invoice-biz">{example.seller}</p>
+              <p className="lp-muted">Tagihan untuk {example.customer}</p>
             </div>
             <div className="lp-invoice-num">
               <p className="lp-muted">Invoice</p>
-              <strong className="lp-num">INV-202612-0142</strong>
+              <strong className="lp-num">{example.invoice}</strong>
             </div>
           </div>
 
           <div className="lp-invoice-lines">
             <div className="lp-invoice-line">
-              <span>Paket biji kopi bulanan</span>
-              <span className="lp-num">Rp 185.000</span>
+              <span>{example.plan}</span>
+              <span className="lp-num">{example.planPrice}</span>
             </div>
             <div className="lp-invoice-line">
-              <span>Add-on gilingan halus</span>
-              <span className="lp-num">Rp 20.000</span>
+              <span>{example.addon}</span>
+              <span className="lp-num">{example.addonPrice}</span>
             </div>
             <div className="lp-invoice-line">
-              <span>Kupon PELANGGANBARU</span>
-              <span className="lp-num">-Rp 20.000</span>
+              <span>{example.coupon}</span>
+              <span className="lp-num">{example.couponPrice}</span>
             </div>
             <div className="lp-invoice-total">
               <span className="lp-muted">Total, jatuh tempo 17 Des</span>
               <strong className="lp-num">
-                <CountUp to={185000} prefix="Rp " duration={1.8} />
+                <CountUp to={example.total} prefix="Rp " duration={1.8} />
               </strong>
             </div>
           </div>
@@ -86,7 +87,7 @@ function HeroInvoice() {
             </p>
             <p className={`lp-event ${phase >= 1 ? 'is-on' : ''}`}>
               <Mail size={15} />
-              <span>Email terkirim ke rina@kopisenja.id</span>
+              <span>Email terkirim ke {example.email}</span>
             </p>
             <p className={`lp-event ${phase >= 2 ? 'is-on' : ''}`}>
               <CreditCard size={15} />
@@ -181,7 +182,7 @@ function HeroInvoice() {
               </span>
               <span>
                 <strong>Pembayaran diterima</strong>
-                <span className="lp-muted lp-num">+Rp 185.000 via Xendit</span>
+                <span className="lp-muted lp-num">+{example.totalLabel} via Xendit</span>
               </span>
             </motion.div>
           )}
@@ -202,15 +203,6 @@ export default function Hero() {
 
       <div className="lp-wrap lp-hero-grid">
         <div className="lp-hero-copy">
-          <motion.span
-            className="lp-badge"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease }}
-          >
-            <span className="lp-badge-dot">Baru</span>
-            Debit otomatis untuk langganan kartu
-          </motion.span>
 
           <h1 className="lp-h1" aria-label="Tagihan langganan yang terbit, terkirim, dan lunas sendiri.">
             <motion.span
@@ -257,23 +249,6 @@ export default function Hero() {
             <a href="#cara-kerja" className="lp-btn is-ghost">
               Lihat cara kerjanya
             </a>
-          </motion.div>
-
-          <motion.div
-            className="lp-hero-trust"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.8, delay: 0.7 }}
-          >
-            <span>
-              <CheckCircle2 size={15} aria-hidden="true" /> Xendit dan Midtrans
-            </span>
-            <span>
-              <CheckCircle2 size={15} aria-hidden="true" /> Invoice dan email otomatis
-            </span>
-            <span>
-              <ShieldCheck size={15} aria-hidden="true" /> Data bisnis terisolasi
-            </span>
           </motion.div>
         </div>
 

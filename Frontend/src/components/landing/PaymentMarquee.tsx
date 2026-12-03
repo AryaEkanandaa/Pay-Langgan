@@ -1,15 +1,12 @@
 import StatusStamp from '../ui/StatusStamp'
-import { samplePayments, type SamplePayment } from './data'
-import { Reveal } from './motion'
+import { businessRowA, businessRowB, type BusinessExample } from './data'
+import { WordsReveal } from './motion'
 
-function PaymentCard({ item }: { item: SamplePayment }) {
+function BusinessCard({ item }: { item: BusinessExample }) {
   return (
     <div className="lp-pay">
-      <span className="lp-avatar" style={{ background: item.color }}>
-        {item.initials}
-      </span>
       <div className="lp-pay-text">
-        <p className="lp-pay-name">{item.name}</p>
+        <p className="lp-pay-name">{item.kind}</p>
         <p className="lp-muted lp-num">
           {item.plan}, {item.amount}
         </p>
@@ -20,13 +17,13 @@ function PaymentCard({ item }: { item: SamplePayment }) {
 }
 
 /** The track is rendered twice so the loop is seamless at -100%. */
-function Row({ items, reverse = false }: { items: SamplePayment[]; reverse?: boolean }) {
+function Row({ items, reverse = false }: { items: BusinessExample[]; reverse?: boolean }) {
   return (
     <div className={`lp-marquee-row ${reverse ? 'is-reverse' : ''}`}>
       {[0, 1].map((copy) => (
         <div key={copy} className="lp-marquee-track">
           {items.map((item) => (
-            <PaymentCard key={`${copy}-${item.name}`} item={item} />
+            <BusinessCard key={`${copy}-${item.kind}`} item={item} />
           ))}
         </div>
       ))}
@@ -34,16 +31,19 @@ function Row({ items, reverse = false }: { items: SamplePayment[]; reverse?: boo
   )
 }
 
+/** Who PayLanggan fits: kinds of businesses with recurring billing. The cards
+ *  are illustrations, not customers, so they name a kind of business only. */
 export default function PaymentMarquee() {
-  const half = Math.ceil(samplePayments.length / 2)
   return (
-    <section className="lp-flow" aria-label="Contoh aliran tagihan">
-      <Reveal>
-        <p className="lp-flow-label">Contoh tagihan yang berjalan setiap hari di berbagai jenis usaha langganan</p>
-      </Reveal>
+    <section className="lp-flow">
+      <div className="lp-wrap">
+        <div className="lp-section-head is-center">
+          <WordsReveal text="Cocok untuk berbagai usaha dengan pembayaran berulang" className="lp-h2 is-small" />
+        </div>
+      </div>
       <div className="lp-marquee" aria-hidden="true">
-        <Row items={samplePayments.slice(0, half)} />
-        <Row items={samplePayments.slice(half)} reverse />
+        <Row items={businessRowA} />
+        <Row items={businessRowB} reverse />
       </div>
     </section>
   )

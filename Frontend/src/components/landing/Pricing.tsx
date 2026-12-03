@@ -8,9 +8,9 @@ const included = [
   'Pelanggan dan langganan tanpa batas',
   'Invoice dan email tagihan otomatis',
   'Pembayaran lewat Xendit dan Midtrans',
-  'Kupon, trial, dan debit otomatis',
-  'Portal pelanggan dan checkout di situs Anda',
-  'Laporan pendapatan dan ekspor PDF',
+  'Kupon, trial, dan bayar otomatis tiap bulan',
+  'Halaman bayar untuk pelanggan, bisa dipasang di situs Anda',
+  'Laporan pendapatan yang bisa diunduh',
   'Tim dengan peran Admin, Sales, dan Finance',
 ]
 

@@ -1,19 +1,17 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { BarChart3, CreditCard, Mail, Repeat, ShieldCheck, Users } from 'lucide-react'
 import StatusStamp from '../ui/StatusStamp'
+import { example } from './data'
 import { CountUp, ease, SpotlightCard, WordsReveal } from './motion'
 
 function Tile({
   className,
-  icon,
   title,
   body,
   index,
   children,
 }: {
   className: string
-  icon: ReactNode
   title: string
   body: string
   index: number
@@ -28,9 +26,6 @@ function Tile({
       transition={{ duration: 0.7, ease, delay: (index % 3) * 0.1 }}
     >
       <SpotlightCard className="lp-card lp-tile">
-        <span className="lp-tile-icon" aria-hidden="true">
-          {icon}
-        </span>
         <div>
           <h3 className="lp-h3">{title}</h3>
           <p className="lp-body" style={{ marginTop: 6 }}>
@@ -71,10 +66,10 @@ function StaggerList({ children }: { children: ReactNode[] }) {
 
 const revenueBars = [38, 44, 49, 53, 60, 63, 70, 74, 80, 86, 93, 100]
 
-const team = [
-  { initials: 'DM', name: 'Dimas', role: 'Admin', color: '#2747c9' },
-  { initials: 'AY', name: 'Ayu', role: 'Sales', color: '#be185d' },
-  { initials: 'FJ', name: 'Fajar', role: 'Finance', color: '#0f766e' },
+const roles = [
+  { role: 'Admin', sees: 'Semua bagian' },
+  { role: 'Sales', sees: 'Pelanggan dan langganan' },
+  { role: 'Finance', sees: 'Invoice dan pembayaran' },
 ]
 
 export default function Features() {
@@ -90,33 +85,34 @@ export default function Features() {
           <Tile
             index={0}
             className="lp-tile-cell is-wide"
-            icon={<Repeat size={19} />}
             title="Detail langganan"
             body="Tambah add-on, pasang kupon, jeda, atau batalkan langganan dari satu halaman."
           >
             <div className="lp-sub-panel">
               <div className="lp-sub-head">
                 <div>
-                  <strong>Rina Pratiwi</strong>
-                  <p className="lp-muted">Paket biji kopi bulanan, Rp 185.000 per bulan</p>
+                  <strong>{example.customer}</strong>
+                  <p className="lp-muted">
+                    {example.plan}, {example.planPrice} per bulan
+                  </p>
                 </div>
                 <StatusStamp tone="paid">Aktif</StatusStamp>
               </div>
               <dl className="lp-sub-rows">
                 <div>
                   <dt>Tagihan berikutnya</dt>
-                  <dd className="lp-num">15 Jan 2027, Rp 205.000</dd>
+                  <dd className="lp-num">15 Jan 2027, Rp 649.000</dd>
                 </div>
                 <div>
                   <dt>Add-on</dt>
-                  <dd>Gilingan halus, 1</dd>
+                  <dd>{example.addon}, 1</dd>
                 </div>
                 <div>
                   <dt>Kupon</dt>
-                  <dd>PELANGGANBARU, hemat Rp 15.000</dd>
+                  <dd>HEMAT20, hemat Rp 100.000 bulan pertama</dd>
                 </div>
                 <div>
-                  <dt>Debit otomatis</dt>
+                  <dt>Bayar otomatis</dt>
                   <dd>Aktif, kartu berakhiran 4242</dd>
                 </div>
               </dl>
@@ -132,9 +128,8 @@ export default function Features() {
           <Tile
             index={1}
             className="lp-tile-cell is-narrow"
-            icon={<BarChart3 size={19} />}
             title="Pendapatan"
-            body="Pendapatan berulang per bulan, dengan laporan yang bisa diunduh sebagai PDF."
+            body="Pendapatan berulang per bulan, dengan laporan yang bisa diunduh."
           >
             <p className="lp-muted">Pendapatan bulan ini</p>
             <p className="lp-big lp-num">
@@ -157,14 +152,13 @@ export default function Features() {
           <Tile
             index={2}
             className="lp-tile-cell is-third"
-            icon={<Mail size={19} />}
             title="Email pelanggan"
             body="Tagihan, pengingat, dan pembayaran gagal tercatat lengkap."
           >
             <StaggerList>
               {[
                 <>
-                  <span>Invoice INV-202612-0142</span>
+                  <span>Invoice {example.invoice}</span>
                   <StatusStamp tone="paid">Terkirim</StatusStamp>
                 </>,
                 <>
@@ -182,22 +176,21 @@ export default function Features() {
           <Tile
             index={3}
             className="lp-tile-cell is-third"
-            icon={<CreditCard size={19} />}
             title="Pembayaran"
             body="Transaksi dari Xendit dan Midtrans terkumpul di satu tabel."
           >
             <StaggerList>
               {[
                 <>
-                  <span>Rina, Rp 185.000</span>
+                  <span>{example.customer}</span>
                   <StatusStamp tone="paid">Lunas</StatusStamp>
                 </>,
                 <>
-                  <span>Budi, Rp 240.000</span>
+                  <span>CV Maju Bersama</span>
                   <StatusStamp tone="waiting">Menunggu</StatusStamp>
                 </>,
                 <>
-                  <span>Sari, Rp 185.000</span>
+                  <span>Apotek Sehat Selalu</span>
                   <StatusStamp tone="void">Gagal</StatusStamp>
                 </>,
               ]}
@@ -207,53 +200,19 @@ export default function Features() {
           <Tile
             index={4}
             className="lp-tile-cell is-third"
-            icon={<Users size={19} />}
             title="Tim dengan peran"
-            body="Admin, Sales, dan Finance hanya melihat bagian yang menjadi tugasnya."
+            body="Setiap anggota tim hanya melihat bagian yang menjadi tugasnya."
           >
-            <motion.div className="lp-team" initial="rest" whileHover="fan" animate="rest">
-              {team.map((member, index) => (
-                <motion.span
-                  key={member.name}
-                  className="lp-avatar"
-                  style={{ background: member.color, zIndex: team.length - index }}
-                  variants={{
-                    rest: { x: index * -12, rotate: 0 },
-                    fan: { x: index * 6, rotate: (index - 1) * 6 },
-                  }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 18 }}
-                  title={member.name}
-                >
-                  {member.initials}
-                </motion.span>
+            <StaggerList>
+              {roles.map((item) => (
+                <Fragment key={item.role}>
+                  <span className="lp-role">{item.role}</span>
+                  <span className="lp-muted">{item.sees}</span>
+                </Fragment>
               ))}
-            </motion.div>
-            <div className="lp-team-roles">
-              {team.map((member) => (
-                <span key={member.role} className="lp-role">
-                  {member.name}, {member.role}
-                </span>
-              ))}
-            </div>
+            </StaggerList>
           </Tile>
         </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-60px' }}
-          transition={{ duration: 0.7, ease }}
-          className="lp-card lp-secure"
-        >
-          <span className="lp-scan" aria-hidden="true" />
-          <span className="lp-secure-icon" aria-hidden="true">
-            <ShieldCheck size={24} />
-          </span>
-          <p>
-            <strong>Data setiap bisnis dipisah di tingkat database.</strong> Setiap permintaan hanya bisa membaca data
-            milik bisnisnya sendiri, dijaga oleh Row Level Security PostgreSQL.
-          </p>
-        </motion.div>
       </div>
     </section>
   )
