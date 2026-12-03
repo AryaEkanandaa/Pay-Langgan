@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	audithttp "pay-langgan/internal/handlers/audit"
 	"pay-langgan/internal/handlers/billing"
 	"pay-langgan/internal/handlers/catalog"
 	"pay-langgan/internal/handlers/coupon"
@@ -44,6 +45,7 @@ type AllHandlers struct {
 	BusinessGateway *paymenthttp.BusinessGatewayHandler
 	PlatformBilling *platformhttp.Handler
 	Dashboard       *revenue.DashboardHandler
+	Audit           *audithttp.Handler
 }
 
 func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
@@ -78,6 +80,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	api.GET("/integrations/orders/:reference", h.Merchant.GetOrder)
 	api.POST("/embed/sites/:site/orders", h.Merchant.CreateEmbedOrder)
 	api.GET("/embed/sites/:site/plans/:plan", h.Merchant.PreviewEmbedPlan)
+	api.POST("/embed/sites/:site/ping", h.Merchant.PingEmbedSite)
 	api.POST("/webhooks/xendit/payment-sessions", func(c echo.Context) error {
 		c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 1<<20)
 		body, err := io.ReadAll(c.Request().Body)
@@ -134,6 +137,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	embedSites.POST("", h.Merchant.CreateEmbedSite)
 	embedSites.GET("", h.Merchant.ListEmbedSites)
 	embedSites.DELETE("/:id", h.Merchant.RevokeEmbedSite)
+	embedSites.PATCH("/:id", h.Merchant.UpdateEmbedSite)
 	platform := protected.Group("/platform", middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin))
 	platform.GET("/plan", h.PlatformBilling.Plan)
 	platform.GET("/subscription", h.PlatformBilling.Status)
@@ -141,6 +145,10 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	platform.POST("/subscription/checkout", h.PlatformBilling.Start)
 	platform.GET("/subscription/checkout", h.PlatformBilling.Resume)
 	platform.POST("/subscription/cancel", h.PlatformBilling.Cancel)
+	platform.POST("/subscription/resume-renewal", h.PlatformBilling.ResumeRenewal)
+	if h.Audit != nil {
+		protected.GET("/audit-logs", h.Audit.List, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin))
+	}
 	protected.GET("/dashboard/summary", h.Dashboard.Summary,
 		middlewares.RequireTenantUser,
 		middlewares.RequireRoles(models.RoleAdmin, models.RoleSales, models.RoleFinance),
