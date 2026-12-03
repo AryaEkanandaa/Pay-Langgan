@@ -110,8 +110,8 @@
   function openEmbed(options) {
     var planId = options && String(options.planId || '')
     var publicPlan = /^pl_plan_[0-9a-f]{24}$/.test(planId)
-    var legacyPlan = /^[1-9][0-9]*$/.test(planId) && Number.isSafeInteger(Number(planId))
-    if (!options || !/^pl_site_[A-Za-z0-9_-]+$/.test(options.siteId || '') || (!publicPlan && !legacyPlan)) {
+    var uuidPlan = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(planId)
+    if (!options || !/^pl_site_[A-Za-z0-9_-]+$/.test(options.siteId || '') || (!publicPlan && !uuidPlan)) {
       throw new Error('Valid siteId and planId are required')
     }
     var api = new URL(options.apiUrl || checkoutOrigin)
@@ -206,9 +206,31 @@
     '.pl-embed-form-panel button:focus-visible{outline:3px solid rgba(49,85,245,.28);outline-offset:2px}.pl-embed-form-panel .pl-embed-submit,.pl-embed-form-panel .pl-embed-cancel{display:block;width:100%;min-height:45px;margin-top:18px;padding:11px 14px;border:0;border-radius:11px;font:650 13px system-ui,sans-serif;cursor:pointer;transition:background .15s,transform .15s}.pl-embed-form-panel .pl-embed-submit{background:#3155f5;color:#fff;box-shadow:0 8px 18px rgba(49,85,245,.2)}.pl-embed-form-panel .pl-embed-submit:hover{background:#2447e8}.pl-embed-form-panel .pl-embed-cancel{min-height:40px;margin-top:8px;background:transparent;color:#64748b}.pl-embed-form-panel .pl-embed-cancel:hover{background:#f4f6fa;color:#334155}.pl-embed-form-panel button:disabled{opacity:.6;cursor:wait}.pl-embed-form-panel .pl-embed-error{margin:10px 0 0;color:#b42318;font-size:12px;min-height:0}.pl-embed-form-panel .pl-embed-error:empty{display:none}'
   document.head.appendChild(style)
   window.PayLanggan = Object.freeze({ open: open, openEmbed: openEmbed, close: close })
+
+  // Tells PayLanggan once per page view that the script runs here, so the
+  // dashboard can show it as installed. Silent: any failure is ignored and
+  // never affects the page.
+  function reportInstalled(siteId, apiUrl) {
+    try {
+      if (window.__payLangganPinged || !/^pl_site_[A-Za-z0-9_-]+$/.test(siteId)) return
+      window.__payLangganPinged = true
+      var url = new URL('/api/v1/embed/sites/' + encodeURIComponent(siteId) + '/ping', apiUrl).toString()
+      var body = JSON.stringify({ buttons: Math.min(document.querySelectorAll('[data-pl-checkout]').length, 1000) })
+      var sent = false
+      if (navigator.sendBeacon) {
+        try { sent = navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' })) } catch { sent = false }
+      }
+      if (!sent && window.fetch) {
+        fetch(url, { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain' }, mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(function () {})
+      }
+    } catch { /* Never break the host page. */ }
+  }
   var siteId = script.getAttribute('data-pl-site')
   var apiUrl = script.getAttribute('data-pl-api-url')
   if (siteId && apiUrl) {
+    // Count buttons after the page is parsed; the script usually sits in <head>.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { reportInstalled(siteId, apiUrl) }, { once: true })
+    else reportInstalled(siteId, apiUrl)
     document.addEventListener('click', function (event) {
       var portalButton = event.target && event.target.closest && event.target.closest('[data-pl-portal]')
       if (portalButton) {

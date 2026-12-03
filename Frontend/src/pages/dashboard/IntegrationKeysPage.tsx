@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import { useConfirmAction } from '../../hooks/useConfirmAction'
 import { Check, Copy, KeyRound, Plus, RotateCw, ShieldCheck, Trash2 } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import GlassPanel from '../../components/ui/GlassPanel'
@@ -33,7 +35,7 @@ export default function IntegrationKeysPage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [revokingId, setRevokingId] = useState<number | null>(null)
+  const [revokingId, setRevokingId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [keyName, setKeyName] = useState('')
   const [newKey, setNewKey] = useState<CreatedIntegrationKey | null>(null)
@@ -107,9 +109,22 @@ export default function IntegrationKeysPage() {
     }
   }
 
-  async function revoke(key: IntegrationKey) {
+  const revokeConfirm = useConfirmAction<IntegrationKey>()
+
+  function revoke(key: IntegrationKey) {
+    if (revokingId !== null) return
+    revokeConfirm.ask(key)
+  }
+
+  async function confirmRevoke() {
+    const key = revokeConfirm.target
+    if (!key) return
+    revokeConfirm.close()
+    await revokeNow(key)
+  }
+
+  async function revokeNow(key: IntegrationKey) {
     if (!token || revokingId !== null) return
-    if (!window.confirm(`Cabut kunci "${key.name}"? Website yang memakai kunci ini tidak bisa lagi membuat atau membaca pesanan.`)) return
     setRevokingId(key.id)
     setError(null)
     setNotice(null)
@@ -190,7 +205,7 @@ export default function IntegrationKeysPage() {
               <h2 id="new-key-title" className="font-display text-[17px] font-bold text-ink">Kunci baru: {newKey.name}</h2>
               <p className="mt-1 text-[13px] leading-relaxed text-amber-900">Salin dan simpan sekarang. Kunci rahasia ini tidak akan ditampilkan lagi setelah panel ditutup atau halaman dimuat ulang.</p>
             </div>
-            <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-semibold text-amber-900">Ditampilkan sekali</span>
+            <span className="rounded-[8px] bg-amber-100 px-3 py-1 text-[11px] font-semibold text-amber-900">Ditampilkan sekali</span>
           </div>
           <label htmlFor="integration-secret" className="mt-5 block text-[12px] font-semibold text-ink">Secret key</label>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
@@ -219,7 +234,7 @@ export default function IntegrationKeysPage() {
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={refresh} disabled={refreshing || loading}
-              className="flex h-10 items-center gap-2 rounded-xl border border-white/70 bg-white/50 px-3 text-[13px] font-semibold text-body hover:bg-white disabled:opacity-50">
+              className="flex h-10 items-center gap-2 rounded-xl border border-white/70 bg-paper px-3 text-[13px] font-semibold text-body hover:bg-white disabled:opacity-50">
               <RotateCw size={16} className={refreshing ? 'animate-spin' : ''} /> Perbarui
             </button>
             <SubmitButton type="button" disabled={Boolean(newKey)} onClick={() => { setError(null); setCreateOpen(true) }}
@@ -230,7 +245,7 @@ export default function IntegrationKeysPage() {
         {loading ? (
           <p role="status" className="mt-8 text-[13px] text-muted">Memuat kunci integrasi...</p>
         ) : keys.length === 0 ? (
-          <div className="mt-7 rounded-xl border border-dashed border-white/70 bg-white/40 px-5 py-10 text-center">
+          <div className="mt-7 rounded-xl border border-dashed border-white/70 bg-paper px-5 py-10 text-center">
             <KeyRound className="mx-auto text-muted" size={28} />
             <p className="mt-3 font-semibold text-ink">Belum ada kunci integrasi</p>
             <p className="mt-1 text-[13px] text-body">Buat kunci pertama untuk menghubungkan server website bisnis.</p>
@@ -238,11 +253,11 @@ export default function IntegrationKeysPage() {
         ) : (
           <div className="mt-6 space-y-3">
             {keys.map((key) => (
-              <div key={key.id} className="flex flex-col gap-4 rounded-xl border border-white/60 bg-white/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div key={key.id} className="flex flex-col gap-4 rounded-xl border border-white/60 bg-paper p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-ink">{key.name}</p>
-                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${key.revoked_at ? 'bg-slate-200 text-slate-600' : 'bg-emerald-100 text-emerald-800'}`}>
+                    <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${key.revoked_at ? 'text-body' : 'text-paid dark:text-emerald-300'}`}>
                       {key.revoked_at ? 'Dicabut' : 'Aktif'}
                     </span>
                   </div>
@@ -270,13 +285,21 @@ export default function IntegrationKeysPage() {
           {error && <p role="alert" className="text-[13px] text-red-700">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" disabled={creating} onClick={() => setCreateOpen(false)}
-              className="rounded-xl border border-white/70 px-4 py-2 text-[13px] font-semibold text-body hover:bg-white/50">Batal</button>
+              className="rounded-xl border border-white/70 px-4 py-2 text-[13px] font-semibold text-body hover:bg-canvas">Batal</button>
             <SubmitButton type="submit" disabled={creating} className="px-4 py-2 text-[13px]">
               {creating ? 'Membuat...' : 'Buat kunci'}
             </SubmitButton>
           </div>
         </form>
       </Modal>
+      <ConfirmDialog
+        open={revokeConfirm.open}
+        onClose={revokeConfirm.close}
+        onConfirm={() => { void confirmRevoke() }}
+        title="Cabut kunci API?"
+        description={<>Kunci <strong className="text-ink">{revokeConfirm.target?.name}</strong> akan langsung berhenti berlaku. Website atau sistem yang masih memakai kunci ini tidak bisa lagi membuat atau membaca pesanan sampai diganti dengan kunci baru. Tindakan ini tidak bisa dibatalkan.</>}
+        confirmLabel="Cabut kunci"
+      />
     </div>
   )
 }

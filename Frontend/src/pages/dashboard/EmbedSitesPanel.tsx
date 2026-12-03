@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Eye, LifeBuoy, Trash2 } from 'lucide-react'
+import { Eye, LifeBuoy, RefreshCw, Trash2 } from 'lucide-react'
 import CodeBlock from '../../components/ui/CodeBlock'
 import CopyButton from '../../components/ui/CopyButton'
 import GlassPanel from '../../components/ui/GlassPanel'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import InstallationHelp from '../../components/dashboard/InstallationHelp'
 import SubmitButton from '../../components/ui/SubmitButton'
+import StatusStamp from '../../components/ui/StatusStamp'
+import { installSummary, normalizeWebsite } from '../../lib/embedInstall'
 import {
-  API_BASE_URL, createEmbedSite, listEmbedSites, listPlans, listProducts, listAddOns, revokeEmbedSite,
+  API_BASE_URL, createEmbedSite, listEmbedSites, listPlans, listProducts, listAddOns, revokeEmbedSite, updateEmbedSiteOrigin,
   type EmbedSite, type Plan, type Product, type AddOn, type CheckoutAddOnSelection,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
@@ -57,9 +59,14 @@ export default function EmbedSitesPanel() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<EmbedSite | null>(null)
-  const [buttonPlanIds, setButtonPlanIds] = useState<Record<number, number>>({})
-  const [siteId, setSiteId] = useState<number | null>(null)
-  const [productId, setProductId] = useState<number | null>(null)
+  const [buttonPlanIds, setButtonPlanIds] = useState<Record<string, string>>({})
+  const [siteId, setSiteId] = useState<string | null>(null)
+  const [productId, setProductId] = useState<string | null>(null)
+  const [websiteDraft, setWebsiteDraft] = useState<string | null>(null)
+  const [websiteError, setWebsiteError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
+  const [checkedAt, setCheckedAt] = useState(() => new Date())
 
   useEffect(() => {
     if (!token) return
@@ -102,6 +109,30 @@ export default function EmbedSitesPanel() {
       setSiteId(site.id)
     } catch (err) { setError(err instanceof Error ? err.message : 'Gagal membuat ID integrasi.') }
     finally { setBusy(false) }
+  }
+
+  async function saveWebsite(site: EmbedSite) {
+    if (!token || busy || websiteDraft === null) return
+    const origin = normalizeWebsite(websiteDraft)
+    if (origin === null) { setWebsiteError('Masukkan domain tanpa path, misalnya https://tokoanda.com.'); return }
+    setBusy(true); setWebsiteError(null)
+    try {
+      const updated = await updateEmbedSiteOrigin(token, site.id, origin)
+      setSites((current) => current.map((item) => item.id === updated.id ? updated : item))
+      setWebsiteDraft(null)
+      setCheckedAt(new Date())
+    } catch (err) { setWebsiteError(err instanceof Error ? err.message : 'Gagal menyimpan domain website.') }
+    finally { setBusy(false) }
+  }
+
+  async function checkNow() {
+    if (!token || checking) return
+    setChecking(true); setCheckError(null)
+    try {
+      setSites(await listEmbedSites(token))
+      setCheckedAt(new Date())
+    } catch (err) { setCheckError(err instanceof Error ? err.message : 'Status pemasangan belum dapat diperiksa.') }
+    finally { setChecking(false) }
   }
 
   async function revoke(site: EmbedSite) {
@@ -153,11 +184,11 @@ export default function EmbedSitesPanel() {
           <GlassPanel className="relative !p-4 sm:!p-6">
             <div className="mb-4 flex items-start gap-4"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-[14px] font-bold text-white">2</span><div><h2 className="text-[16px] font-semibold text-ink">Kode tombol checkout</h2><p className="mt-1 text-[13px] leading-6 text-body">Pilih produk dan plan. Salin tombol ke halaman penjualan. Skrip header tetap sama saat plan baru ditambahkan.</p></div></div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Select id={`embed-product-${activeSite.id}`} label="Produk" value={selectedProductId ?? ''} onChange={(event) => setProductId(Number(event.target.value))} disabled={allowedProducts.length === 0}>
+              <Select id={`embed-product-${activeSite.id}`} label="Produk" value={selectedProductId ?? ''} onChange={(event) => setProductId(event.target.value)} disabled={allowedProducts.length === 0}>
                 {allowedProducts.length === 0 && <option value="">Belum ada produk</option>}
                 {allowedProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
               </Select>
-              <Select id={`embed-plan-${activeSite.id}`} label="Plan" value={selectedPlanId ?? ''} onChange={(event) => setButtonPlanIds((current) => ({ ...current, [activeSite.id]: Number(event.target.value) }))} disabled={productPlans.length === 0}>
+              <Select id={`embed-plan-${activeSite.id}`} label="Plan" value={selectedPlanId ?? ''} onChange={(event) => setButtonPlanIds((current) => ({ ...current, [activeSite.id]: event.target.value }))} disabled={productPlans.length === 0}>
                 {productPlans.length === 0 && <option value="">Belum ada plan</option>}
                 {productPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
               </Select>
@@ -171,9 +202,9 @@ export default function EmbedSitesPanel() {
               <Input id="embed-coupon" label="Kode kupon awal (opsional)" value={buttonCoupon} maxLength={50} onChange={(event) => setButtonCoupon(event.target.value)} />
               <p className="text-xs text-body">Pelanggan dapat menyesuaikan add-on dan kupon di langkah Paket. Total akhir diperiksa oleh backend.</p>
             </div>}
-            <dl className="my-4 flex flex-wrap gap-3 text-[12px] text-body">{[['Jenis checkout', 'Langganan'], ['Mata uang', 'IDR'], ['Periode', selectedPlan ? period : '-']].map(([label, value]) => <div key={label} className="rounded-lg border border-border bg-white/40 px-3 py-2"><dt className="text-[11px]">{label}</dt><dd className="mt-1 font-semibold text-ink">{value}</dd></div>)}</dl>
+            <dl className="my-4 flex flex-wrap gap-3 text-[12px] text-body">{[['Jenis checkout', 'Langganan'], ['Mata uang', 'IDR'], ['Periode', selectedPlan ? period : '-']].map(([label, value]) => <div key={label} className="rounded-lg border border-border bg-paper px-3 py-2"><dt className="text-[11px]">{label}</dt><dd className="mt-1 font-semibold text-ink">{value}</dd></div>)}</dl>
             {selectedPlan && <p className="mb-4 text-[13px] text-body">Harga: <strong className="font-display text-[22px] font-bold text-ink">{formatCurrency(selectedPlan.price)}</strong><span className="ml-1">/ {selectedPlan.billing_cycle === 'monthly' ? 'bulan' : 'tahun'}</span></p>}
-            {checkoutCode ? <CodeBlock code={checkoutCode} label="kode tombol checkout" /> : <p className="rounded-xl bg-white/40 p-4 text-[13px] leading-6 text-body">Belum ada plan yang mendukung checkout kartu. Buat plan aktif di Katalog terlebih dahulu.</p>}
+            {checkoutCode ? <CodeBlock code={checkoutCode} label="kode tombol checkout" /> : <p className="rounded-xl bg-paper p-4 text-[13px] leading-6 text-body">Belum ada plan yang mendukung checkout kartu. Buat plan aktif di Katalog terlebih dahulu.</p>}
           </GlassPanel>
         </div>
         {SHOW_SUPPLEMENTARY_INTEGRATION_SECTIONS && <GlassPanel>
@@ -194,16 +225,42 @@ export default function EmbedSitesPanel() {
     <GlassPanel>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3"><p className="text-[13px] font-semibold text-ink">ID integrasi bisnis</p>{activeSite && <span className="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Aktif</span>}</div>
+          <div className="flex items-center gap-3"><p className="text-[13px] font-semibold text-ink">ID integrasi bisnis</p>{activeSite && <StatusStamp tone="paid">Aktif</StatusStamp>}</div>
           {activeSite ? <div className="mt-2 flex items-center gap-3"><code className="min-w-0 flex-1 break-all font-mono text-[13px] text-ink">{activeSite.public_id}</code><CopyButton text={activeSite.public_id} label="Salin ID integrasi bisnis" iconOnly /></div> : <p role="status" className="mt-2 text-[13px] text-body">{plansLoaded ? 'Buat ID integrasi untuk menampilkan skrip header dan kode tombol checkout.' : 'Memuat ID integrasi...'}</p>}
         </div>
         {!activeSite && <SubmitButton type="button" onClick={() => void create()} disabled={busy || !plansLoaded}>{busy ? 'Menyiapkan...' : 'Buat ID integrasi'}</SubmitButton>}
       </div>
-      <p className="mt-3 text-[12px] leading-5 text-body">Gunakan satu ID integrasi untuk memasang tombol checkout pada halaman penjualan Anda. Tidak perlu mendaftarkan nama atau URL website.</p>
+      <p className="mt-3 text-[12px] leading-5 text-body">Gunakan satu ID integrasi untuk memasang tombol checkout pada halaman penjualan Anda.</p>
     </GlassPanel>
+    {activeSite && (() => {
+      const summary = installSummary(activeSite, checkedAt)
+      const editing = websiteDraft !== null || !activeSite.origin
+      return <GlassPanel>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[16px] font-semibold text-ink">Status pemasangan</h2>
+          <StatusStamp tone={summary.tone}>{summary.label}</StatusStamp>
+        </div>
+        <p role="status" className="mt-2 text-[13px] leading-6 text-body">{summary.detail}</p>
+        {editing ? <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void saveWebsite(activeSite) }}>
+          <Input id="embed-website" label="Domain website" placeholder="https://tokoanda.com" inputMode="url" autoComplete="url" value={websiteDraft ?? activeSite.origin} maxLength={255}
+            onChange={(event) => { setWebsiteDraft(event.target.value); setWebsiteError(null) }} />
+          {websiteError && <p role="alert" className="text-[12px] text-void dark:text-red-300">{websiteError}</p>}
+          <p className="text-[12px] leading-5 text-body">Hanya halaman di domain ini yang dihitung sebagai pemasangan.</p>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton type="submit" disabled={busy || !(websiteDraft ?? activeSite.origin).trim()}>{busy ? 'Menyimpan...' : 'Simpan domain'}</SubmitButton>
+            {activeSite.origin && <button type="button" onClick={() => { setWebsiteDraft(null); setWebsiteError(null) }} className="doc-line h-10 rounded-[8px] border px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:hover:bg-white/10">Batal</button>}
+          </div>
+        </form> : <div className="mt-4 flex items-center justify-between gap-3 rounded-[8px] border border-border bg-paper px-3 py-2">
+          <div className="min-w-0"><p className="text-[11px] text-body">Domain website</p><p className="break-all text-[13px] font-medium text-ink">{activeSite.origin}</p></div>
+          <button type="button" onClick={() => setWebsiteDraft(activeSite.origin)} className="shrink-0 rounded text-[13px] font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:text-blue-300">Ubah</button>
+        </div>}
+        {checkError && <p role="alert" className="mt-3 text-[12px] text-void dark:text-red-300">{checkError}</p>}
+        {activeSite.origin && <button type="button" onClick={() => void checkNow()} disabled={checking} className="doc-line mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] border px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50 dark:hover:bg-white/10"><RefreshCw size={16} aria-hidden="true" className={checking ? 'animate-spin' : ''} />{checking ? 'Memeriksa...' : 'Periksa sekarang'}</button>}
+      </GlassPanel>
+    })()}
           <GlassPanel>
             <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink"><Eye size={18} aria-hidden="true" />Preview</h2>
-            <div className="mt-4 rounded-xl border border-border bg-white/40 p-6 text-center" aria-live="polite">
+            <div className="mt-4 rounded-xl border border-border bg-paper p-6 text-center" aria-live="polite">
               <p className="text-[14px] font-semibold text-ink">{selectedPlan?.name ?? 'Pilih plan'}</p>
               {selectedPlan && <p className="mt-2 text-[13px] text-body">{formatCurrency(selectedPlan.price)} / {selectedPlan.billing_cycle === 'monthly' ? 'bulan' : 'tahun'}</p>}
               <button type="button" aria-disabled="true" className="mt-6 w-full rounded-xl bg-brand px-4 py-3 text-[13px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Langganan {selectedPlan?.name ?? 'plan'}</button>
