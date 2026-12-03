@@ -5,13 +5,13 @@ import { billingDate } from './format'
 
 interface InvoiceHistoryProps {
   invoices: PlatformInvoice[]
-  resumableInvoiceId?: number
+  resumableInvoiceId?: string
   busy: boolean
   onResume: () => void
 }
 
 function Status({ status }: { status: PlatformInvoice['status'] }) {
-  return <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${status === 'paid' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}`}>{status === 'paid' ? 'Lunas' : 'Menunggu pembayaran'}</span>
+  return <span className={`inline-block whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${status === 'paid' ? 'text-paid dark:text-emerald-300' : 'text-waiting dark:text-amber-300'}`}>{status === 'paid' ? 'Lunas' : 'Menunggu pembayaran'}</span>
 }
 
 export default function InvoiceHistory({ invoices, resumableInvoiceId, busy, onResume }: InvoiceHistoryProps) {
@@ -21,7 +21,7 @@ export default function InvoiceHistory({ invoices, resumableInvoiceId, busy, onR
       : <span className="text-body">—</span>
   }
   return (
-    <GlassPanel className="flex min-h-0 min-w-0 flex-col !shadow-sm" style={{ maxHeight: 480 }}>
+    <GlassPanel className="flex min-h-0 min-w-0 flex-col" style={{ maxHeight: 480 }}>
       <h3 className="shrink-0 text-base font-semibold text-ink">Riwayat tagihan</h3>
       {invoices.length === 0 ? <div className="py-8 text-center"><p className="font-semibold text-ink">Belum ada tagihan</p><p className="mt-2 text-sm text-body">Tagihan langganan PayLanggan akan ditampilkan di sini setelah dibuat.</p></div> : <div tabIndex={0} role="region" aria-label="Riwayat tagihan langganan" className="mt-4 min-h-0 flex-1 overflow-y-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
         <div className="hidden overflow-x-auto md:block">

@@ -4,7 +4,7 @@ import { getInvoiceEmail, queueInvoiceEmail, type InvoiceEmailState } from '../.
 
 interface SendEmailButtonProps {
   token: string
-  invoiceId: number
+  invoiceId: string
   state: InvoiceEmailState | null
   onStateChange: (state: InvoiceEmailState) => void
   disabled?: boolean
