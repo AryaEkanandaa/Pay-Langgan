@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import Logo from '../ui/Logo'
-import Starburst from '../ui/Starburst'
+import AuthDashboardPreview from './AuthDashboardPreview'
 import LoginForm from './LoginForm'
 import RegisterForm from './RegisterForm'
 
@@ -84,7 +84,7 @@ export default function AuthSlider({ mode, onSwitch }: AuthSliderProps) {
   )
 
   return (
-    <div className="relative w-full max-w-5xl overflow-hidden rounded-[16px] bg-ink shadow-[0_40px_80px_-30px_rgba(11,13,23,0.55)] ring-1 ring-white/10">
+    <div className="relative w-full max-w-5xl overflow-clip rounded-[16px] bg-ink shadow-[0_40px_80px_-30px_rgba(11,13,23,0.55)] ring-1 ring-white/10">
       <div className="grid md:min-h-[640px] md:grid-cols-2">
         {side(!isLogin, registerRef, <RegisterForm />, 'login')}
         {side(isLogin, loginRef, <LoginForm />, 'register')}
@@ -94,13 +94,13 @@ export default function AuthSlider({ mode, onSwitch }: AuthSliderProps) {
         initial={false}
         animate={isLogin ? { left: '0%', right: '50%' } : { left: '50%', right: '0%' }}
         transition={panelTransition}
-        className="absolute inset-y-0 hidden overflow-hidden rounded-[16px] bg-gradient-to-br from-brand to-brand-dark md:block"
+        className="absolute inset-y-0 hidden overflow-clip rounded-[16px] bg-gradient-to-br from-brand to-brand-dark md:block"
       >
         <div className="pointer-events-none absolute -right-16 -top-16 h-72 w-72 rounded-full bg-violet/45 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-        <Starburst className="pointer-events-none absolute -right-6 top-10 h-52 w-52 text-white/60" />
 
-        <div className="relative flex h-full items-center justify-center px-12">
+        <div className="relative flex h-full flex-col items-center justify-center gap-12 px-12">
+          <AuthDashboardPreview />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={mode}
@@ -109,9 +109,9 @@ export default function AuthSlider({ mode, onSwitch }: AuthSliderProps) {
               exit={{ opacity: 0, x: isLogin ? 40 : -40, transition: { duration: reduce ? 0 : 0.2 } }}
               className="max-w-[320px] text-center"
             >
-              <h2 className="font-display text-[28px] font-bold leading-tight text-white">{copy.title}</h2>
+              <h2 className="font-display text-[24px] font-bold leading-tight text-white">{copy.title}</h2>
               <p className="mt-4 text-[14px] leading-relaxed text-white/75">{copy.text}</p>
-              <p className="mt-10 text-[13px] text-white/70">{copy.question}</p>
+              <p className="mt-7 text-[13px] text-white/70">{copy.question}</p>
               <button
                 type="button"
                 onClick={() => onSwitch(copy.target)}
