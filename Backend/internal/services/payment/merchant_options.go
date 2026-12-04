@@ -24,6 +24,31 @@ type CheckoutAddOnOption struct {
 	ID    string  `db:"id" json:"id"`
 	Name  string  `db:"name" json:"name"`
 	Price float64 `db:"price" json:"price"`
+	// Attachment is mandatory, recommended or optional. Mandatory add-ons are
+	// always charged; the checkout shows them as included.
+	Attachment string `db:"attachment" json:"attachment"`
+}
+
+// withMandatoryAddOns adds every mandatory add-on of the product (same cycle,
+// not archived) that the buyer did not choose, with quantity 1.
+func withMandatoryAddOns(ctx context.Context, db sqlx.QueryerContext, productID, cycle string, options []CheckoutAddOn) ([]CheckoutAddOn, error) {
+	var ids []string
+	err := sqlx.SelectContext(ctx, db, &ids, `SELECT a.id FROM product_add_ons pa JOIN add_ons a ON a.id=pa.add_on_id
+ WHERE pa.product_id=$1 AND pa.attachment='mandatory' AND a.billing_cycle=$2 AND a.archived_at IS NULL ORDER BY a.created_at, a.id`, productID, cycle)
+	if err != nil {
+		return nil, err
+	}
+	chosen := map[string]bool{}
+	for _, item := range options {
+		chosen[item.AddOnID] = true
+	}
+	result := append([]CheckoutAddOn{}, options...)
+	for _, id := range ids {
+		if !chosen[id] {
+			result = append(result, CheckoutAddOn{AddOnID: id, Quantity: 1})
+		}
+	}
+	return result, nil
 }
 
 type checkoutCatalogPlan struct {
@@ -68,7 +93,10 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 	charges := []billing.QuoteCharge{{Kind: "plan", Name: plan.Name, Quantity: 1, Cents: cents, Cycle: plan.BillingCycle}}
 	for _, item := range options {
 		var addon CheckoutAddOnOption
-		query := `SELECT a.id,a.name,a.price FROM add_ons a JOIN products pr ON pr.id=a.product_id JOIN services sv ON sv.id=pr.service_id WHERE a.id=$1 AND a.product_id=$2 AND a.billing_cycle=$3 AND sv.business_id=$4 AND pr.status='active' AND a.visible_in_checkout=TRUE`
+		query := `SELECT a.id,a.name,a.price,pa.attachment FROM add_ons a JOIN product_add_ons pa ON pa.add_on_id=a.id
+ JOIN products pr ON pr.id=pa.product_id JOIN services sv ON sv.id=pr.service_id
+ WHERE a.id=$1 AND pa.product_id=$2 AND a.billing_cycle=$3 AND sv.business_id=$4 AND pr.status='active'
+ AND pr.archived_at IS NULL AND a.archived_at IS NULL AND (a.visible_in_checkout OR pa.attachment='mandatory')`
 		if lock {
 			query += " FOR SHARE OF a"
 		}

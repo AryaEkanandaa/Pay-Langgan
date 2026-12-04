@@ -16,7 +16,9 @@ import {
   type SubscriptionDetail,
   type SubscriptionPreview,
 } from '../../lib/api'
+import { addOnsForPlan, attachmentLabels } from '../../lib/catalog'
 import { formatCurrency } from '../../lib/format'
+import StatusStamp from '../ui/StatusStamp'
 
 interface Props {
   open: boolean
@@ -57,15 +59,21 @@ export default function CreateSubscriptionModal({ open, token, onClose, onCreate
   }, [open, token])
 
   const searchCustomers = useCallback(async (query: string) => (await listCustomers(token, { limit: 8, search: query || undefined })).items, [token])
-  const searchPlans = useCallback(async (query: string) => (await listPlans(token, { limit: 8, search: query || undefined })).items, [token])
+  // Archived plans keep their subscriptions but cannot start new ones.
+  const searchPlans = useCallback(async (query: string) => (await listPlans(token, { limit: 20, search: query || undefined })).items.filter((item) => !item.archived_at).slice(0, 8), [token])
 
-  const availableAddOns = useMemo(
-    () => (plan ? addOns.filter((addOn) => addOn.product_id === plan.product_id && addOn.billing_cycle === plan.billing_cycle) : []),
-    [addOns, plan],
+  // Add-ons attached to the plan's product; mandatory ones are always included (at least 1).
+  const availableAddOns = useMemo(() => addOnsForPlan(addOns, plan), [addOns, plan])
+  const quantityOf = useCallback(
+    (addOn: AddOn, mandatory: boolean) => Math.max(mandatory ? 1 : 0, quantities[addOn.id] ?? 0),
+    [quantities],
   )
   const selectedAddOns = useMemo(
-    () => availableAddOns.filter((addOn) => (quantities[addOn.id] ?? 0) > 0).map((addOn) => ({ add_on_id: addOn.id, quantity: quantities[addOn.id] })),
-    [availableAddOns, quantities],
+    () =>
+      availableAddOns
+        .map(({ addOn, attachment }) => ({ add_on_id: addOn.id, quantity: quantityOf(addOn, attachment === 'mandatory') }))
+        .filter((item) => item.quantity > 0),
+    [availableAddOns, quantityOf],
   )
   const coupon = couponCode.trim()
   const period = plan ? periodWord[plan.billing_cycle] ?? plan.billing_cycle : 'periode'
@@ -85,8 +93,8 @@ export default function CreateSubscriptionModal({ open, token, onClose, onCreate
     return () => { window.clearTimeout(timer); controller.abort() }
   }, [open, token, plan, selectedAddOns, coupon])
 
-  function changeQuantity(addOn: AddOn, delta: number) {
-    setQuantities((current) => ({ ...current, [addOn.id]: Math.max(0, Math.min(99, (current[addOn.id] ?? 0) + delta)) }))
+  function changeQuantity(addOn: AddOn, delta: number, mandatory = false) {
+    setQuantities((current) => { const min = mandatory ? 1 : 0; return { ...current, [addOn.id]: Math.max(min, Math.min(99, Math.max(min, current[addOn.id] ?? 0) + delta)) } })
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -141,18 +149,22 @@ export default function CreateSubscriptionModal({ open, token, onClose, onCreate
             ) : (
               <div className="space-y-3">
                 {availableAddOns.length === 0 ? (
-                  <p className="pt-2.5 text-[13px] text-body">Plan ini tidak punya add-on.</p>
+                  <p className="pt-2.5 text-[13px] text-body">Produk plan ini tidak punya add-on.</p>
                 ) : (
                   <ul className="doc-line divide-y divide-[var(--color-line)] rounded-[8px] border">
-                    {availableAddOns.map((addOn) => {
-                      const quantity = quantities[addOn.id] ?? 0
+                    {availableAddOns.map(({ addOn, attachment }) => {
+                      const mandatory = attachment === 'mandatory'
+                      const quantity = quantityOf(addOn, mandatory)
                       return (
                         <li key={addOn.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                          <span className="text-[14px] text-ink">{addOn.name} <span className="tabular text-body">{formatCurrency(addOn.price)}</span></span>
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink">
+                            {addOn.name} <span className="tabular text-body">{formatCurrency(addOn.price)}</span>
+                            {attachment !== 'optional' && <StatusStamp tone={mandatory ? 'info' : 'paid'}>{attachmentLabels[attachment]}</StatusStamp>}
+                          </span>
                           <span className="flex items-center gap-1">
-                            <button type="button" onClick={() => changeQuantity(addOn, -1)} disabled={quantity === 0} aria-label={`Kurangi ${addOn.name}`} className="doc-line flex h-8 w-8 items-center justify-center rounded-[6px] border text-ink hover:bg-canvas disabled:opacity-40"><Minus size={14} /></button>
+                            <button type="button" onClick={() => changeQuantity(addOn, -1, mandatory)} disabled={quantity <= (mandatory ? 1 : 0)} aria-label={`Kurangi ${addOn.name}`} className="doc-line flex h-8 w-8 items-center justify-center rounded-[6px] border text-ink hover:bg-canvas disabled:opacity-40"><Minus size={14} /></button>
                             <output aria-label={`Jumlah ${addOn.name}`} className="tabular w-8 text-center text-[14px] font-semibold text-ink">{quantity}</output>
-                            <button type="button" onClick={() => changeQuantity(addOn, 1)} aria-label={`Tambah ${addOn.name}`} className="doc-line flex h-8 w-8 items-center justify-center rounded-[6px] border text-ink hover:bg-canvas"><Plus size={14} /></button>
+                            <button type="button" onClick={() => changeQuantity(addOn, 1, mandatory)} aria-label={`Tambah ${addOn.name}`} className="doc-line flex h-8 w-8 items-center justify-center rounded-[6px] border text-ink hover:bg-canvas"><Plus size={14} /></button>
                           </span>
                         </li>
                       )

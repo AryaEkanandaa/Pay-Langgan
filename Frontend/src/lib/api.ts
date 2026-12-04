@@ -476,6 +476,10 @@ export interface Product {
   description: string
   status: string
   meta: JSONMap | null
+  /** Set when archived: hidden from new sales, kept on existing subscriptions. */
+  archived_at: string | null
+  /** Subscriptions (not cancelled) on any plan of this product. */
+  subscription_count: number
   created_at: string
 }
 
@@ -519,6 +523,9 @@ export interface Plan {
   billing_cycle: string
   trial_days: number
   meta: JSONMap | null
+  archived_at: string | null
+  /** Subscriptions (not cancelled) on this plan. */
+  subscription_count: number
   created_at: string
 }
 
@@ -554,20 +561,37 @@ export async function deletePlan(token: string, id: string) {
   await request<null>(`/api/v1/plans/${id}`, { method: 'DELETE', token })
 }
 
+/** How an add-on is offered on a product: always included, suggested first, or a normal choice. */
+export type AddOnAttachmentKind = 'mandatory' | 'recommended' | 'optional'
+
+export interface AddOnAttachment {
+  product_id: string
+  attachment: AddOnAttachmentKind
+}
+
+/** An add-on belongs to a service and is attached to any of its products. */
 export interface AddOn {
   visible_in_checkout: boolean
   id: string
-  product_id: string
+  service_id: string
   name: string
   price: number
   billing_cycle: string
   meta: JSONMap | null
+  archived_at: string | null
+  /** Subscriptions (not cancelled) carrying this add-on. */
+  subscription_count: number
+  attachments: AddOnAttachment[]
   created_at: string
 }
 
 export interface AddOnPayload {
   visible_in_checkout?: boolean
-  product_id: string
+  /** The owning service. Not needed when product_id is given. */
+  service_id?: string
+  /** Attach the new add-on to this product right away, as `attachment` (default optional). */
+  product_id?: string
+  attachment?: AddOnAttachmentKind
   name: string
   price: number
   billing_cycle: string
@@ -595,6 +619,36 @@ export async function updateAddOn(token: string, id: string, payload: Partial<Ad
 
 export async function deleteAddOn(token: string, id: string) {
   await request<null>(`/api/v1/add-ons/${id}`, { method: 'DELETE', token })
+}
+
+/** Archive (or restore) a product, plan or add-on. Archived items stay on existing subscriptions. */
+export async function setCatalogArchived(token: string, kind: 'products' | 'plans' | 'add-ons', id: string, archived: boolean) {
+  await request<unknown>(`/api/v1/${kind}/${id}/${archived ? 'archive' : 'restore'}`, { method: 'POST', token })
+}
+
+/** Attach an add-on to a product, or change how it is attached. */
+export async function attachAddOn(token: string, productId: string, addOnId: string, attachment: AddOnAttachmentKind) {
+  const { data } = await request<AddOn>(`/api/v1/products/${productId}/add-ons/${addOnId}`, { method: 'PUT', token, body: { attachment } })
+  return data
+}
+
+export async function detachAddOn(token: string, productId: string, addOnId: string) {
+  const { data } = await request<AddOn>(`/api/v1/products/${productId}/add-ons/${addOnId}`, { method: 'DELETE', token })
+  return data
+}
+
+/** Reads every page of a list endpoint (the API returns at most 100 per page). */
+export async function listAll<T>(
+  token: string,
+  list: (token: string, params: ListParams) => Promise<ListResult<T>>,
+): Promise<T[]> {
+  const items: T[] = []
+  for (let page = 1; page <= 50; page++) {
+    const result = await list(token, { page, limit: 100 })
+    items.push(...result.items)
+    if (result.items.length === 0 || items.length >= result.total) break
+  }
+  return items
 }
 
 export interface DashboardSummary {
@@ -1235,7 +1289,8 @@ export interface CheckoutAddOnSelection { add_on_id: string; quantity: number }
 export interface EmbedPlanPreview {
   business_name: string; plan_name: string; billing_cycle: string; amount: number
   due_now: number; trial_days: number; coupon_code?: string
-  add_ons: Array<{ id: string; name: string; price: number }>
+  /** Mandatory add-ons are always charged; the checkout shows them as included. */
+  add_ons: Array<{ id: string; name: string; price: number; attachment?: AddOnAttachmentKind }>
   items: Array<{ type: string; name: string; quantity: number; subtotal: number }>
 }
 export interface EmbedCheckoutOrder {

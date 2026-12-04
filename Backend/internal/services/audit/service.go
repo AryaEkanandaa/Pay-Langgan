@@ -21,6 +21,8 @@ var Actions = map[string]bool{
 	"create_product": true, "update_product": true, "delete_product": true,
 	"create_plan": true, "update_plan": true, "delete_plan": true,
 	"create_add_on": true, "update_add_on": true, "delete_add_on": true,
+	"archive_product": true, "restore_product": true, "archive_plan": true, "restore_plan": true,
+	"archive_add_on": true, "restore_add_on": true, "attach_add_on": true, "detach_add_on": true,
 	"create_coupon": true, "update_coupon": true, "delete_coupon": true,
 	"change_user_role": true, "deactivate_user": true,
 	"update_payment_gateway": true, "delete_payment_gateway": true,

@@ -121,9 +121,8 @@ func (r *ServiceRepository) Update(service *models.Service, entries ...models.Au
 func (r *ServiceRepository) DeleteByIDAndBusinessID(id string, businessID string, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
 		query := `DELETE FROM services WHERE id = $1 AND business_id = $2`
-		_, err := q.Exec(query, id, businessID)
-		if err != nil {
-			return "", fmt.Errorf("delete service: %w", err)
+		if _, err := q.Exec(query, id, businessID); err != nil {
+			return "", inUse(err, "layanan")
 		}
 		return id, nil
 	})

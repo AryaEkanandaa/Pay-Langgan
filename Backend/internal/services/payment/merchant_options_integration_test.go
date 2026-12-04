@@ -27,11 +27,13 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	db := paymentTestDB(t)
 	_, err := db.Exec(`
  INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month');
- INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Extra seats',25000,'monthly'),('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Yearly seats',25000,'yearly');
+ INSERT INTO add_ons(id,service_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Extra seats',25000,'monthly'),('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Yearly seats',25000,'yearly');
+ INSERT INTO product_add_ons(product_id,add_on_id) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
  INSERT INTO businesses(id,name) VALUES('f568ae28-8932-5414-8570-ef3fa6f34c5a','Other tenant');
  INSERT INTO services(id,business_id,name) VALUES('00000000-0000-4000-8000-000000000002','f568ae28-8932-5414-8570-ef3fa6f34c5a','Other service');
  INSERT INTO products(id,service_id,name) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','Other product');
- INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','Private addon',10000,'monthly');
+ INSERT INTO add_ons(id,service_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','Private addon',10000,'monthly');
+ INSERT INTO product_add_ons(product_id,add_on_id) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003');
  INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','SAVE10','percentage',10,10),('00000000-0000-4000-8000-000000000002','b4e3c702-c7fa-595f-a950-3a764254372b','ONCE','fixed',10000,1),('00000000-0000-4000-8000-000000000003','b4e3c702-c7fa-595f-a950-3a764254372b','FREE','percentage',100,10),('00000000-0000-4000-8000-000000000004','f568ae28-8932-5414-8570-ef3fa6f34c5a','PRIVATE','fixed',5000,5);
  INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Trial Pro',100000,'monthly',7);`)
 	if err != nil {
@@ -53,7 +55,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	db.Get(&publicPlan, `SELECT public_id FROM plans WHERE id='00000000-0000-4000-8000-000000000001'`)
 	options := []payment.CheckoutAddOn{{AddOnID: "00000000-0000-4000-8000-000000000001", Quantity: 2}}
 	// Catalog visibility persists and is enforced for both public quotes and orders.
-	catalog := catalogsvc.NewAddOnService(catalogrepo.NewAddOnRepository(db), catalogrepo.NewProductRepository(db))
+	catalog := catalogsvc.NewAddOnService(catalogrepo.NewAddOnRepository(db), catalogrepo.NewProductRepository(db), catalogrepo.NewServiceRepository(db))
 	hidden := false
 	if _, err := db.Exec(``); err != nil {
 		t.Fatal(err)

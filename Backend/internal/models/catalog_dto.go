@@ -45,12 +45,16 @@ type UpdatePlanRequest struct {
 }
 
 type CreateAddOnRequest struct {
-	VisibleInCheckout *bool   `json:"visible_in_checkout"`
-	ProductID         string  `json:"product_id"`
-	Name              string  `json:"name"`
-	Price             float64 `json:"price"`
-	BillingCycle      string  `json:"billing_cycle"`
-	Meta              JSONMap `json:"meta"`
+	VisibleInCheckout *bool  `json:"visible_in_checkout"`
+	ServiceID         string `json:"service_id"`
+	// ProductID, when set, attaches the new add-on to that product right away,
+	// as Attachment (default optional).
+	ProductID    string  `json:"product_id"`
+	Attachment   string  `json:"attachment"`
+	Name         string  `json:"name"`
+	Price        float64 `json:"price"`
+	BillingCycle string  `json:"billing_cycle"`
+	Meta         JSONMap `json:"meta"`
 }
 
 type UpdateAddOnRequest struct {
@@ -59,4 +63,8 @@ type UpdateAddOnRequest struct {
 	Price             float64 `json:"price"`
 	BillingCycle      string  `json:"billing_cycle"`
 	Meta              JSONMap `json:"meta"`
+}
+
+type AttachAddOnRequest struct {
+	Attachment string `json:"attachment"`
 }

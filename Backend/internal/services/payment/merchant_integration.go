@@ -159,7 +159,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	var plan checkoutCatalogPlan
 	err = tx.GetContext(ctx, &plan, `SELECT p.product_id,p.name,p.price,p.billing_cycle,p.trial_days FROM plans p
  JOIN products pr ON pr.id=p.product_id JOIN services sv ON sv.id=pr.service_id
- WHERE p.id=$1 AND sv.business_id=$2 AND pr.status='active' FOR SHARE OF p,pr`, req.PlanID, businessID)
+ WHERE p.id=$1 AND sv.business_id=$2 AND pr.status='active' AND pr.archived_at IS NULL AND p.archived_at IS NULL FOR SHARE OF p,pr`, req.PlanID, businessID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, utils.ErrNotFound
 	}
@@ -220,6 +220,10 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	}
 	// Recheck and lock coupon quota only after the idempotent retry branch.
 	if err = s.checkout.releaseExpiredTrialCards(ctx, tx, 100); err != nil {
+		return nil, err
+	}
+	// Mandatory add-ons are charged whether or not the buyer's page listed them.
+	if req.AddOns, err = withMandatoryAddOns(ctx, tx, plan.ProductID, plan.BillingCycle, req.AddOns); err != nil {
 		return nil, err
 	}
 	quoteItems, quoteAmount, couponID, err := quoteCheckout(ctx, tx, businessID, plan, req.AddOns, req.CouponCode, true)

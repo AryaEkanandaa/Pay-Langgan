@@ -44,7 +44,7 @@ export default function ServiceFormModal({ open, onClose, onSubmit, service }: S
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={service ? 'Edit Layanan' : 'Tambah Layanan'}>
+    <Modal open={open} onClose={onClose} title={service ? 'Edit layanan' : 'Tambah layanan'}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
           id="service_name"

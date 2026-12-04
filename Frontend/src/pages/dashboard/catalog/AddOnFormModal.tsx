@@ -3,14 +3,15 @@ import Modal from '../../../components/ui/Modal'
 import Input from '../../../components/ui/Input'
 import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
-import type { AddOn, Product } from '../../../lib/api'
+import type { AddOn, AddOnAttachmentKind, Product } from '../../../lib/api'
+import { attachmentHints, attachmentLabels } from '../../../lib/catalog'
 
-interface AddOnFormValues {
+export interface AddOnFormValues {
   visible_in_checkout: boolean
-  product_id: string
   name: string
   price: string
   billing_cycle: string
+  attachment: AddOnAttachmentKind
 }
 
 interface AddOnFormModalProps {
@@ -18,41 +19,40 @@ interface AddOnFormModalProps {
   onClose: () => void
   onSubmit: (values: AddOnFormValues) => Promise<void>
   addOn: AddOn | null
-  products: Product[]
+  /** The service that owns the add-on. */
+  serviceName: string
+  /** When creating from a product, the new add-on is attached to it right away. */
+  product?: Product | null
 }
 
-export default function AddOnFormModal({ open, onClose, onSubmit, addOn, products }: AddOnFormModalProps) {
+export default function AddOnFormModal({ open, onClose, onSubmit, addOn, serviceName, product = null }: AddOnFormModalProps) {
   const [values, setValues] = useState<AddOnFormValues>({
     visible_in_checkout: true,
-    product_id: '',
     name: '',
     price: '',
     billing_cycle: 'monthly',
+    attachment: 'optional',
   })
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const attachToProduct = !addOn && product
 
   useEffect(() => {
     if (open) {
       setValues({
         visible_in_checkout: addOn?.visible_in_checkout ?? true,
-        product_id: addOn ? String(addOn.product_id) : String(products[0]?.id ?? ''),
         name: addOn?.name ?? '',
         price: addOn ? String(addOn.price) : '',
         billing_cycle: addOn?.billing_cycle ?? 'monthly',
+        attachment: 'optional',
       })
       setError(null)
     }
-  }, [open, addOn, products])
+  }, [open, addOn])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
-
-    if (!values.product_id) {
-      setError('Pilih produk terlebih dahulu.')
-      return
-    }
 
     setIsSubmitting(true)
     try {
@@ -66,68 +66,74 @@ export default function AddOnFormModal({ open, onClose, onSubmit, addOn, product
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={addOn ? 'Edit Add-on' : 'Tambah Add-on'}>
+    <Modal open={open} onClose={onClose} title={addOn ? 'Edit add-on' : 'Tambah add-on'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Select
-          id="addon_product"
-          label="Produk"
-          disabled={Boolean(addOn)}
-          required
-          value={values.product_id}
-          onChange={(event) => setValues((v) => ({ ...v, product_id: event.target.value }))}
-        >
-          <option value="" disabled>
-            Pilih produk
-          </option>
-          {products.map((product) => (
-            <option key={product.id} value={product.id}>
-              {product.name}
-            </option>
-          ))}
-        </Select>
-        <p className="text-sm text-body">Add-on tersedia untuk plan pada produk dan siklus tagihan yang sama. Produk tidak dapat diubah setelah add-on dibuat.</p>
+        <p className="text-[13px] text-body">
+          Add-on milik layanan <strong className="text-ink">{serviceName}</strong> dan bisa ditempel ke produk mana pun di layanan itu.
+          {addOn && (addOn.attachments?.length ?? 0) > 1 && ` Perubahan berlaku di ${addOn.attachments.length} produk yang memakainya.`}
+        </p>
         <Input
           id="addon_name"
-          label="Nama Add-on"
+          label="Nama add-on"
           required
           value={values.name}
           onChange={(event) => setValues((v) => ({ ...v, name: event.target.value }))}
         />
-        <Input
-          id="addon_price"
-          label="Harga (Rp)"
-          type="number"
-          min="0"
-          required
-          value={values.price}
-          onChange={(event) => setValues((v) => ({ ...v, price: event.target.value }))}
-        />
-        <Select
-          id="addon_billing_cycle"
-          label="Siklus Tagihan"
-          value={values.billing_cycle}
-          onChange={(event) => setValues((v) => ({ ...v, billing_cycle: event.target.value }))}
-        >
-          <option value="monthly">Bulanan</option>
-          <option value="yearly">Tahunan</option>
-        </Select>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            id="addon_price"
+            label="Harga (Rp)"
+            type="number"
+            min="0"
+            required
+            value={values.price}
+            onChange={(event) => setValues((v) => ({ ...v, price: event.target.value }))}
+          />
+          <Select
+            id="addon_billing_cycle"
+            label="Siklus tagihan"
+            value={values.billing_cycle}
+            onChange={(event) => setValues((v) => ({ ...v, billing_cycle: event.target.value }))}
+          >
+            <option value="monthly">Bulanan</option>
+            <option value="yearly">Tahunan</option>
+          </Select>
+        </div>
 
-        <fieldset className="rounded-xl border border-border p-4">
-          <legend className="px-2 text-sm font-semibold text-ink">Tampilan pelanggan</legend>
-          <label className="flex cursor-pointer items-start gap-3 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={values.visible_in_checkout}
-              onChange={(event) => setValues((v) => ({ ...v, visible_in_checkout: event.target.checked }))}
-              aria-describedby="addon_visibility_help"
-              className="mt-0.5 size-4 shrink-0 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-            />
+        {attachToProduct && (
+          <div>
+            <Select
+              id="addon_attachment"
+              label={`Di produk ${product.name}`}
+              value={values.attachment}
+              onChange={(event) => setValues((v) => ({ ...v, attachment: event.target.value as AddOnAttachmentKind }))}
+            >
+              {(Object.keys(attachmentLabels) as AddOnAttachmentKind[]).map((kind) => (
+                <option key={kind} value={kind}>
+                  {attachmentLabels[kind]}
+                </option>
+              ))}
+            </Select>
+            <p className="mt-1.5 text-[12px] text-muted">{attachmentHints[values.attachment]}</p>
+          </div>
+        )}
+
+        <label className="flex cursor-pointer items-start gap-3 rounded-[8px] border border-border p-3 text-[13px] text-ink">
+          <input
+            type="checkbox"
+            checked={values.visible_in_checkout}
+            onChange={(event) => setValues((v) => ({ ...v, visible_in_checkout: event.target.checked }))}
+            className="mt-0.5 size-4 shrink-0 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          />
+          <span>
             <span className="font-medium">Tampilkan di checkout</span>
-          </label>
-          <p id="addon_visibility_help" className="mt-2 text-sm text-body">Pelanggan dapat melihat dan memilih add-on ini pada langkah Paket. Jika dimatikan, add-on tetap tersedia untuk admin dan langganan yang sudah menggunakannya.</p>
-        </fieldset>
+            <span className="mt-0.5 block text-body">
+              Jika dimatikan, add-on hanya bisa ditambahkan oleh tim Anda. Add-on wajib tetap ikut tertagih.
+            </span>
+          </span>
+        </label>
 
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        {error && <p className="text-[13px] text-red-600 dark:text-red-300">{error}</p>}
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

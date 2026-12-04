@@ -148,7 +148,7 @@ export default function EmbedSitesPanel() {
 
   const activeSites = sites.filter((site) => !site.revoked_at)
   const activeSite = activeSites.find((site) => site.id === siteId) ?? activeSites[0]
-  const availablePlans = activeSite ? plans.filter((plan) => plan.trial_days >= 0 && plan.price >= 5000 && plan.price <= 200000000 && Number.isInteger(plan.price) && ['monthly', 'yearly'].includes(plan.billing_cycle) && products.some((product) => product.id === plan.product_id && product.status === 'active')) : []
+  const availablePlans = activeSite ? plans.filter((plan) => plan.trial_days >= 0 && plan.price >= 5000 && plan.price <= 200000000 && Number.isInteger(plan.price) && ['monthly', 'yearly'].includes(plan.billing_cycle) && !plan.archived_at && products.some((product) => product.id === plan.product_id && product.status === 'active' && !product.archived_at)) : []
   const allowedProducts = products.filter((product) => availablePlans.some((plan) => plan.product_id === product.id))
   const selectedProductId = allowedProducts.some((product) => product.id === productId) ? productId : allowedProducts[0]?.id
   const productPlans = availablePlans.filter((plan) => plan.product_id === selectedProductId)
@@ -156,8 +156,8 @@ export default function EmbedSitesPanel() {
     ? buttonPlanIds[activeSite?.id ?? 0]
     : productPlans[0]?.id
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId)
-  const compatibleAddOns = addOnCatalog.filter((item) => item.visible_in_checkout && item.product_id === selectedPlan?.product_id && item.billing_cycle === selectedPlan?.billing_cycle)
-  const selectedAddOns = useMemo(() => buttonAddOns.filter((item) => addOnCatalog.some((addon) => addon.visible_in_checkout && addon.id === item.add_on_id && addon.product_id === selectedPlan?.product_id && addon.billing_cycle === selectedPlan?.billing_cycle)), [buttonAddOns, addOnCatalog, selectedPlan])
+  const compatibleAddOns = addOnCatalog.filter((item) => item.visible_in_checkout && !item.archived_at && item.attachments.some((link) => link.product_id === selectedPlan?.product_id) && item.billing_cycle === selectedPlan?.billing_cycle)
+  const selectedAddOns = useMemo(() => buttonAddOns.filter((item) => addOnCatalog.some((addon) => addon.visible_in_checkout && !addon.archived_at && addon.id === item.add_on_id && addon.attachments.some((link) => link.product_id === selectedPlan?.product_id) && addon.billing_cycle === selectedPlan?.billing_cycle)), [buttonAddOns, addOnCatalog, selectedPlan])
 
   const headerCode = useMemo(() => activeSite ? `<script
   src="${window.location.origin}/paylanggan.js"

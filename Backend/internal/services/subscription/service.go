@@ -114,6 +114,13 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 	if plan == nil {
 		return nil, utils.ErrNotFound
 	}
+	offer, err := loadPlanOffer(s.db, s.addOnRepo, plan, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if req.AddOns, err = offer.resolve(req.AddOns, plan.BillingCycle); err != nil {
+		return nil, err
+	}
 
 	now := time.Now().UTC()
 	schedule, err := initialBillingSchedule(now, plan.BillingCycle, plan.TrialDays)
@@ -146,18 +153,6 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 	}
 
 	for _, a := range req.AddOns {
-		addOn, err := s.addOnRepo.FindByIDAndBusinessID(a.AddOnID, businessID)
-		if err != nil {
-			return nil, fmt.Errorf("find add-on %s: %w", a.AddOnID, err)
-		}
-		if addOn == nil {
-			return nil, fmt.Errorf("add-on %s not found", a.AddOnID)
-		}
-
-		if addOn.BillingCycle != plan.BillingCycle {
-			return nil, fmt.Errorf("add-on billing cycle must match the subscription")
-		}
-
 		item := &models.SubscriptionAddOn{
 			SubscriptionID: sub.ID,
 			AddOnID:        a.AddOnID,

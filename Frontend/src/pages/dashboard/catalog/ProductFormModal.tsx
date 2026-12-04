@@ -69,7 +69,7 @@ export default function ProductFormModal({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={product ? 'Edit Produk' : 'Tambah Produk'}>
+    <Modal open={open} onClose={onClose} title={product ? 'Edit produk' : 'Tambah produk'}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <Select
           id="product_service"

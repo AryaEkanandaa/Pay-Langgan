@@ -166,6 +166,7 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
  FROM merchant_embed_sites es JOIN businesses b ON b.id=es.business_id
  JOIN services sv ON sv.business_id=b.id JOIN products pr ON pr.service_id=sv.id JOIN plans p ON p.product_id=pr.id
  WHERE es.public_id=$1 AND es.revoked_at IS NULL AND b.status='active' AND b.deleted=FALSE AND pr.status='active'
+ AND pr.archived_at IS NULL AND p.archived_at IS NULL
  AND (p.public_id=$2 OR p.id::text=$2) AND p.billing_cycle IN ('monthly','yearly')`, siteID, planID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, utils.ErrNotFound
@@ -183,6 +184,13 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
 		return nil, err
 	}
 	plan := checkoutCatalogPlan{ProductID: owner.ProductID, Name: preview.PlanName, Price: preview.Amount, BillingCycle: preview.BillingCycle, TrialDays: owner.TrialDays}
+	if err = validateCheckoutOptions(options, coupon); err != nil {
+		return nil, err
+	}
+	options, err = withMandatoryAddOns(ctx, s.db, owner.ProductID, preview.BillingCycle, options)
+	if err != nil {
+		return nil, err
+	}
 	preview.Items, preview.Amount, _, err = quoteCheckout(ctx, s.db, owner.BusinessID, plan, options, strings.TrimSpace(coupon), false)
 	if err != nil {
 		return nil, err
@@ -194,7 +202,9 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
 		preview.DueNow = 0
 	}
 	preview.AddOns = []CheckoutAddOnOption{}
-	err = s.db.SelectContext(ctx, &preview.AddOns, `SELECT id,name,price FROM add_ons WHERE product_id=$1 AND billing_cycle=$2 AND visible_in_checkout=TRUE ORDER BY created_at, id`, owner.ProductID, preview.BillingCycle)
+	err = s.db.SelectContext(ctx, &preview.AddOns, `SELECT a.id,a.name,a.price,pa.attachment FROM product_add_ons pa JOIN add_ons a ON a.id=pa.add_on_id
+ WHERE pa.product_id=$1 AND a.billing_cycle=$2 AND a.archived_at IS NULL AND (a.visible_in_checkout OR pa.attachment='mandatory')
+ ORDER BY CASE pa.attachment WHEN 'mandatory' THEN 0 WHEN 'recommended' THEN 1 ELSE 2 END, a.created_at, a.id`, owner.ProductID, preview.BillingCycle)
 	if err != nil {
 		return nil, err
 	}

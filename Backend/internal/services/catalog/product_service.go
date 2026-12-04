@@ -132,3 +132,23 @@ func (s *ProductService) Delete(id string, businessID string, actorID string) er
 
 	return s.productRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_product", "product", id, models.JSONMap{"name": product.Name}, nil))
 }
+
+// SetArchived archives (archived=true) or restores a product. Archived products
+// stay on existing subscriptions but cannot be chosen for new ones.
+func (s *ProductService) SetArchived(id string, businessID string, archived bool, actorID string) (*models.Product, error) {
+	item, err := s.productRepo.FindByIDAndBusinessID(id, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if item == nil {
+		return nil, utils.ErrNotFound
+	}
+	action := "archive_product"
+	if !archived {
+		action = "restore_product"
+	}
+	if err = s.productRepo.SetArchived(id, archived, audit.Entry(businessID, actorID, action, "product", id, nil, models.JSONMap{"name": item.Name})); err != nil {
+		return nil, err
+	}
+	return s.productRepo.FindByIDAndBusinessID(id, businessID)
+}

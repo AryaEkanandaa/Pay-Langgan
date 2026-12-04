@@ -12,12 +12,14 @@ import (
 type AddOnService struct {
 	addOnRepo   *catalog.AddOnRepository
 	productRepo *catalog.ProductRepository
+	serviceRepo *catalog.ServiceRepository
 }
 
-func NewAddOnService(addOnRepo *catalog.AddOnRepository, productRepo *catalog.ProductRepository) *AddOnService {
+func NewAddOnService(addOnRepo *catalog.AddOnRepository, productRepo *catalog.ProductRepository, serviceRepo *catalog.ServiceRepository) *AddOnService {
 	return &AddOnService{
 		addOnRepo:   addOnRepo,
 		productRepo: productRepo,
+		serviceRepo: serviceRepo,
 	}
 }
 
@@ -47,9 +49,6 @@ func (s *AddOnService) Create(businessID string, req models.CreateAddOnRequest, 
 	if req.Name == "" {
 		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
 	}
-	if !utils.IsID(req.ProductID) {
-		return nil, utils.ErrBadRequest
-	}
 	if req.Price <= 0 {
 		return nil, utils.ErrBadRequest
 	}
@@ -59,18 +58,48 @@ func (s *AddOnService) Create(businessID string, req models.CreateAddOnRequest, 
 	if len(req.Name) > 100 {
 		return nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
 	}
+	if req.Attachment == "" {
+		req.Attachment = models.AttachmentOptional
+	}
+	if !models.IsAttachment(req.Attachment) {
+		return nil, fmt.Errorf("%w: invalid attachment", utils.ErrBadRequest)
+	}
 
-	product, err := s.productRepo.FindByIDAndBusinessID(req.ProductID, businessID)
+	// The add-on belongs to a service. A product, when given, decides the
+	// service and receives the add-on right away.
+	var attachments []models.AddOnAttachment
+	serviceID := req.ServiceID
+	if req.ProductID != "" {
+		if !utils.IsID(req.ProductID) {
+			return nil, utils.ErrBadRequest
+		}
+		product, err := s.productRepo.FindByIDAndBusinessID(req.ProductID, businessID)
+		if err != nil {
+			return nil, err
+		}
+		if product == nil {
+			return nil, utils.ErrNotFound
+		}
+		if serviceID != "" && serviceID != product.ServiceID {
+			return nil, fmt.Errorf("%w: product belongs to another service", utils.ErrBadRequest)
+		}
+		serviceID = product.ServiceID
+		attachments = append(attachments, models.AddOnAttachment{ProductID: product.ID, Attachment: req.Attachment})
+	}
+	if !utils.IsID(serviceID) {
+		return nil, fmt.Errorf("%w: service_id is required", utils.ErrBadRequest)
+	}
+	service, err := s.serviceRepo.FindByIDAndBusinessID(serviceID, businessID)
 	if err != nil {
 		return nil, err
 	}
-	if product == nil {
+	if service == nil {
 		return nil, utils.ErrNotFound
 	}
 
 	addOn := &models.AddOn{
 		VisibleInCheckout: true,
-		ProductID:         req.ProductID,
+		ServiceID:         serviceID,
 		Name:              req.Name,
 		Price:             req.Price,
 		BillingCycle:      req.BillingCycle,
@@ -80,7 +109,7 @@ func (s *AddOnService) Create(businessID string, req models.CreateAddOnRequest, 
 	if req.VisibleInCheckout != nil {
 		addOn.VisibleInCheckout = *req.VisibleInCheckout
 	}
-	err = s.addOnRepo.Create(addOn, audit.Entry(businessID, actorID, "create_add_on", "add_on", "", nil, models.JSONMap{"name": addOn.Name}))
+	err = s.addOnRepo.Create(addOn, attachments, audit.Entry(businessID, actorID, "create_add_on", "add_on", "", nil, models.JSONMap{"name": addOn.Name}))
 	if err != nil {
 		return nil, err
 	}
@@ -137,4 +166,72 @@ func (s *AddOnService) Delete(id string, businessID string, actorID string) erro
 	}
 
 	return s.addOnRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_add_on", "add_on", id, models.JSONMap{"name": addOn.Name}, nil))
+}
+
+// SetArchived archives (archived=true) or restores an add-on. Archived add-ons
+// stay on existing subscriptions but are no longer offered.
+func (s *AddOnService) SetArchived(id string, businessID string, archived bool, actorID string) (*models.AddOn, error) {
+	addOn, err := s.GetByID(id, businessID)
+	if err != nil {
+		return nil, err
+	}
+	action := "archive_add_on"
+	if !archived {
+		action = "restore_add_on"
+	}
+	if err = s.addOnRepo.SetArchived(id, archived, audit.Entry(businessID, actorID, action, "add_on", id, nil, models.JSONMap{"name": addOn.Name})); err != nil {
+		return nil, err
+	}
+	return s.GetByID(id, businessID)
+}
+
+// Attach attaches an add-on to a product of the same service, or changes how it is attached.
+func (s *AddOnService) Attach(productID, addOnID, businessID, attachment, actorID string) (*models.AddOn, error) {
+	if !models.IsAttachment(attachment) {
+		return nil, fmt.Errorf("%w: invalid attachment", utils.ErrBadRequest)
+	}
+	addOn, product, err := s.pair(productID, addOnID, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if addOn.ServiceID != product.ServiceID {
+		return nil, fmt.Errorf("%w: add-on and product belong to different services", utils.ErrBadRequest)
+	}
+	entry := audit.Entry(businessID, actorID, "attach_add_on", "product", product.ID, nil, models.JSONMap{"name": product.Name, "add_on": addOn.Name, "attachment": attachment})
+	if err = s.addOnRepo.Attach(product.ID, addOn.ID, attachment, entry); err != nil {
+		return nil, err
+	}
+	return s.GetByID(addOn.ID, businessID)
+}
+
+// Detach removes an add-on from a product. Subscriptions that already carry it keep it.
+func (s *AddOnService) Detach(productID, addOnID, businessID, actorID string) (*models.AddOn, error) {
+	addOn, product, err := s.pair(productID, addOnID, businessID)
+	if err != nil {
+		return nil, err
+	}
+	entry := audit.Entry(businessID, actorID, "detach_add_on", "product", product.ID, models.JSONMap{"name": product.Name, "add_on": addOn.Name}, nil)
+	removed, err := s.addOnRepo.Detach(product.ID, addOn.ID, entry)
+	if err != nil {
+		return nil, err
+	}
+	if !removed {
+		return nil, utils.ErrNotFound
+	}
+	return s.GetByID(addOn.ID, businessID)
+}
+
+func (s *AddOnService) pair(productID, addOnID, businessID string) (*models.AddOn, *models.Product, error) {
+	addOn, err := s.GetByID(addOnID, businessID)
+	if err != nil {
+		return nil, nil, err
+	}
+	product, err := s.productRepo.FindByIDAndBusinessID(productID, businessID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if product == nil {
+		return nil, nil, utils.ErrNotFound
+	}
+	return addOn, product, nil
 }

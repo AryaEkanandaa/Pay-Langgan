@@ -141,3 +141,23 @@ func (s *PlanService) Delete(id string, businessID string, actorID string) error
 
 	return s.planRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_plan", "plan", id, models.JSONMap{"name": plan.Name}, nil))
 }
+
+// SetArchived archives (archived=true) or restores a plan. Archived plans
+// stay on existing subscriptions but cannot be chosen for new ones.
+func (s *PlanService) SetArchived(id string, businessID string, archived bool, actorID string) (*models.Plan, error) {
+	item, err := s.planRepo.FindByIDAndBusinessID(id, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if item == nil {
+		return nil, utils.ErrNotFound
+	}
+	action := "archive_plan"
+	if !archived {
+		action = "restore_plan"
+	}
+	if err = s.planRepo.SetArchived(id, archived, audit.Entry(businessID, actorID, action, "plan", id, nil, models.JSONMap{"name": item.Name})); err != nil {
+		return nil, err
+	}
+	return s.planRepo.FindByIDAndBusinessID(id, businessID)
+}

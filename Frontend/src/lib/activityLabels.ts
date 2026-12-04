@@ -7,7 +7,7 @@ export const activityGroups: Array<{ value: string; label: string; actions: stri
   { value: 'customer', label: 'Pelanggan', actions: ['create_customer', 'update_customer', 'delete_customer'] },
   { value: 'subscription', label: 'Langganan', actions: ['create_subscription', 'cancel_subscription', 'pause_subscription', 'resume_subscription', 'add_subscription_add_on', 'remove_subscription_add_on', 'apply_subscription_coupon', 'remove_subscription_coupon'] },
   { value: 'invoice', label: 'Invoice lunas', actions: ['mark_invoice_paid'] },
-  { value: 'catalog', label: 'Katalog', actions: ['create_service', 'update_service', 'delete_service', 'create_product', 'update_product', 'delete_product', 'create_plan', 'update_plan', 'delete_plan', 'create_add_on', 'update_add_on', 'delete_add_on'] },
+  { value: 'catalog', label: 'Katalog', actions: ['create_service', 'update_service', 'delete_service', 'create_product', 'update_product', 'delete_product', 'create_plan', 'update_plan', 'delete_plan', 'create_add_on', 'update_add_on', 'delete_add_on', 'archive_product', 'restore_product', 'archive_plan', 'restore_plan', 'archive_add_on', 'restore_add_on', 'attach_add_on', 'detach_add_on'] },
   { value: 'coupon', label: 'Kupon', actions: ['create_coupon', 'update_coupon', 'delete_coupon'] },
   { value: 'team', label: 'Tim', actions: ['change_user_role', 'deactivate_user'] },
   { value: 'gateway', label: 'Payment gateway', actions: ['update_payment_gateway', 'delete_payment_gateway'] },
@@ -19,6 +19,7 @@ export function activityGroupOf(action: string) {
 }
 
 const catalogNames: Record<string, string> = { service: 'layanan', product: 'produk', plan: 'plan', add_on: 'add-on' }
+const attachmentNames: Record<string, string> = { mandatory: 'wajib', recommended: 'disarankan', optional: 'opsional' }
 const providerNames: Record<string, string> = { xendit: 'Xendit', midtrans: 'Midtrans' }
 const environmentNames: Record<string, string> = { sandbox: 'Sandbox', production: 'Produksi' }
 
@@ -50,6 +51,16 @@ export function activityDescription(entry: AuditLogEntry) {
     const before = text(prev.name)
     const after = text(next.name)
     return before && after && before !== after ? `mengganti nama ${kind} ${before} menjadi ${after}` : `mengubah ${kind}${quoted(after || before)}`
+  }
+  if (type in catalogNames && (verb === 'archive' || verb === 'restore')) {
+    return `${verb === 'archive' ? 'mengarsipkan' : 'memulihkan'} ${catalogNames[type]}${quoted(text(next.name))}`
+  }
+  if (entry.action === 'attach_add_on' || entry.action === 'detach_add_on') {
+    const addOn = text(next.add_on) || text(prev.add_on)
+    const product = text(next.name) || text(prev.name)
+    if (entry.action === 'detach_add_on') return `melepas add-on${quoted(addOn)} dari produk${quoted(product)}`
+    const kind = attachmentNames[text(next.attachment)]
+    return `menempel add-on${quoted(addOn)} ke produk${quoted(product)}${kind ? ` sebagai ${kind}` : ''}`
   }
 
   const subscription = (() => {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/catalog"
 	"pay-langgan/internal/repositories/coupon"
@@ -13,13 +14,15 @@ import (
 )
 
 type SubscriptionPricingService struct {
+	db         *database.DB
 	planRepo   *catalog.PlanRepository
 	addOnRepo  *catalog.AddOnRepository
 	couponRepo *coupon.CouponRepository
 }
 
-func NewSubscriptionPricingService(planRepo *catalog.PlanRepository, addOnRepo *catalog.AddOnRepository, couponRepo *coupon.CouponRepository) *SubscriptionPricingService {
+func NewSubscriptionPricingService(db *database.DB, planRepo *catalog.PlanRepository, addOnRepo *catalog.AddOnRepository, couponRepo *coupon.CouponRepository) *SubscriptionPricingService {
 	return &SubscriptionPricingService{
+		db:         db,
 		planRepo:   planRepo,
 		addOnRepo:  addOnRepo,
 		couponRepo: couponRepo,
@@ -47,18 +50,18 @@ func (s *SubscriptionPricingService) CalculatePreview(businessID string, req mod
 		Subtotal:  planAmount,
 	})
 
+	offer, err := loadPlanOffer(s.db, s.addOnRepo, plan, businessID)
+	if err != nil {
+		return nil, err
+	}
+	chosen, err := offer.resolve(req.AddOns, plan.BillingCycle)
+	if err != nil {
+		return nil, err
+	}
+
 	var addOnAmount float64
-	for _, a := range req.AddOns {
-		if !utils.IsID(a.AddOnID) || a.Quantity < 1 {
-			return nil, utils.ErrBadRequest
-		}
-		addOn, err := s.addOnRepo.FindByIDAndBusinessID(a.AddOnID, businessID)
-		if err != nil {
-			return nil, err
-		}
-		if addOn == nil {
-			return nil, fmt.Errorf("add-on %s not found", a.AddOnID)
-		}
+	for _, a := range chosen {
+		addOn := offer.addOns[a.AddOnID]
 		subtotal := addOn.Price * float64(a.Quantity)
 		addOnAmount += subtotal
 		items = append(items, models.SubscriptionPreviewItem{

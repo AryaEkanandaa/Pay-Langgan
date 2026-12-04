@@ -130,7 +130,7 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
   const availableAddOns = useMemo(() => {
     if (!detail?.plan) return []
     const attached = new Set((detail.add_ons ?? []).map((item) => item.add_on_id))
-    return addOns.filter((addOn) => addOn.billing_cycle === detail.plan?.billing_cycle && addOn.product_id === detail.product?.id && !attached.has(addOn.id))
+    return addOns.filter((addOn) => !addOn.archived_at && addOn.billing_cycle === detail.plan?.billing_cycle && addOn.attachments.some((link) => link.product_id === detail.product?.id) && !attached.has(addOn.id))
   }, [addOns, detail])
 
   const editable = canEdit && detail !== null && detail.status !== 'cancelled'
