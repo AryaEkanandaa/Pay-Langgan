@@ -1,45 +1,66 @@
-import { CreditCard, FileText, Mail, LayoutDashboard, Users, Repeat, LayoutGrid, Ticket, Settings, Webhook, History, type LucideIcon } from 'lucide-react'
-import type { UserRole } from '../lib/api'
+import {
+  Building2,
+  CreditCard,
+  FileText,
+  History,
+  LayoutDashboard,
+  LayoutGrid,
+  Mail,
+  Palette,
+  Plug,
+  Repeat,
+  Ticket,
+  Users,
+  Wallet,
+  Webhook,
+  type LucideIcon,
+} from 'lucide-react'
+import type { NavSection } from '../lib/navigation'
 
 export interface DashboardNavItem {
   label: string
   to: string
   icon: LucideIcon
-  allowedRoles?: UserRole[]
-  children?: Array<{ label: string; to: string }>
+  allowedRoles: string[]
 }
 
-export const dashboardNavItems: DashboardNavItem[] = [
-  { label: 'Ringkasan', to: '/dashboard', icon: LayoutDashboard, allowedRoles: ['admin', 'sales', 'finance'] },
-  { label: 'Pelanggan', to: '/dashboard/pelanggan', icon: Users, allowedRoles: ['admin', 'sales'] },
-  { label: 'Langganan', to: '/dashboard/langganan', icon: Repeat, allowedRoles: ['admin', 'sales'] },
-  { label: 'Invoice', to: '/dashboard/invoices', icon: FileText, allowedRoles: ['admin', 'sales', 'finance'] },
-  { label: 'Pembayaran', to: '/dashboard/pembayaran', icon: CreditCard, allowedRoles: ['admin', 'finance'] },
-  { label: 'Email Pelanggan', to: '/dashboard/email-pelanggan', icon: Mail, allowedRoles: ['admin', 'sales', 'finance'] },
+/**
+ * The dashboard menu, grouped by the job a person is doing: daily billing work
+ * first, then what is sold, then setup that changes rarely.
+ */
+export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
   {
-    label: 'Katalog',
-    to: '/dashboard/katalog',
-    icon: LayoutGrid,
-    allowedRoles: ['admin', 'sales'],
-    children: [
-      { label: 'Layanan', to: '/dashboard/katalog#layanan' },
-      { label: 'Produk', to: '/dashboard/katalog#produk' },
-      { label: 'Plan', to: '/dashboard/katalog#plan' },
-      { label: 'Add-on', to: '/dashboard/katalog#addon' },
+    label: null,
+    items: [
+      { label: 'Ringkasan', to: '/dashboard', icon: LayoutDashboard, allowedRoles: ['admin', 'sales', 'finance'] },
     ],
   },
-  { label: 'Kupon', to: '/dashboard/kupon', icon: Ticket, allowedRoles: ['admin', 'sales'] },
-  { label: 'Aktivitas', to: '/dashboard/aktivitas', icon: History, allowedRoles: ['admin'] },
-  { label: 'Webhook Logs', to: '/dashboard/webhook-logs', icon: Webhook, allowedRoles: ['admin'] },
+  {
+    label: 'Penagihan',
+    items: [
+      { label: 'Pelanggan', to: '/dashboard/pelanggan', icon: Users, allowedRoles: ['admin', 'sales'] },
+      { label: 'Langganan', to: '/dashboard/langganan', icon: Repeat, allowedRoles: ['admin', 'sales'] },
+      { label: 'Invoice', to: '/dashboard/invoices', icon: FileText, allowedRoles: ['admin', 'sales', 'finance'] },
+      { label: 'Pembayaran', to: '/dashboard/pembayaran', icon: CreditCard, allowedRoles: ['admin', 'finance'] },
+      { label: 'Email pelanggan', to: '/dashboard/email-pelanggan', icon: Mail, allowedRoles: ['admin', 'sales', 'finance'] },
+    ],
+  },
+  {
+    label: 'Produk',
+    items: [
+      { label: 'Katalog', to: '/dashboard/katalog', icon: LayoutGrid, allowedRoles: ['admin', 'sales'] },
+      { label: 'Kupon', to: '/dashboard/kupon', icon: Ticket, allowedRoles: ['admin', 'sales'] },
+    ],
+  },
   {
     label: 'Pengaturan',
-    to: '/dashboard/pengaturan',
-    icon: Settings,
-    allowedRoles: ['admin'],
-    children: [
-      { label: 'Bisnis', to: '/dashboard/pengaturan' },
-      { label: 'Payment Gateway', to: '/dashboard/pengaturan/payment-gateway' },
-      { label: 'Integrasi Website', to: '/dashboard/integrasi' },
+    items: [
+      { label: 'Bisnis', to: '/dashboard/pengaturan', icon: Building2, allowedRoles: ['admin'] },
+      { label: 'Payment gateway', to: '/dashboard/pengaturan/payment-gateway', icon: Wallet, allowedRoles: ['admin'] },
+      { label: 'Tampilan invoice', to: '/dashboard/pengaturan/invoice', icon: Palette, allowedRoles: ['admin'] },
+      { label: 'Integrasi website', to: '/dashboard/integrasi', icon: Plug, allowedRoles: ['admin'] },
+      { label: 'Aktivitas', to: '/dashboard/aktivitas', icon: History, allowedRoles: ['admin'] },
+      { label: 'Webhook logs', to: '/dashboard/webhook-logs', icon: Webhook, allowedRoles: ['admin'] },
     ],
   },
 ]
