@@ -1326,3 +1326,137 @@ export interface InvoiceAppearancePreview { subject: string; html: string; logo_
 export async function previewInvoiceAppearance(token: string, settings: JSONMap, kind: 'invoice_issued' | 'payment_succeeded', signal?: AbortSignal) {
   return (await request<InvoiceAppearancePreview>('/api/v1/invoice-appearance/preview', { token, method: 'POST', body: { settings, kind }, signal })).data
 }
+
+// ---------------------------------------------------------------------------
+// Super Admin console (/api/v1/admin). Business data here is read-only.
+
+export type PlatformSubscriptionStatus = 'not_subscribed' | 'pending' | 'active' | 'past_due' | 'cancelled'
+export type BusinessStatus = 'active' | 'suspended'
+
+export interface AdminMonthPoint { month: string; revenue: number; new_businesses: number }
+export type AdminAttentionKind = 'past_due' | 'charge_review' | 'checkout_failed' | 'invoice_stuck'
+export interface AdminAttentionItem {
+  kind: AdminAttentionKind; business_id: string; business_name: string; entity_id: string; detail: string; at: string
+}
+export interface AdminOverview {
+  businesses: number; new_businesses_this_month: number; suspended_businesses: number
+  active_subscriptions: number; past_due_subscriptions: number; cancelled_subscriptions: number
+  mrr: number; revenue_this_month: number; outstanding_amount: number; failed_autopay_this_month: number
+  series: AdminMonthPoint[]; attention: AdminAttentionItem[]; generated_at: string
+}
+
+export interface AdminBusiness {
+  id: string; name: string; status: BusinessStatus; created_at: string; suspended_at: string | null
+  owner_name: string | null; owner_email: string | null
+  platform_status: PlatformSubscriptionStatus; paid_through: string | null
+  customers: number; active_subscriptions: number; revenue_this_month: number
+}
+export interface AdminBusinessDetail extends AdminBusiness {
+  suspended_reason: string | null; timezone: string; users: number; outstanding_amount: number
+  gateway_provider: string | null; gateway_environment: string | null; gateway_verified_at: string | null
+  embed_sites: number; next_billing_date: string | null; auto_renew: boolean
+}
+export interface AdminTeamMember {
+  id: string; name: string; email: string; role: UserRole; created_at: string; deactivated_at: string | null
+}
+export interface AdminPayment {
+  id: string; invoice_id: string; invoice_number: string; customer_name: string; provider: string
+  amount: number; status: string; paid_at: string | null; created_at: string
+}
+export interface AdminPlatformInvoice {
+  id: string; business_id: string; business_name: string; period_start: string; period_end: string
+  amount: number; status: 'pending' | 'paid'; overdue: boolean; due_date: string; paid_at: string | null
+  created_at: string; charge_status: string | null; checkout_pending: boolean
+}
+export interface AdminCharge {
+  id: string; invoice_id: string; business_id: string; business_name: string; kind: 'autopay' | 'checkout'
+  reference_id: string; status: string; failure_code: string | null; amount: number; period_start: string
+  created_at: string; updated_at: string
+}
+export interface AdminBusinessCount { business_id: string; business_name: string; count: number; last_at: string | null }
+export interface AdminHealth {
+  webhook_failures: AdminBusinessCount[]; email_failures: AdminBusinessCount[]; without_gateway: AdminBusinessCount[]
+  stuck_invoices: AdminPlatformInvoice[]; review_charges: number; stuck_checkouts: number
+  webhook_failures_7d: number; email_failures_7d: number
+}
+export interface AdminActivityEntry {
+  id: string; action: string; entity_type: string; entity_id: string | null
+  old_value: Record<string, unknown> | null; new_value: Record<string, unknown> | null; created_at: string
+  actor_id: string | null; actor_name: string | null; actor_email: string | null
+  business_id: string | null; business_name: string | null
+}
+
+type AdminQuery = Record<string, string | number | undefined>
+
+async function adminList<T>(token: string, path: string, query: AdminQuery = {}, signal?: AbortSignal): Promise<ListResult<T>> {
+  const { data, meta } = await request<T[] | null>(`/api/v1/admin${path}`, { token, signal, query })
+  const items = data ?? []
+  return { items, page: meta?.page ?? Number(query.page ?? 1), limit: meta?.limit ?? 20, total: meta?.total ?? items.length }
+}
+
+export async function getAdminOverview(token: string, signal?: AbortSignal) {
+  return (await request<AdminOverview>('/api/v1/admin/overview', { token, signal })).data
+}
+export function listAdminBusinesses(token: string, query: { page?: number; search?: string; status?: string; platform_status?: string }, signal?: AbortSignal) {
+  return adminList<AdminBusiness>(token, '/businesses', query, signal)
+}
+export async function getAdminBusiness(token: string, id: string, signal?: AbortSignal) {
+  return (await request<{ business: AdminBusinessDetail; summary: DashboardSummary }>(`/api/v1/admin/businesses/${encodeURIComponent(id)}`, { token, signal })).data
+}
+export async function listAdminBusinessUsers(token: string, id: string, signal?: AbortSignal) {
+  return (await request<AdminTeamMember[] | null>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/users`, { token, signal })).data ?? []
+}
+export function listAdminBusinessCustomers(token: string, id: string, query: { page?: number; search?: string }, signal?: AbortSignal) {
+  return adminList<Customer>(token, `/businesses/${encodeURIComponent(id)}/customers`, query, signal)
+}
+export function listAdminBusinessSubscriptions(token: string, id: string, query: { page?: number; search?: string; status?: string }, signal?: AbortSignal) {
+  return adminList<Subscription>(token, `/businesses/${encodeURIComponent(id)}/subscriptions`, query, signal)
+}
+export function listAdminBusinessInvoices(token: string, id: string, query: { page?: number; search?: string; status?: string }, signal?: AbortSignal) {
+  return adminList<Invoice>(token, `/businesses/${encodeURIComponent(id)}/invoices`, query, signal)
+}
+export function listAdminBusinessPayments(token: string, id: string, query: { page?: number }, signal?: AbortSignal) {
+  return adminList<AdminPayment>(token, `/businesses/${encodeURIComponent(id)}/payments`, query, signal)
+}
+export function listAdminBusinessPlatformInvoices(token: string, id: string, query: { page?: number }, signal?: AbortSignal) {
+  return adminList<AdminPlatformInvoice>(token, `/businesses/${encodeURIComponent(id)}/platform-invoices`, query, signal)
+}
+export function listAdminBusinessActivity(token: string, id: string, query: { page?: number }, signal?: AbortSignal) {
+  return adminList<AuditLogEntry>(token, `/businesses/${encodeURIComponent(id)}/activity`, query, signal)
+}
+export async function suspendBusiness(token: string, id: string, reason: string) {
+  return (await request<AdminBusinessDetail>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/suspend`, { token, method: 'POST', body: { reason } })).data
+}
+export async function reactivateBusiness(token: string, id: string) {
+  return (await request<AdminBusinessDetail>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/reactivate`, { token, method: 'POST' })).data
+}
+export async function extendPlatformSubscription(token: string, id: string, months: number, note: string) {
+  return (await request<AdminBusinessDetail>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/platform-subscription/extend`, { token, method: 'POST', body: { months, note } })).data
+}
+export function listAdminPlatformInvoices(token: string, query: { page?: number; status?: string }, signal?: AbortSignal) {
+  return adminList<AdminPlatformInvoice>(token, '/platform-invoices', query, signal)
+}
+export async function markPlatformInvoicePaid(token: string, id: string, note: string) {
+  return (await request<AdminPlatformInvoice>(`/api/v1/admin/platform-invoices/${encodeURIComponent(id)}/mark-paid`, { token, method: 'POST', body: { note } })).data
+}
+export function listAdminPlatformCharges(token: string, query: { page?: number; kind?: 'autopay' | 'checkout'; status?: string }, signal?: AbortSignal) {
+  return adminList<AdminCharge>(token, '/platform-charges', query, signal)
+}
+export async function resolvePlatformCharge(token: string, id: string, outcome: 'succeeded' | 'failed', note: string) {
+  await request<null>(`/api/v1/admin/platform-charges/${encodeURIComponent(id)}/resolve`, { token, method: 'POST', body: { outcome, note } })
+}
+export async function getAdminHealth(token: string, signal?: AbortSignal) {
+  return (await request<AdminHealth>('/api/v1/admin/health', { token, signal })).data
+}
+export function listAdminActivity(token: string, query: { page?: number; business_id?: string }, signal?: AbortSignal) {
+  return adminList<AdminActivityEntry>(token, '/activity', query, signal)
+}
+export async function listAdminTeam(token: string, signal?: AbortSignal) {
+  return (await request<AdminTeamMember[] | null>('/api/v1/admin/team', { token, signal })).data ?? []
+}
+export async function createSuperAdmin(token: string, name: string, email: string) {
+  return (await request<AdminTeamMember & { password: string }>('/api/v1/admin/team', { token, method: 'POST', body: { name, email } })).data
+}
+export async function deactivateSuperAdmin(token: string, id: string) {
+  return (await request<AdminTeamMember>(`/api/v1/admin/team/${encodeURIComponent(id)}/deactivate`, { token, method: 'POST' })).data
+}

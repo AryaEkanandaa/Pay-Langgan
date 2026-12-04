@@ -11,7 +11,7 @@ export const activityGroups: Array<{ value: string; label: string; actions: stri
   { value: 'coupon', label: 'Kupon', actions: ['create_coupon', 'update_coupon', 'delete_coupon'] },
   { value: 'team', label: 'Tim', actions: ['change_user_role', 'deactivate_user'] },
   { value: 'gateway', label: 'Payment gateway', actions: ['update_payment_gateway', 'delete_payment_gateway'] },
-  { value: 'platform', label: 'Langganan PayLanggan', actions: ['resume_platform_auto_renew'] },
+  { value: 'platform', label: 'Langganan PayLanggan', actions: ['resume_platform_auto_renew', 'cancel_platform_auto_renew'] },
 ]
 
 export function activityGroupOf(action: string) {
@@ -109,6 +109,7 @@ export function activityDescription(entry: AuditLogEntry) {
     }
     case 'delete_payment_gateway': return `memutuskan payment gateway${quoted(providerNames[text(prev.provider)] ?? text(prev.provider))}`
     case 'resume_platform_auto_renew': return 'mengaktifkan lagi perpanjangan otomatis langganan PayLanggan'
+    case 'cancel_platform_auto_renew': return 'menghentikan perpanjangan otomatis langganan PayLanggan'
     default: return `melakukan aksi ${entry.action.replaceAll('_', ' ')}`
   }
 }

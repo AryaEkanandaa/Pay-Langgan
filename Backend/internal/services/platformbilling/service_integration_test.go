@@ -174,7 +174,7 @@ auto_renew_consent_at=(NOW() AT TIME ZONE 'UTC')-INTERVAL '2 months' WHERE busin
 	if paid != 2 {
 		t.Fatalf("expected two paid invoices, got %d", paid)
 	}
-	if err := svc.Cancel(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2"); err != nil {
+	if err := svc.Cancel(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2", ""); err != nil {
 		t.Fatal(err)
 	}
 	status, err = svc.Status(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2")

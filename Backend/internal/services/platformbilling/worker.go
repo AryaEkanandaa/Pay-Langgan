@@ -235,10 +235,11 @@ func (s *Service) applyCharge(ctx context.Context, id string, response *provider
 		Amount        int64     `db:"amount"`
 		Status        string    `db:"status"`
 		InvoiceStatus string    `db:"invoice_status"`
+		PeriodStart   time.Time `db:"period_start"`
 		PeriodEnd     time.Time `db:"period_end"`
 	}
 	err = tx.GetContext(ctx, &row, `SELECT ac.invoice_id,i.business_id,ac.reference_id,ac.provider_request_id,
- i.amount,ac.status,i.status AS invoice_status,i.period_end FROM platform_autopay_charges ac
+ i.amount,ac.status,i.status AS invoice_status,i.period_start,i.period_end FROM platform_autopay_charges ac
  JOIN platform_invoices i ON i.id=ac.invoice_id WHERE ac.id=$1 FOR UPDATE OF ac,i`, id)
 	if err != nil {
 		return err
@@ -257,11 +258,7 @@ func (s *Service) applyCharge(ctx context.Context, id string, response *provider
 			return fmt.Errorf("payment success requires review")
 		}
 		status = "succeeded"
-		if _, err = tx.ExecContext(ctx, `UPDATE platform_invoices SET status='paid',paid_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1`, row.InvoiceID); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET status=CASE WHEN status='cancelled' THEN 'cancelled' ELSE 'active' END,paid_through=$2,
- next_billing_date=$2,updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1`, row.BusinessID, row.PeriodEnd); err != nil {
+		if err = MarkInvoicePaid(ctx, tx, row.BusinessID, row.InvoiceID, row.PeriodStart, row.PeriodEnd); err != nil {
 			return err
 		}
 	case "FAILED", "EXPIRED", "CANCELED":

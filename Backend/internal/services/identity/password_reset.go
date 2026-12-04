@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"pay-langgan/internal/models"
 	"pay-langgan/internal/services/mailer"
 	"pay-langgan/internal/utils"
 )
@@ -66,12 +67,15 @@ func (s *AuthService) ResetPassword(ctx context.Context, token, password, confir
 }
 
 func (s *AuthService) VerifySession(ctx context.Context, userID string, version int) error {
-	current, err := s.authRepo.PasswordVersion(ctx, userID)
+	current, businessStatus, err := s.authRepo.SessionState(ctx, userID)
 	if err != nil {
 		return err
 	}
 	if current != version {
 		return utils.ErrUnauthorized
+	}
+	if businessStatus == models.BusinessStatusSuspended {
+		return ErrBusinessSuspended
 	}
 	return nil
 }

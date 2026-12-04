@@ -1,15 +1,19 @@
 import {
+  Activity,
   Building2,
   CreditCard,
   FileText,
+  Globe,
   History,
   LayoutDashboard,
   LayoutGrid,
   Mail,
   Palette,
   Plug,
+  Receipt,
   Repeat,
   Ticket,
+  UserCog,
   Users,
   Wallet,
   Webhook,
@@ -33,6 +37,23 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
     label: null,
     items: [
       { label: 'Ringkasan', to: '/dashboard', icon: LayoutDashboard, allowedRoles: ['admin', 'sales', 'finance'] },
+      { label: 'Ringkasan platform', to: '/dashboard/platform', icon: Globe, allowedRoles: ['super_admin'] },
+    ],
+  },
+  {
+    label: 'Platform',
+    items: [
+      { label: 'Bisnis', to: '/dashboard/platform/bisnis', icon: Building2, allowedRoles: ['super_admin'] },
+      { label: 'Tagihan platform', to: '/dashboard/platform/tagihan', icon: Receipt, allowedRoles: ['super_admin'] },
+      { label: 'Autopay & checkout', to: '/dashboard/platform/pembayaran', icon: CreditCard, allowedRoles: ['super_admin'] },
+    ],
+  },
+  {
+    label: 'Sistem',
+    items: [
+      { label: 'Kesehatan sistem', to: '/dashboard/platform/kesehatan', icon: Activity, allowedRoles: ['super_admin'] },
+      { label: 'Aktivitas platform', to: '/dashboard/platform/aktivitas', icon: History, allowedRoles: ['super_admin'] },
+      { label: 'Tim platform', to: '/dashboard/platform/tim', icon: UserCog, allowedRoles: ['super_admin'] },
     ],
   },
   {

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"pay-langgan/internal/middlewares"
+	"pay-langgan/internal/services/identity"
 	"pay-langgan/internal/utils"
 	"time"
 	"unicode/utf8"
@@ -87,6 +88,9 @@ func (h *AuthHandler) RequireCurrentSession(next echo.HandlerFunc) echo.HandlerF
 		err := h.authService.VerifySession(c.Request().Context(), middlewares.GetUserID(c), version)
 		if errors.Is(err, utils.ErrUnauthorized) {
 			return utils.Unauthorized(c, "Sesi telah berakhir. Silakan masuk kembali.")
+		}
+		if errors.Is(err, identity.ErrBusinessSuspended) {
+			return utils.Forbidden(c, err.Error())
 		}
 		if err != nil {
 			return utils.InternalError(c, "Sesi belum dapat diperiksa.")

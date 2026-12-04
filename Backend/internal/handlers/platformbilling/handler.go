@@ -59,7 +59,7 @@ func (h *Handler) Resume(c echo.Context) error {
 }
 
 func (h *Handler) Cancel(c echo.Context) error {
-	if err := h.Service.Cancel(c.Request().Context(), middlewares.GetBusinessID(c)); err != nil {
+	if err := h.Service.Cancel(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c)); err != nil {
 		return handleError(c, err)
 	}
 	return utils.Success(c, "Platform subscription cancelled", nil)

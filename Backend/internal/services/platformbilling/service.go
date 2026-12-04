@@ -18,6 +18,8 @@ import (
 	billing "pay-langgan/internal/services/billing"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
+
+	"github.com/jmoiron/sqlx"
 )
 
 const MonthlyPrice int64 = 300000
@@ -328,20 +330,32 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 		Mode: "COMPONENTS", ComponentsSDKKey: response.ComponentsSDKKey, Status: "active"}, nil
 }
 
-func (s *Service) Cancel(ctx context.Context, businessID string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE platform_subscriptions SET status='cancelled',auto_renew_revoked_at=(NOW() AT TIME ZONE 'UTC'),
- updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1 AND status IN ('active','past_due')`, businessID)
+// Cancel stops auto-renewal. userID is the admin who did it; it is recorded
+// in the business's activity log.
+func (s *Service) Cancel(ctx context.Context, businessID, userID string) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
+	defer tx.Rollback()
+	var previous string
+	err = tx.GetContext(ctx, &previous, `SELECT status FROM platform_subscriptions
+ WHERE business_id=$1 AND status IN ('active','past_due') FOR UPDATE`, businessID)
+	if err == sql.ErrNoRows {
 		return utils.ErrConflict
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET status='cancelled',auto_renew_revoked_at=(NOW() AT TIME ZONE 'UTC'),
+ updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1`, businessID); err != nil {
+		return err
+	}
+	if err = audit.Record(ctx, tx, audit.Entry(businessID, userID, "cancel_platform_auto_renew", "platform_subscription", "",
+		models.JSONMap{"status": previous}, models.JSONMap{"status": "cancelled"})); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func consentReference(userID string, at time.Time) string {
@@ -481,13 +495,14 @@ func (s *Service) applySessionEvent(ctx context.Context, event sessionEvent) err
 		if row.InvoiceStatus != "pending" {
 			return utils.ErrConflict
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE platform_invoices SET status='paid',paid_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1`, row.InvoiceID); err != nil {
+		if err = MarkInvoicePaid(ctx, tx, row.BusinessID, row.InvoiceID, row.PeriodStart, row.PeriodEnd); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET status=CASE WHEN status='cancelled' THEN 'cancelled' ELSE 'active' END,billing_anchor=COALESCE(billing_anchor,$2),
- next_billing_date=$3,paid_through=$3,payment_token_id=CASE WHEN auto_renew_revoked_at IS NULL AND $4<>'' THEN $4 ELSE payment_token_id END,
- updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1`, row.BusinessID, row.PeriodStart, row.PeriodEnd, event.Data.PaymentTokenID); err != nil {
-			return err
+		if event.Data.PaymentTokenID != "" {
+			if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET payment_token_id=$2
+ WHERE business_id=$1 AND auto_renew_revoked_at IS NULL`, row.BusinessID, event.Data.PaymentTokenID); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE platform_checkout_sessions SET status='completed',provider_session_id=COALESCE(provider_session_id,$2),updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1`, row.ID, event.Data.PaymentSessionID)
 	} else {
@@ -500,6 +515,29 @@ func (s *Service) applySessionEvent(ctx context.Context, event sessionEvent) err
 		return err
 	}
 	return tx.Commit()
+}
+
+// MarkInvoicePaid settles a pending platform invoice inside tx: the invoice
+// becomes paid and the subscription is paid through the invoice's period end
+// (never moved backwards). A cancelled subscription stays cancelled. Checkout,
+// autopay and the Super Admin console all use it, so a paid invoice looks the
+// same whichever way it was paid.
+func MarkInvoicePaid(ctx context.Context, tx sqlx.ExecerContext, businessID, invoiceID string, periodStart, periodEnd time.Time) error {
+	result, err := tx.ExecContext(ctx, `UPDATE platform_invoices SET status='paid',paid_at=(NOW() AT TIME ZONE 'UTC')
+ WHERE id=$1 AND business_id=$2 AND status='pending'`, invoiceID, businessID)
+	if err != nil {
+		return err
+	}
+	if rows, err := result.RowsAffected(); err != nil {
+		return err
+	} else if rows != 1 {
+		return utils.ErrConflict
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET status=CASE WHEN status='cancelled' THEN 'cancelled' ELSE 'active' END,
+ billing_anchor=COALESCE(billing_anchor,$2),
+ next_billing_date=GREATEST(COALESCE(paid_through,$3),$3),paid_through=GREATEST(COALESCE(paid_through,$3),$3),
+ updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1`, businessID, periodStart, periodEnd)
+	return err
 }
 
 func isDefinitive(err error) bool {

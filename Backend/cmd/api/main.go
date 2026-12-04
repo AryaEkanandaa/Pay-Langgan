@@ -26,6 +26,7 @@ import (
 	customerhttp "pay-langgan/internal/handlers/customer"
 	identityhttp "pay-langgan/internal/handlers/identity"
 	paymenthttp "pay-langgan/internal/handlers/payment"
+	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
 	portalhttp "pay-langgan/internal/handlers/portal"
 	revenuehttp "pay-langgan/internal/handlers/revenue"
@@ -47,6 +48,7 @@ import (
 	customersvc "pay-langgan/internal/services/customer"
 	identitysvc "pay-langgan/internal/services/identity"
 	paymentsvc "pay-langgan/internal/services/payment"
+	adminsvc "pay-langgan/internal/services/platformadmin"
 	platformsvc "pay-langgan/internal/services/platformbilling"
 	portalsvc "pay-langgan/internal/services/portal"
 	revenuesvc "pay-langgan/internal/services/revenue"
@@ -177,6 +179,10 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 		PlatformBilling: &platformhttp.Handler{Service: platformService},
 		Dashboard:       dashboardHandler,
 		Audit:           &audithttp.Handler{Service: auditsvc.NewService(auditLogRepo)},
+		PlatformAdmin: &adminhttp.Handler{
+			Service: adminsvc.NewService(db), Customers: customerService, Subscription: subscriptionService,
+			Invoices: invoiceService, Audit: auditsvc.NewService(auditLogRepo), Dashboard: dashboardService,
+		},
 	}, cfg.JWTSecret)
 
 	return e, nil

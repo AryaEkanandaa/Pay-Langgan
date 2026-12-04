@@ -16,6 +16,10 @@ import (
 // revoked. Its text is shown on the login page.
 var ErrAccessRevoked = errors.New("Akses akun ini telah dicabut oleh admin bisnis Anda.")
 
+// ErrBusinessSuspended is returned by Login and VerifySession when PayLanggan
+// suspended the user's business. Its text is shown to the user.
+var ErrBusinessSuspended = errors.New("Bisnis ini sedang ditangguhkan. Hubungi PayLanggan untuk informasi lebih lanjut.")
+
 type AuthService struct {
 	authRepo *identity.AuthRepository
 	cfg      *config.Config
@@ -144,6 +148,9 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 		}
 		if business == nil || business.Deleted || !models.IsTenantRole(user.Role) {
 			return nil, utils.ErrUnauthorized
+		}
+		if business.Status == models.BusinessStatusSuspended {
+			return nil, ErrBusinessSuspended
 		}
 	} else if user.Role != string(models.RoleSuperAdmin) {
 		return nil, utils.ErrUnauthorized

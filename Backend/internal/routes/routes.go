@@ -14,6 +14,7 @@ import (
 	"pay-langgan/internal/handlers/customer"
 	"pay-langgan/internal/handlers/identity"
 	paymenthttp "pay-langgan/internal/handlers/payment"
+	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
 	portalhttp "pay-langgan/internal/handlers/portal"
 	"pay-langgan/internal/handlers/revenue"
@@ -46,6 +47,7 @@ type AllHandlers struct {
 	PlatformBilling *platformhttp.Handler
 	Dashboard       *revenue.DashboardHandler
 	Audit           *audithttp.Handler
+	PlatformAdmin   *adminhttp.Handler
 }
 
 func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
@@ -156,4 +158,35 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	protected.GET("/platform/dashboard/summary", h.Dashboard.PlatformSummary,
 		middlewares.RequireRoles(models.RoleSuperAdmin),
 	)
+	if h.PlatformAdmin != nil {
+		registerPlatformAdminRoutes(protected, h.PlatformAdmin)
+	}
+}
+
+// registerPlatformAdminRoutes is the Super Admin console. These requests run
+// on the platform database pool (see cmd/api/scope_router.go).
+func registerPlatformAdminRoutes(protected *echo.Group, a *adminhttp.Handler) {
+	g := protected.Group("/admin", middlewares.RequireRoles(models.RoleSuperAdmin))
+	g.GET("/overview", a.Overview)
+	g.GET("/businesses", a.ListBusinesses)
+	g.GET("/businesses/:id", a.GetBusiness)
+	g.GET("/businesses/:id/users", a.BusinessUsers)
+	g.GET("/businesses/:id/customers", a.BusinessCustomers)
+	g.GET("/businesses/:id/subscriptions", a.BusinessSubscriptions)
+	g.GET("/businesses/:id/invoices", a.BusinessInvoices)
+	g.GET("/businesses/:id/payments", a.BusinessPayments)
+	g.GET("/businesses/:id/platform-invoices", a.BusinessPlatformInvoices)
+	g.GET("/businesses/:id/activity", a.BusinessActivity)
+	g.POST("/businesses/:id/suspend", a.Suspend)
+	g.POST("/businesses/:id/reactivate", a.Reactivate)
+	g.POST("/businesses/:id/platform-subscription/extend", a.Extend)
+	g.GET("/platform-invoices", a.PlatformInvoices)
+	g.POST("/platform-invoices/:id/mark-paid", a.MarkInvoicePaid)
+	g.GET("/platform-charges", a.Charges)
+	g.POST("/platform-charges/:id/resolve", a.ResolveCharge)
+	g.GET("/health", a.Health)
+	g.GET("/activity", a.Activity)
+	g.GET("/team", a.Team)
+	g.POST("/team", a.CreateMember)
+	g.POST("/team/:id/deactivate", a.DeactivateMember)
 }

@@ -84,13 +84,19 @@ func (r *AuthRepository) ConsumePasswordReset(ctx context.Context, hash []byte, 
 	return tx.Commit()
 }
 
-func (r *AuthRepository) PasswordVersion(ctx context.Context, userID string) (int, error) {
-	var version int
-	err := r.db.GetContext(ctx, &version, `SELECT password_version FROM users WHERE id=$1`, userID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, utils.ErrUnauthorized
+// SessionState returns the user's password version and the status of the
+// user's business ("" for a Super Admin, who has none).
+func (r *AuthRepository) SessionState(ctx context.Context, userID string) (int, string, error) {
+	var row struct {
+		Version int    `db:"password_version"`
+		Status  string `db:"status"`
 	}
-	return version, err
+	err := r.db.GetContext(ctx, &row, `SELECT u.password_version, COALESCE(b.status, '') AS status
+		FROM users u LEFT JOIN businesses b ON b.id = u.business_id WHERE u.id=$1`, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", utils.ErrUnauthorized
+	}
+	return row.Version, row.Status, err
 }
 
 func (r *AuthRepository) ClaimPasswordReset(ctx context.Context) (*PasswordResetJob, error) {

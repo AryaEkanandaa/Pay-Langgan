@@ -71,8 +71,12 @@ func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []s
 		return "", false, err
 	}
 	defer tx.Rollback()
+	// Suspended businesses get no new invoices; missed periods are issued
+	// once the business is reactivated.
 	query := `SELECT id, status, next_billing_date, billing_anchor, billing_cycle FROM subscriptions
-  WHERE status IN ('active','trial') AND next_billing_date <= ? AND billing_anchor IS NOT NULL`
+  WHERE status IN ('active','trial') AND next_billing_date <= ? AND billing_anchor IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM customers c JOIN businesses b ON b.id = c.business_id
+    WHERE c.id = subscriptions.customer_id AND b.status = 'suspended')`
 	args := []interface{}{at}
 	if len(skipped) > 0 {
 		query += ` AND id NOT IN (?)`

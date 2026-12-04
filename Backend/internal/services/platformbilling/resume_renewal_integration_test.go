@@ -62,7 +62,7 @@ func TestResumeRenewalPostgres(t *testing.T) {
 	if _, err = svc.ResumeRenewal(ctx, biz, admin, true); !errors.Is(err, ErrRenewalNotCancelled) || !RenewalConflict(err) {
 		t.Fatalf("resume while auto-renewal is on: %v", err)
 	}
-	if err = svc.Cancel(ctx, biz); err != nil {
+	if err = svc.Cancel(ctx, biz, ""); err != nil {
 		t.Fatal(err)
 	}
 	status, err := svc.Status(ctx, biz)
@@ -130,7 +130,7 @@ func TestResumeRenewalPostgres(t *testing.T) {
 	}
 
 	// Without a saved card there is nothing to debit next month.
-	if err = svc.Cancel(ctx, biz); err != nil {
+	if err = svc.Cancel(ctx, biz, ""); err != nil {
 		t.Fatal(err)
 	}
 	mustExec(`UPDATE platform_subscriptions SET payment_token_id=NULL WHERE business_id='` + biz + `'`)

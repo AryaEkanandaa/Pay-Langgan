@@ -31,3 +31,15 @@ type AuditLogFilter struct {
 	Page    int
 	Limit   int
 }
+
+// PlatformAuditLog is one Super Admin action, stored in platform_audit_logs.
+// BusinessID is the business the action concerned, if any.
+type PlatformAuditLog struct {
+	ActorID    string
+	BusinessID string
+	Action     string
+	EntityType string
+	EntityID   string
+	OldValue   JSONMap
+	NewValue   JSONMap
+}

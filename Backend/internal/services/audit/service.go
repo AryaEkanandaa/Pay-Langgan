@@ -26,7 +26,15 @@ var Actions = map[string]bool{
 	"create_coupon": true, "update_coupon": true, "delete_coupon": true,
 	"change_user_role": true, "deactivate_user": true,
 	"update_payment_gateway": true, "delete_payment_gateway": true,
-	"resume_platform_auto_renew": true,
+	"resume_platform_auto_renew": true, "cancel_platform_auto_renew": true,
+}
+
+// PlatformActions lists the Super Admin actions recorded in platform_audit_logs.
+var PlatformActions = map[string]bool{
+	"suspend_business": true, "reactivate_business": true,
+	"mark_platform_invoice_paid": true, "extend_platform_subscription": true,
+	"resolve_platform_charge": true,
+	"create_super_admin":      true, "deactivate_super_admin": true,
 }
 
 type Service struct {

@@ -17,6 +17,13 @@ const KatalogPage = lazyPage(() => import('./pages/dashboard/KatalogPage'))
 const KuponPage = lazyPage(() => import('./pages/dashboard/KuponPage'))
 const PengaturanPage = lazyPage(() => import('./pages/dashboard/PengaturanPage'))
 const PlatformAdminPage = lazyPage(() => import('./pages/dashboard/PlatformAdminPage'))
+const PlatformBusinessesPage = lazyPage(() => import('./pages/platform/PlatformBusinessesPage'))
+const PlatformBusinessDetailPage = lazyPage(() => import('./pages/platform/PlatformBusinessDetailPage'))
+const PlatformInvoicesPage = lazyPage(() => import('./pages/platform/PlatformInvoicesPage'))
+const PlatformChargesPage = lazyPage(() => import('./pages/platform/PlatformChargesPage'))
+const PlatformHealthPage = lazyPage(() => import('./pages/platform/PlatformHealthPage'))
+const PlatformActivityPage = lazyPage(() => import('./pages/platform/PlatformActivityPage'))
+const PlatformTeamPage = lazyPage(() => import('./pages/platform/PlatformTeamPage'))
 const InvoicePage = lazyPage(() => import('./pages/dashboard/InvoicePage'))
 const InvoiceCustomizationPage = lazyPage(() => import('./pages/dashboard/InvoiceCustomizationPage'))
 const PlatformBillingRedirect = lazyPage(() => import('./routes/PlatformBillingRedirect'))
@@ -55,6 +62,13 @@ function App() {
         <Route path="/dashboard" element={<DashboardLayout />}>
           <Route element={<RequireRole roles={['super_admin']} fallback="/dashboard" />}>
             <Route path="platform" element={page(<PlatformAdminPage />)} />
+            <Route path="platform/bisnis" element={page(<PlatformBusinessesPage />)} />
+            <Route path="platform/bisnis/:id" element={page(<PlatformBusinessDetailPage />)} />
+            <Route path="platform/tagihan" element={page(<PlatformInvoicesPage />)} />
+            <Route path="platform/pembayaran" element={page(<PlatformChargesPage />)} />
+            <Route path="platform/kesehatan" element={page(<PlatformHealthPage />)} />
+            <Route path="platform/aktivitas" element={page(<PlatformActivityPage />)} />
+            <Route path="platform/tim" element={page(<PlatformTeamPage />)} />
           </Route>
           <Route index element={page(<DashboardIndex />)} />
           <Route element={<RequireRole roles={['admin', 'sales']} fallback="/dashboard" />}>
