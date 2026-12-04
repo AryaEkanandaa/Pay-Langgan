@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import AuthSplitLayout from '../components/layout/AuthSplitLayout'
-import Input from '../components/ui/Input'
-import SubmitButton from '../components/ui/SubmitButton'
-import GoogleButton from '../components/ui/GoogleButton'
-import { login, ApiError } from '../lib/api'
-import { SESSION_EXPIRED_KEY, useAuth } from '../context/AuthContext'
+import Input from '../ui/Input'
+import SubmitButton from '../ui/SubmitButton'
+import GoogleButton from '../ui/GoogleButton'
+import { login, ApiError } from '../../lib/api'
+import { SESSION_EXPIRED_KEY, useAuth } from '../../context/AuthContext'
+import AuthDivider from './AuthDivider'
 
-export default function Login() {
+export default function LoginForm() {
   const navigate = useNavigate()
   const { login: setAuth } = useAuth()
 
@@ -43,23 +43,13 @@ export default function Login() {
   }
 
   return (
-    <AuthSplitLayout
-      title="Selamat Datang Kembali"
-      subtitle="Masukkan email dan password untuk melanjutkan."
-      panelTitle="Kelola langganan dari satu dashboard."
-      panelDescription="Katalog produk, pelanggan, dan siklus langganan — semuanya terhubung dalam satu platform multi-tenant."
-      footer={
-        <>
-          Belum punya akun?{' '}
-          <Link to="/register" className="font-semibold text-neutral hover:underline">
-            Daftar
-          </Link>
-        </>
-      }
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <>
+      <h1 className="font-display text-[26px] font-bold text-neutral">Selamat datang kembali</h1>
+      <p className="mt-2 text-[14px] text-neutral/60">Masukkan email dan password untuk melanjutkan.</p>
+
+      <form onSubmit={handleSubmit} className="mt-8 space-y-4">
         <Input
-          id="email"
+          id="login_email"
           label="Email"
           type="email"
           variant="dark"
@@ -70,7 +60,7 @@ export default function Login() {
           onChange={(event) => setEmail(event.target.value)}
         />
         <Input
-          id="password"
+          id="login_password"
           label="Password"
           type="password"
           variant="dark"
@@ -92,7 +82,7 @@ export default function Login() {
             Ingat saya
           </label>
           <Link to="/forgot-password" className="font-semibold text-neutral/70 hover:text-neutral">
-            Lupa Password?
+            Lupa password?
           </Link>
         </div>
 
@@ -104,13 +94,8 @@ export default function Login() {
         </SubmitButton>
       </form>
 
-      <div className="my-6 flex items-center gap-3">
-        <span className="h-px flex-1 bg-white/10" />
-        <span className="text-[12px] text-neutral/40">atau lanjutkan dengan</span>
-        <span className="h-px flex-1 bg-white/10" />
-      </div>
-
+      <AuthDivider />
       <GoogleButton label="Masuk dengan Google" />
-    </AuthSplitLayout>
+    </>
   )
 }

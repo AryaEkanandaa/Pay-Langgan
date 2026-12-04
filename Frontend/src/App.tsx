@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import Login from './pages/Login'
+import AuthPage from './pages/AuthPage'
 import RequireAuth from './routes/RequireAuth'
 import RequireGuest from './routes/RequireGuest'
 import RequireRole from './routes/RequireRole'
@@ -8,7 +8,6 @@ import DashboardLayout from './components/layout/DashboardLayout'
 import { lazyPage } from './lib/lazyPage'
 
 const Home = lazyPage(() => import('./pages/Home'))
-const Register = lazyPage(() => import('./pages/Register'))
 const ForgotPassword = lazyPage(() => import('./pages/ForgotPassword'))
 const ResetPassword = lazyPage(() => import('./pages/ResetPassword'))
 const DashboardIndex = lazyPage(() => import('./routes/DashboardIndex'))
@@ -48,8 +47,8 @@ function App() {
       <Route path="/checkout/:token" element={page(<CheckoutPage />, 'Memuat checkout...')} />
 
       <Route element={<RequireGuest />}>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={page(<Register />)} />
+        <Route path="/login" element={<AuthPage />} />
+        <Route path="/register" element={<AuthPage />} />
       </Route>
 
       <Route element={<RequireAuth />}>
