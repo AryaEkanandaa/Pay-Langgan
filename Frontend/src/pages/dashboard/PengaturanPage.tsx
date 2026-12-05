@@ -230,7 +230,8 @@ export default function PengaturanPage() {
             id="staff_password"
             label="Password Awal"
             type="password"
-            minLength={6}
+            minLength={8}
+            maxLength={72}
             required
             value={staffPassword}
             onChange={(event) => setStaffPassword(event.target.value)}

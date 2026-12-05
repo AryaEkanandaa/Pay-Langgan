@@ -1,8 +1,10 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -20,7 +22,29 @@ func NewAuthHandler(authService *identity.AuthService) *AuthHandler {
 	return &AuthHandler{authService: authService}
 }
 
+const tooManyAttemptsMessage = "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi."
+
+// limited answers a request refused by a rate limit, or one the limit could
+// not be checked for. It returns false when the request may continue.
+func limited(c echo.Context, allowed bool, err error) (bool, error) {
+	if err != nil {
+		return true, utils.Error(c, http.StatusServiceUnavailable, "Layanan sedang sibuk. Silakan coba lagi sebentar.")
+	}
+	if !allowed {
+		c.Response().Header().Set("Retry-After", "60")
+		return true, utils.Error(c, http.StatusTooManyRequests, tooManyAttemptsMessage)
+	}
+	return false, nil
+}
+
 func (h *AuthHandler) Signup(c echo.Context) error {
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+	allowed, err := h.authService.AllowSignup(ctx, utils.ClientIP(c.Request()))
+	cancel()
+	if stop, response := limited(c, allowed, err); stop {
+		return response
+	}
+
 	var req models.SignupRequest
 	if err := c.Bind(&req); err != nil {
 		return utils.BadRequest(c, "invalid request body")
@@ -29,10 +53,12 @@ func (h *AuthHandler) Signup(c echo.Context) error {
 	resp, err := h.authService.Signup(req)
 	if err != nil {
 		switch {
+		case errors.Is(err, identity.ErrPasswordLength):
+			return utils.BadRequest(c, identity.PasswordLengthMessage)
 		case errors.Is(err, utils.ErrBadRequest):
 			return utils.BadRequest(c, err.Error())
 		case errors.Is(err, utils.ErrConflict):
-			return utils.Conflict(c, "email already registered")
+			return utils.Conflict(c, identity.EmailTakenMessage)
 		default:
 			return utils.InternalError(c, "signup failed")
 		}
@@ -49,6 +75,12 @@ func (h *AuthHandler) Login(c echo.Context) error {
 	var req models.LoginRequest
 	if err := c.Bind(&req); err != nil {
 		return utils.BadRequest(c, "invalid request body")
+	}
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+	allowed, err := h.authService.AllowLogin(ctx, utils.ClientIP(c.Request()), req.Email)
+	cancel()
+	if stop, response := limited(c, allowed, err); stop {
+		return response
 	}
 
 	resp, err := h.authService.Login(req)

@@ -37,10 +37,12 @@ func (h *UserHandler) CreateStaff(c echo.Context) error {
 	user, err := h.userService.CreateStaff(middlewares.GetBusinessID(c), req)
 	if err != nil {
 		switch {
+		case errors.Is(err, identitysvc.ErrPasswordLength):
+			return utils.BadRequest(c, identitysvc.PasswordLengthMessage)
 		case errors.Is(err, utils.ErrBadRequest):
 			return utils.BadRequest(c, err.Error())
 		case errors.Is(err, utils.ErrConflict):
-			return utils.Conflict(c, "email already registered")
+			return utils.Conflict(c, identitysvc.EmailTakenMessage)
 		default:
 			return utils.InternalError(c, "failed to create user")
 		}

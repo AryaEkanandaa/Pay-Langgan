@@ -85,9 +85,10 @@ export default function RegisterForm() {
           label="Password"
           type="password"
           variant="dark"
-          placeholder="Minimal 6 karakter"
+          placeholder="Minimal 8 karakter"
           autoComplete="new-password"
-          minLength={6}
+          minLength={8}
+          maxLength={72}
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}

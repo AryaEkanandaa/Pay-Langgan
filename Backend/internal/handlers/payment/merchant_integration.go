@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -165,8 +164,51 @@ func (h *MerchantIntegrationHandler) UpdateEmbedSite(c echo.Context) error {
 // PingEmbedSite is called by paylanggan.js once per page view. It is public
 // and answers without a body, so it never reveals anything about the business.
 // The body is sent as text/plain (navigator.sendBeacon) to avoid a preflight.
+// embedRefusal counts one request per minute against the visitor's IP and
+// the embed site, with the given limits. It returns 0 when the request may
+// continue, otherwise the status to answer with. kind keeps each endpoint's
+// buckets apart; "" is the order endpoint, whose keys predate the others.
+func (h *MerchantIntegrationHandler) embedRefusal(c echo.Context, kind string, ipLimit, siteLimit int) int {
+	ctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+	defer cancel()
+	for _, bucket := range []struct {
+		key   string
+		limit int
+	}{
+		{kind + "ip:" + utils.ClientIP(c.Request()), ipLimit}, {kind + "site:" + c.Param("site"), siteLimit},
+	} {
+		allowed, err := h.service.AllowEmbedRequest(ctx, bucket.key, bucket.limit)
+		if err != nil {
+			return http.StatusServiceUnavailable
+		}
+		if !allowed {
+			c.Response().Header().Set("Retry-After", "60")
+			return http.StatusTooManyRequests
+		}
+	}
+	return 0
+}
+
+// embedLimit is embedRefusal for endpoints that answer with a message.
+func (h *MerchantIntegrationHandler) embedLimit(c echo.Context, kind string, ipLimit, siteLimit int) (bool, error) {
+	switch h.embedRefusal(c, kind, ipLimit, siteLimit) {
+	case 0:
+		return false, nil
+	case http.StatusTooManyRequests:
+		return true, utils.Error(c, http.StatusTooManyRequests, "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.")
+	default:
+		return true, utils.Error(c, http.StatusServiceUnavailable, "Layanan sedang sibuk. Silakan coba lagi sebentar.")
+	}
+}
+
 func (h *MerchantIntegrationHandler) PingEmbedSite(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
+	// A ping only marks the install as seen, so a refused one is harmless;
+	// the limit stops it being used to load the database. Like every other
+	// ping answer, a refusal has no body.
+	if status := h.embedRefusal(c, "ping:", 10, 120); status != 0 {
+		return c.NoContent(status)
+	}
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 1<<10)
 	raw, err := io.ReadAll(c.Request().Body)
 	if err != nil {
@@ -196,29 +238,8 @@ func (h *MerchantIntegrationHandler) PingEmbedSite(c echo.Context) error {
 
 func (h *MerchantIntegrationHandler) CreateEmbedOrder(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
-	ip, _, err := net.SplitHostPort(c.Request().RemoteAddr)
-	if err != nil {
-		ip = c.Request().RemoteAddr
-	}
-	if net.ParseIP(ip) == nil {
-		ip = "unknown-peer"
-	}
-	ctx, cancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
-	defer cancel()
-	for _, bucket := range []struct {
-		key   string
-		limit int
-	}{
-		{"ip:" + ip, 20}, {"site:" + c.Param("site"), 120},
-	} {
-		allowed, err := h.service.AllowEmbedRequest(ctx, bucket.key, bucket.limit)
-		if err != nil {
-			return utils.Error(c, http.StatusServiceUnavailable, "checkout temporarily unavailable")
-		}
-		if !allowed {
-			c.Response().Header().Set("Retry-After", "60")
-			return utils.Error(c, http.StatusTooManyRequests, "too many checkout requests; try again shortly")
-		}
+	if stop, response := h.embedLimit(c, "", 20, 120); stop {
+		return response
 	}
 	var body paymentservice.EmbedOrderRequest
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 8<<10)
@@ -234,6 +255,9 @@ func (h *MerchantIntegrationHandler) CreateEmbedOrder(c echo.Context) error {
 
 func (h *MerchantIntegrationHandler) PreviewEmbedPlan(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
+	if stop, response := h.embedLimit(c, "preview:", 60, 600); stop {
+		return response
+	}
 	var options []paymentservice.CheckoutAddOn
 	raw := c.QueryParam("add_ons")
 	if len(raw) > 4096 {

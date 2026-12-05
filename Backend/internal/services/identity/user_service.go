@@ -46,8 +46,8 @@ func (s *UserService) CreateStaff(businessID string, req models.CreateStaffReque
 	if _, err := mail.ParseAddress(req.Email); err != nil {
 		return nil, fmt.Errorf("%w: invalid email", utils.ErrBadRequest)
 	}
-	if len(req.Password) < 6 {
-		return nil, fmt.Errorf("%w: password must be at least 6 characters", utils.ErrBadRequest)
+	if err := ValidateNewPassword(req.Password); err != nil {
+		return nil, err
 	}
 	if !models.IsStaffRole(req.Role) {
 		return nil, fmt.Errorf("%w: only sales and finance staff can be created here", utils.ErrBadRequest)
@@ -58,7 +58,7 @@ func (s *UserService) CreateStaff(businessID string, req models.CreateStaffReque
 		return nil, err
 	}
 	if existing != nil {
-		return nil, utils.ErrConflict
+		return nil, ErrEmailTaken
 	}
 
 	hashedPassword, err := utils.HashPassword(req.Password)
@@ -73,7 +73,12 @@ func (s *UserService) CreateStaff(businessID string, req models.CreateStaffReque
 		Password:   hashedPassword,
 		Role:       req.Role,
 	}
+	// FindByEmail runs under the tenant's RLS and cannot see accounts of
+	// other businesses; the unique index still catches those.
 	if err := s.userRepo.Create(user); err != nil {
+		if identityrepo.IsDuplicateEmail(err) {
+			return nil, ErrEmailTaken
+		}
 		return nil, err
 	}
 

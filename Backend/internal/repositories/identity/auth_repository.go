@@ -1,11 +1,16 @@
 package identity
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+
+	"github.com/lib/pq"
 
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/services/ratelimit"
 )
 
 type AuthRepository struct {
@@ -72,4 +77,16 @@ func (r *AuthRepository) CreateBusinessAndUserTx(business *models.Business, user
 	}
 
 	return tx.Commit()
+}
+
+// AllowRequests counts one sign-in or sign-up attempt against each bucket.
+func (r *AuthRepository) AllowRequests(ctx context.Context, buckets ...ratelimit.Bucket) (bool, error) {
+	return ratelimit.AllowAll(ctx, r.db, buckets...)
+}
+
+// IsDuplicateEmail reports whether err is the unique violation raised when
+// an e-mail address is already used by any account, in any business.
+func IsDuplicateEmail(err error) bool {
+	var pg *pq.Error
+	return errors.As(err, &pg) && pg.Code == "23505" && pg.Table == "users"
 }

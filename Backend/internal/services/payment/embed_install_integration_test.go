@@ -126,6 +126,16 @@ func TestEmbedInstallCheckPostgres(t *testing.T) {
 			t.Fatalf("ping %s from %q: %d %q", tc.site, tc.origin, rec.Code, rec.Body.String())
 		}
 	}
+	// Ten pings a minute per visitor IP; the six above count too. A refusal
+	// has no body either.
+	for i := 0; i < 4; i++ {
+		if rec := ping(site.PublicID, "https://toko.example", `{}`); rec.Code != http.StatusNoContent {
+			t.Fatalf("ping %d within the limit: %d", 7+i, rec.Code)
+		}
+	}
+	if rec := ping(site.PublicID, "https://toko.example", `{}`); rec.Code != http.StatusTooManyRequests || rec.Body.Len() != 0 || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("eleventh ping: %d %q", rec.Code, rec.Body.String())
+	}
 
 	// A new website starts the check over.
 	if updated, err = svc.UpdateEmbedSiteOrigin(ctx, biz, site.ID, "https://shop.example"); err != nil || updated.InstallStatus != "not_seen" || updated.LastSeenAt != nil {

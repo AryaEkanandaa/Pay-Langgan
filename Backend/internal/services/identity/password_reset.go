@@ -10,7 +10,6 @@ import (
 	"net/mail"
 	"net/url"
 	"strings"
-	"unicode/utf8"
 
 	"pay-langgan/internal/models"
 	identityrepo "pay-langgan/internal/repositories/identity"
@@ -55,7 +54,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, token, password, confir
 	if err != nil || len(raw) != 32 || len(token) != 43 {
 		return utils.ErrBadRequest
 	}
-	if password != confirmation || utf8.RuneCountInString(password) < 8 || len(password) > 72 {
+	if password != confirmation || ValidateNewPassword(password) != nil {
 		return utils.ErrBadRequest
 	}
 	hash, err := utils.HashPassword(password)
