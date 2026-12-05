@@ -205,7 +205,7 @@ func (r *CheckoutRepository) Activate(ctx context.Context, checkoutID string, in
 	err = tx.QueryRowContext(ctx, `INSERT INTO payments (invoice_id, provider, provider_transaction_id, amount, status, created_at)
 	 VALUES ($1, $2, $3, $4, 'pending', (NOW() AT TIME ZONE 'UTC')) RETURNING id`, invoiceID, providerName, providerSessionID, amount).Scan(&paymentID)
 	if err != nil {
-		return fmt.Errorf("create pending payment: %w", err)
+		return PaymentWriteError("create pending payment", err)
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE checkout_sessions SET payment_id = $2,
  provider_session_id = $3, payment_link_url = NULL, expires_at = LEAST(expires_at, $4), status = 'active', updated_at = (NOW() AT TIME ZONE 'UTC')

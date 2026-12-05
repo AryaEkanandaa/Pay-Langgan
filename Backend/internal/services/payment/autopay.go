@@ -4,9 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	billingsvc "pay-langgan/internal/services/billing"
 	"time"
 
+	paymentrepo "pay-langgan/internal/repositories/payment"
+	billingsvc "pay-langgan/internal/services/billing"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -54,6 +55,7 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
  AND i.period_start>=a.effective_at AND i.period_end>i.period_start
  AND NOT EXISTS(SELECT 1 FROM autopay_charges ac WHERE ac.invoice_id=i.id)
  AND NOT EXISTS(SELECT 1 FROM checkout_sessions cs WHERE cs.invoice_id=i.id AND cs.status IN ('creating','active'))
+ AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id AND p.status='pending')
  ORDER BY i.due_date,i.id LIMIT 1 FOR UPDATE OF s,a,i SKIP LOCKED`)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -68,7 +70,7 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
 	ref = "autopay_" + ref
 	var paymentID string
 	if err := tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,amount,status,created_at) VALUES($1,$2,$3,'pending',(NOW() AT TIME ZONE 'UTC')) RETURNING id`, row.InvoiceID, row.Provider, row.Amount).Scan(&paymentID); err != nil {
-		return nil, err
+		return nil, paymentrepo.PaymentWriteError("create autopay payment", err)
 	}
 	var chargeID string
 	if err := tx.QueryRowContext(ctx, `INSERT INTO autopay_charges(invoice_id,payment_id,payment_method_id,reference_id,status)
@@ -191,7 +193,7 @@ func (s *CheckoutService) applyAutopay(ctx context.Context, id string, response 
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE payments SET status='success',provider_transaction_id=$2,paid_at=COALESCE(paid_at,(NOW() AT TIME ZONE 'UTC')) WHERE id=$1`, row.PaymentID, response.PaymentID); err != nil {
-			return err
+			return paymentrepo.PaymentWriteError("complete autopay payment", err)
 		}
 		if err := billingsvc.ActivatePaidSubscription(ctx, tx, invoiceID); err != nil {
 			return err

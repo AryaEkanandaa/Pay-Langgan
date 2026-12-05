@@ -187,6 +187,15 @@ func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, busi
 	if activeSessions > 0 {
 		return nil, fmt.Errorf("%w: automatic payment is in progress or awaiting reconciliation", utils.ErrConflict)
 	}
+	// Every flow closes its pending payment when it ends. One still pending
+	// here has no open checkout or charge and must be reconciled first: a new
+	// checkout could not record its own pending payment next to it.
+	if err := tx.GetContext(ctx, &activeSessions, `SELECT count(*) FROM payments WHERE invoice_id=$1 AND status='pending'`, invoiceID); err != nil {
+		return nil, fmt.Errorf("check pending payment: %w", err)
+	}
+	if activeSessions > 0 {
+		return nil, fmt.Errorf("%w: a previous payment for this invoice is still pending reconciliation", utils.ErrConflict)
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE checkout_sessions SET status = 'expired',
  updated_at = (NOW() AT TIME ZONE 'UTC')
  WHERE invoice_id = $1 AND status IN ('created', 'failed')`, invoiceID); err != nil {
@@ -639,14 +648,13 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 			return false, err
 		}
 		if checkout.PaymentID == nil {
-			var paymentID string
-			if err = tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,provider_transaction_id,amount,status,paid_at,created_at)
- VALUES($1,'midtrans',$2,$3,'success',(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC')) RETURNING id`, checkout.InvoiceID, event.TransactionID, amount).Scan(&paymentID); err != nil {
+			paymentID, err := recordMidtransSuccess(ctx, tx, checkout.InvoiceID, event.TransactionID, amount)
+			if err != nil {
 				return false, err
 			}
 			checkout.PaymentID = &paymentID
 		} else if _, err = tx.ExecContext(ctx, `UPDATE payments SET provider_transaction_id=$2,status='success',paid_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1 AND provider='midtrans'`, *checkout.PaymentID, event.TransactionID); err != nil {
-			return false, err
+			return false, paymentrepo.PaymentWriteError("complete Midtrans payment", err)
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE checkout_sessions SET status='completed',payment_id=COALESCE(payment_id,$2),review_required=FALSE,last_error=NULL,updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1 AND status <> 'completed'`, checkout.ID, *checkout.PaymentID); err != nil {
 			return false, err
@@ -733,7 +741,7 @@ func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, ev
 			var paymentID string
 			if err := tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,provider_transaction_id,amount,status,created_at)
  VALUES($1,'xendit',$2,$3,'pending',(NOW() AT TIME ZONE 'UTC')) RETURNING id`, checkout.InvoiceID, event.Data.PaymentSessionID, checkout.Amount).Scan(&paymentID); err != nil {
-				return err
+				return paymentrepo.PaymentWriteError("create pending Xendit payment", err)
 			}
 			checkout.PaymentID = &paymentID
 		}
@@ -776,7 +784,7 @@ func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, ev
 		_, err = tx.ExecContext(ctx, `UPDATE payments SET provider_transaction_id = $2,
  status = 'success', paid_at = (NOW() AT TIME ZONE 'UTC') WHERE id = $1`, *checkout.PaymentID, event.Data.PaymentID)
 		if err != nil {
-			return fmt.Errorf("complete payment: %w", err)
+			return paymentrepo.PaymentWriteError("complete payment", err)
 		}
 		if event.Data.PaymentTokenID != "" {
 			_, err = tx.ExecContext(ctx, `INSERT INTO payment_methods (customer_id, provider, token, is_default, created_at)
