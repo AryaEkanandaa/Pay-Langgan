@@ -218,10 +218,30 @@ func (h *EmailHandler) Pay(c echo.Context) error {
 	if e != nil {
 		return utils.NotFound(c, "invoice link unavailable")
 	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	inv, e := h.Invoice.GetDetail(id, biz)
+	if e != nil {
+		return emailError(c, e)
+	}
+	if inv.Status != "pending" {
+		return c.String(http.StatusConflict, payLinkClosedMessage(inv.Status))
+	}
 	link, e := h.Checkout.CreateLink(c.Request().Context(), id, biz)
 	if e != nil {
 		return c.String(http.StatusConflict, "Pembayaran belum dapat dibuka. Jika pembayaran sudah dimulai, lanjutkan dari halaman pembayaran sebelumnya atau hubungi bisnis.")
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.Redirect(http.StatusSeeOther, link.CheckoutURL)
+}
+
+// payLinkClosedMessage tells the customer why the payment link in an email no
+// longer opens a checkout: the invoice is no longer waiting for payment.
+func payLinkClosedMessage(status string) string {
+	switch status {
+	case "paid":
+		return "Tagihan ini sudah lunas. Tidak ada yang perlu dibayar lagi."
+	case "cancelled":
+		return "Tagihan ini sudah dibatalkan, jadi tidak perlu dibayar. Hubungi bisnis bila ada pertanyaan."
+	default:
+		return "Tagihan ini tidak lagi menunggu pembayaran. Hubungi bisnis bila ada pertanyaan."
+	}
 }
