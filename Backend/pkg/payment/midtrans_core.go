@@ -84,7 +84,10 @@ func (p *MidtransProvider) cardRequest(ctx context.Context, method, path string,
 	if code == 0 {
 		code = response.StatusCode
 	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 || code < 200 || code >= 300 {
+	// An expired transaction is reported with status_code 407 in a successful
+	// HTTP response. It is a transaction status, not a rejected request.
+	expiredTransaction := code == 407 && result.TransactionStatus == "expire" && result.TransactionID != ""
+	if response.StatusCode < 200 || response.StatusCode >= 300 || ((code < 200 || code >= 300) && !expiredTransaction) {
 		return nil, &MidtransAPIError{StatusCode: code, Message: "card transaction request rejected"}
 	}
 	if result.RedirectURL != "" && !ValidMidtransAuthenticationURL(result.RedirectURL) {

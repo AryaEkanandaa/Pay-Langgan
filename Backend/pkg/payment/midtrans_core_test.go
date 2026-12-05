@@ -3,6 +3,7 @@ package payment
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -61,5 +62,40 @@ func TestMidtransAuthenticationURL(t *testing.T) {
 	}
 	if !ValidMidtransAuthenticationURL("https://api.sandbox.veritrans.co.id/v2/token/authentication") {
 		t.Error("valid authentication URL rejected")
+	}
+}
+
+// Midtrans answers an unknown order with status_code 404, either in a 200
+// response or as the HTTP status. Recovery relies on telling it apart.
+func TestMidtransCoreTransactionNotFound(t *testing.T) {
+	for _, httpStatus := range []int{http.StatusOK, http.StatusNotFound} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || r.URL.Path != "/v2/invoice_1_snap/status" {
+				t.Error("wrong status endpoint")
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(httpStatus)
+			_, _ = w.Write([]byte(`{"status_code":"404","status_message":"Transaction doesn't exist."}`))
+		}))
+		client := NewMidtransProvider("tenant-key", "client-key", server.URL, false)
+		_, err := client.GetCardTransaction(context.Background(), "invoice_1_snap")
+		server.Close()
+		var apiErr *MidtransAPIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 404 {
+			t.Fatalf("HTTP %d: unknown order not reported as 404: %v", httpStatus, err)
+		}
+	}
+}
+
+func TestMidtransCoreExpiredTransaction(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status_code":"407","transaction_id":"transaction-1","order_id":"invoice_1_snap","gross_amount":"100000.00","payment_type":"bank_transfer","transaction_status":"expire"}`))
+	}))
+	defer server.Close()
+	client := NewMidtransProvider("tenant-key", "client-key", server.URL, false)
+	result, err := client.GetCardTransaction(context.Background(), "invoice_1_snap")
+	if err != nil || result.TransactionStatus != "expire" || result.StatusCode != "407" {
+		t.Fatalf("expired transaction status: %+v %v", result, err)
 	}
 }
