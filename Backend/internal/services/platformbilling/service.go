@@ -321,10 +321,18 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 	if response.Amount != invoice.Amount || response.Currency != "IDR" || response.ReferenceID != reference || !sessionReady(response) {
 		return nil, fmt.Errorf("Xendit returned an incomplete platform components checkout")
 	}
-	if _, err = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE platform_checkout_sessions
+	activated, err := s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE platform_checkout_sessions
 	 SET provider_session_id=$2,status='active',updated_at=(NOW() AT TIME ZONE 'UTC')
-	 WHERE id=$1 AND status='creating'`, checkoutID, response.PaymentSessionID); err != nil {
+	 WHERE id=$1 AND status='creating'`, checkoutID, response.PaymentSessionID)
+	if err != nil {
 		return nil, err
+	}
+	// The worker closes sessions stuck in "creating" (or a webhook already
+	// settled it): do not hand the payer a session the database gave up on.
+	if rows, err := activated.RowsAffected(); err != nil {
+		return nil, err
+	} else if rows != 1 {
+		return nil, fmt.Errorf("%w: checkout took too long to start; please try again", utils.ErrConflict)
 	}
 	return &Checkout{InvoiceID: invoice.ID, Amount: invoice.Amount, PaymentSessionID: response.PaymentSessionID,
 		Mode: "COMPONENTS", ComponentsSDKKey: response.ComponentsSDKKey, Status: "active"}, nil

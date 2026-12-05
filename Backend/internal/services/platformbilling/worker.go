@@ -18,7 +18,58 @@ type BatchResult struct {
 	AutopayStarted  int `json:"autopay_started"`
 	AutopayChecked  int `json:"autopay_checked"`
 	ReviewRequired  int `json:"review_required"`
+	StuckCharges    int `json:"stuck_charges"`
+	StuckSessions   int `json:"stuck_sessions"`
 	Failures        int `json:"failures"`
+}
+
+// A charge still "creating" without a provider request ID after
+// stuckChargeAge never got a usable answer from Xendit: it may or may not
+// have been debited, so an operator has to check it.
+const stuckChargeAge = "5 minutes"
+
+// A checkout session still "creating" without a provider session ID after
+// stuckSessionAge was never handed to the payer. It is closed so the business
+// can start a new checkout; a late webhook for it is still applied.
+const stuckSessionAge = "2 minutes"
+
+// sweepStuck closes charges and checkout sessions left in "creating" by a
+// crash or timeout between the claim and the provider's answer.
+func (s *Service) sweepStuck(ctx context.Context, result *BatchResult) error {
+	charges, err := s.db.ExecContext(ctx, `UPDATE platform_autopay_charges SET status='review_required',
+ failure_code='charge_outcome_uncertain',updated_at=(NOW() AT TIME ZONE 'UTC')
+ WHERE status='creating' AND provider_request_id IS NULL
+ AND created_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '`+stuckChargeAge+`'`)
+	if err != nil {
+		return err
+	}
+	n, err := charges.RowsAffected()
+	if err != nil {
+		return err
+	}
+	result.StuckCharges += int(n)
+	result.ReviewRequired += int(n)
+	sessions, err := s.db.ExecContext(ctx, `UPDATE platform_checkout_sessions SET status='failed',
+ last_error='creation_uncertain',updated_at=(NOW() AT TIME ZONE 'UTC')
+ WHERE status='creating' AND provider_session_id IS NULL
+ AND created_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '`+stuckSessionAge+`'`)
+	if err != nil {
+		return err
+	}
+	if n, err = sessions.RowsAffected(); err != nil {
+		return err
+	}
+	result.StuckSessions += int(n)
+	return nil
+}
+
+// markChargeReview hands an unsettled charge to an operator. It runs without
+// the batch's cancellation: the provider may already have debited the card.
+func (s *Service) markChargeReview(ctx context.Context, id, code string) error {
+	_, err := s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE platform_autopay_charges SET status='review_required',
+ failure_code=$2,next_check_at=(NOW() AT TIME ZONE 'UTC')+INTERVAL '10 minutes',updated_at=(NOW() AT TIME ZONE 'UTC')
+ WHERE id=$1 AND status IN ('creating','pending','review_required')`, id, code)
+	return err
 }
 
 // RunOnce uses one claim per transaction. Provider calls are outside database locks.
@@ -37,18 +88,28 @@ func (s *Service) RunOnce(ctx context.Context, limit int) (BatchResult, error) {
 		}
 		result.InvoicesCreated++
 	}
+	if err := s.sweepStuck(ctx, &result); err != nil {
+		return result, err
+	}
 	var sessions []struct {
 		ID        string `db:"id"`
 		SessionID string `db:"provider_session_id"`
 	}
 	if err := s.db.SelectContext(ctx, &sessions, `SELECT id,provider_session_id FROM platform_checkout_sessions
- WHERE status='active' AND provider_session_id IS NOT NULL ORDER BY created_at, id LIMIT $1`, limit); err != nil {
+ WHERE status='active' AND provider_session_id IS NOT NULL AND next_check_at <= (NOW() AT TIME ZONE 'UTC')
+ ORDER BY next_check_at, id LIMIT $1`, limit); err != nil {
 		return result, err
 	}
 	for _, row := range sessions {
+		// Webhooks settle most sessions; polling is the fallback, checked less
+		// often as the session gets older (every 1 to 30 minutes).
+		if _, err := s.db.ExecContext(ctx, `UPDATE platform_checkout_sessions SET next_check_at=(NOW() AT TIME ZONE 'UTC')+
+ LEAST(GREATEST((NOW() AT TIME ZONE 'UTC')-created_at,INTERVAL '1 minute'),INTERVAL '30 minutes') WHERE id=$1`, row.ID); err != nil {
+			return result, err
+		}
 		response, err := s.provider.GetHostedSession(ctx, row.SessionID)
 		result.SessionsChecked++
-		if err != nil {
+		if err != nil || response == nil {
 			result.Failures++
 			continue
 		}
@@ -76,20 +137,31 @@ func (s *Service) RunOnce(ctx context.Context, limit int) (BatchResult, error) {
 		ID        string `db:"id"`
 		RequestID string `db:"provider_request_id"`
 	}
+	// "creating" with a request ID: Xendit accepted the charge but the worker
+	// stopped before recording the outcome.
 	if err := s.db.SelectContext(ctx, &charges, `SELECT id,provider_request_id FROM platform_autopay_charges
- WHERE status IN ('pending','review_required') AND provider_request_id IS NOT NULL
+ WHERE status IN ('creating','pending','review_required') AND provider_request_id IS NOT NULL
  AND next_check_at <= (NOW() AT TIME ZONE 'UTC') ORDER BY next_check_at, id LIMIT $1`, limit); err != nil {
 		return result, err
 	}
 	for _, row := range charges {
 		response, err := s.provider.GetRecurringCharge(ctx, row.RequestID)
 		result.AutopayChecked++
-		if err == nil {
-			err = s.applyCharge(ctx, row.ID, response)
-		}
 		if err != nil {
+			// The outcome is still unknown: ask again later, status unchanged.
+			result.Failures++
+			if _, saveErr := s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE platform_autopay_charges
+ SET next_check_at=(NOW() AT TIME ZONE 'UTC')+INTERVAL '2 minutes' WHERE id=$1`, row.ID); saveErr != nil {
+				return result, saveErr
+			}
+			continue
+		}
+		if err = s.applyCharge(context.WithoutCancel(ctx), row.ID, response); err != nil {
 			result.Failures++
 			result.ReviewRequired++
+			if saveErr := s.markChargeReview(ctx, row.ID, "settlement_requires_review"); saveErr != nil {
+				return result, saveErr
+			}
 		}
 	}
 	for i := 0; i < limit; i++ {
@@ -120,15 +192,25 @@ func (s *Service) RunOnce(ctx context.Context, limit int) (BatchResult, error) {
 		if response == nil || response.PaymentRequestID == "" || response.ReferenceID != charge.Request.ReferenceID {
 			result.Failures++
 			result.ReviewRequired++
-			_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE platform_autopay_charges SET status='review_required',failure_code='unverified_response' WHERE id=$1`, charge.ID)
+			if saveErr := s.markChargeReview(ctx, charge.ID, "unverified_response"); saveErr != nil {
+				return result, saveErr
+			}
 			continue
 		}
-		if _, err = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE platform_autopay_charges SET provider_request_id=$2 WHERE id=$1`, charge.ID, response.PaymentRequestID); err != nil {
+		// The request ID is saved first, so a crash before applyCharge leaves a
+		// charge the polling above can still settle.
+		if _, err = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE platform_autopay_charges SET provider_request_id=$2,
+ next_check_at=(NOW() AT TIME ZONE 'UTC')+INTERVAL '2 minutes' WHERE id=$1`, charge.ID, response.PaymentRequestID); err != nil {
 			return result, err
 		}
 		if err = s.applyCharge(context.WithoutCancel(ctx), charge.ID, response); err != nil {
+			// Xendit answered, but the answer cannot settle the invoice (for
+			// example SUCCEEDED without a payment ID): never leave it "creating".
 			result.Failures++
 			result.ReviewRequired++
+			if saveErr := s.markChargeReview(ctx, charge.ID, "settlement_requires_review"); saveErr != nil {
+				return result, saveErr
+			}
 		}
 	}
 	return result, nil

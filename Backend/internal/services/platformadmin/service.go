@@ -279,12 +279,29 @@ func (s *Service) MarkInvoicePaid(ctx context.Context, invoiceID, note, actorID 
 		if inv.Status != "pending" {
 			return ErrInvoiceNotPending
 		}
-		var charge sql.NullString
-		if err := tx.GetContext(ctx, &charge, `SELECT status FROM platform_autopay_charges WHERE invoice_id=$1`, invoiceID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		// A pending charge, or one just sent to Xendit, may still debit the
+		// card. A charge left "creating" longer than the worker's sweep age
+		// has no known outcome: it is handed to review instead of blocking.
+		var charge struct {
+			ID     string `db:"id"`
+			Status string `db:"status"`
+			Fresh  bool   `db:"fresh"`
+		}
+		err := tx.GetContext(ctx, &charge, `SELECT id, status,
+ created_at >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '5 minutes' AS fresh
+ FROM platform_autopay_charges WHERE invoice_id=$1 FOR UPDATE`, invoiceID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if charge.Valid && (charge.String == "creating" || charge.String == "pending") {
+		hasCharge := err == nil
+		if hasCharge && (charge.Status == "pending" || (charge.Status == "creating" && charge.Fresh)) {
 			return ErrChargeInFlight
+		}
+		if hasCharge && charge.Status == "creating" {
+			if _, err := tx.ExecContext(ctx, `UPDATE platform_autopay_charges SET status='review_required',
+ failure_code='charge_outcome_uncertain', updated_at=NOW() AT TIME ZONE 'UTC' WHERE id=$1`, charge.ID); err != nil {
+				return err
+			}
 		}
 		if err := platformbilling.MarkInvoicePaid(ctx, tx, inv.BusinessID, inv.ID, inv.PeriodStart, inv.PeriodEnd); err != nil {
 			return err

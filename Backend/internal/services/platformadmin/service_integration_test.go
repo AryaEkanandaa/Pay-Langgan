@@ -369,3 +369,52 @@ func TestPlatformAdminPostgres(t *testing.T) {
 		}
 	})
 }
+
+// Run with PLATFORM_BILLING_INTEGRATION=1. Marking an invoice paid waits only
+// for a pending charge or one just sent to Xendit; an older "creating" charge
+// is handed to review, where ResolveCharge closes it.
+func TestMarkPaidWithUnsettledChargePostgres(t *testing.T) {
+	if os.Getenv("PLATFORM_BILLING_INTEGRATION") != "1" {
+		t.Skip("set PLATFORM_BILLING_INTEGRATION=1 to run isolated PostgreSQL integration test")
+	}
+	owner, db := testDBs(t)
+	seed(t, owner)
+	ctx := context.Background()
+	svc := NewService(db)
+	const stuck = "00000000-0000-4000-8000-0000000000c2"
+	set := func(q string) {
+		t.Helper()
+		if _, err := owner.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(`INSERT INTO platform_autopay_charges(id,invoice_id,reference_id,status) VALUES ('` + stuck + `','` + invOne + `','platform_autopay_stuck','pending')`)
+	if _, err := svc.MarkInvoicePaid(ctx, invOne, "", superOne); !errors.Is(err, ErrChargeInFlight) {
+		t.Fatalf("pending charge: %v", err)
+	}
+	set(`UPDATE platform_autopay_charges SET status='creating' WHERE id='` + stuck + `'`)
+	if _, err := svc.MarkInvoicePaid(ctx, invOne, "", superOne); !errors.Is(err, ErrChargeInFlight) {
+		t.Fatalf("fresh creating charge: %v", err)
+	}
+	set(`UPDATE platform_autopay_charges SET created_at=(NOW() AT TIME ZONE 'UTC')-INTERVAL '6 minutes' WHERE id='` + stuck + `'`)
+	inv, err := svc.MarkInvoicePaid(ctx, invOne, "Transfer BCA", superOne)
+	if err != nil || inv.Status != "paid" {
+		t.Fatalf("old creating charge blocked the payment: %+v %v", inv, err)
+	}
+	var charge struct {
+		Status string  `db:"status"`
+		Code   *string `db:"failure_code"`
+	}
+	if err = owner.Get(&charge, `SELECT status, failure_code FROM platform_autopay_charges WHERE id=$1`, stuck); err != nil {
+		t.Fatal(err)
+	}
+	if charge.Status != "review_required" || charge.Code == nil || *charge.Code != "charge_outcome_uncertain" {
+		t.Fatalf("old creating charge after manual payment: %+v", charge)
+	}
+	if err = svc.ResolveCharge(ctx, stuck, "failed", "Tidak ada debit di dashboard Xendit", superOne); err != nil {
+		t.Fatal(err)
+	}
+	if err = owner.Get(&charge, `SELECT status, failure_code FROM platform_autopay_charges WHERE id=$1`, stuck); err != nil || charge.Status != "failed" {
+		t.Fatalf("resolve: %+v %v", charge, err)
+	}
+}
