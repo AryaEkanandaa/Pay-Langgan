@@ -56,11 +56,13 @@ func (c *Config) Validate() (warnings []string, err error) {
 	if _, proxyErr := utils.ParseTrustedProxies(c.TrustedProxies); proxyErr != nil {
 		problems = append(problems, proxyErr.Error())
 	}
+	// Both default to true, so a production deployment must turn them off
+	// explicitly: simulated payments would mark real invoices paid.
 	if c.XenditMock {
-		warnings = append(warnings, "XENDIT_MOCK=true: Xendit payments are simulated")
+		problems = append(problems, "XENDIT_MOCK=true: Xendit payments are simulated; set XENDIT_MOCK=false")
 	}
 	if c.MidtransMock {
-		warnings = append(warnings, "MIDTRANS_MOCK=true: Midtrans payments are simulated")
+		problems = append(problems, "MIDTRANS_MOCK=true: Midtrans payments are simulated; set MIDTRANS_MOCK=false")
 	}
 	if mode := strings.ToLower(strings.TrimSpace(c.EmailDeliveryMode)); mode != "smtp" {
 		warnings = append(warnings, fmt.Sprintf("EMAIL_DELIVERY_MODE=%s: emails are not sent to customers", mode))

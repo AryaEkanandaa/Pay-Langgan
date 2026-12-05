@@ -33,6 +33,7 @@ import (
 	portalhttp "pay-langgan/internal/handlers/portal"
 	revenuehttp "pay-langgan/internal/handlers/revenue"
 	subscriptionhttp "pay-langgan/internal/handlers/subscription"
+	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/repositories/audit"
 	billingrepo "pay-langgan/internal/repositories/billing"
 	catalogrepo "pay-langgan/internal/repositories/catalog"
@@ -136,7 +137,9 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 	e.IPExtractor = utils.ClientIP
 
 	e.Use(middleware.RequestID())
-	e.Use(middleware.Logger())
+	// Request log without the secrets carried in token paths.
+	e.Use(middlewares.RequestLogger())
+	e.Use(middlewares.SecurityHeaders(cfg.IsProduction()))
 	e.Use(middleware.Recover())
 	e.Use(middleware.CORS())
 	// Handlers that accept large bodies set their own smaller limits; this is a

@@ -250,7 +250,7 @@ func (s *scopeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		// Requests rejected here never reach an Echo app, so log them
 		// ourselves; otherwise the cause is invisible in the server log.
-		log.Printf("scope router: %s %s rejected with %d: %v", r.Method, r.URL.Path, status, err)
+		log.Printf("scope router: %s %s rejected with %d: %v", r.Method, utils.RedactPath(r.URL.Path), status, err)
 		writeRouterError(w, status, "request cannot be resolved")
 		return
 	}
@@ -259,7 +259,7 @@ func (s *scopeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		tenant, err := s.acquire(businessID)
 		if err != nil {
 			log.Printf("scope router: %s %s: tenant database for business %s unavailable after %s: %v",
-				r.Method, r.URL.Path, businessID, time.Since(started).Round(time.Millisecond), err)
+				r.Method, utils.RedactPath(r.URL.Path), businessID, time.Since(started).Round(time.Millisecond), err)
 			writeRouterError(w, http.StatusServiceUnavailable, "tenant database unavailable")
 			return
 		}
@@ -276,6 +276,8 @@ func (s *scopeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func writeRouterError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json; charset=UTF-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "message": message})
 }

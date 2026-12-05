@@ -66,3 +66,18 @@ func TestValidateTrustedProxies(t *testing.T) {
 		t.Fatalf("invalid TRUSTED_PROXIES outside production: %v %v", warnings, err)
 	}
 }
+
+func TestValidateRejectsPaymentMocksInProduction(t *testing.T) {
+	for _, mock := range []string{"XENDIT_MOCK", "MIDTRANS_MOCK"} {
+		cfg := validProductionConfig()
+		cfg.XenditMock = mock == "XENDIT_MOCK"
+		cfg.MidtransMock = mock == "MIDTRANS_MOCK"
+		if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), mock) {
+			t.Fatalf("%s=true accepted in production: %v", mock, err)
+		}
+		cfg.AppEnv = "development"
+		if warnings, err := cfg.Validate(); err != nil || !strings.Contains(strings.Join(warnings, ";"), mock) {
+			t.Fatalf("%s=true outside production: %v %v", mock, warnings, err)
+		}
+	}
+}
