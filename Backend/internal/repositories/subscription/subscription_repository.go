@@ -95,7 +95,7 @@ func (r *SubscriptionRepository) Create(tx *sqlx.Tx, sub *models.Subscription) e
 		sub.Meta = make(models.JSONMap)
 	}
 	query := `INSERT INTO subscriptions (customer_id, plan_id, status, start_date, billing_anchor, billing_cycle, next_billing_date, end_date, trial_ends_at, meta, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (NOW() AT TIME ZONE 'UTC'))
 		RETURNING id, created_at`
 	err := tx.QueryRow(query, sub.CustomerID, sub.PlanID, sub.Status, sub.StartDate, sub.BillingAnchor, sub.BillingCycle, sub.NextBillingDate, sub.EndDate, sub.TrialEndsAt, sub.Meta).
 		Scan(&sub.ID, &sub.CreatedAt)

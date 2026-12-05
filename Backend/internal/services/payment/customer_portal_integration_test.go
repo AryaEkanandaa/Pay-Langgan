@@ -14,6 +14,7 @@ import (
 	billingrepo "pay-langgan/internal/repositories/billing"
 	paymentrepo "pay-langgan/internal/repositories/payment"
 	"pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/emailrender/emailrendertest"
 	paymentservice "pay-langgan/internal/services/payment"
 	"pay-langgan/internal/services/portal"
 	"pay-langgan/internal/utils"
@@ -40,6 +41,7 @@ func TestCustomerPortalPostgres(t *testing.T) {
  INSERT INTO invoices(id,subscription_id,invoice_number,amount,status) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','INV-DUP',150000,'pending'),('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000003','INV-PRIVATE',150000,'pending'),('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000004','INV-OTHER-TENANT',150000,'pending');`)
 	cfg := config.Load()
 	cfg.EmailDeliveryMode = "preview"
+	cfg.EmailRendererURL = emailrendertest.New(t).URL
 	cfg.EmailPreviewDir = t.TempDir()
 	cfg.AppPublicURL = "https://portal.example.invalid"
 	svc := portal.NewService(db, cfg)

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/utils"
 )
 
@@ -101,14 +103,22 @@ func (s *CheckoutService) SetAutopay(ctx context.Context, id string, businessID 
 		return nil, err
 	}
 	// Preserve each consent grant/revocation independently of the current setting.
-	audit, _ := json.Marshal(r)
-	_, err = tx.ExecContext(ctx, `INSERT INTO audit_logs(business_id,user_id,action,entity_type,entity_id,new_value)
- VALUES($1,$2,'set_autopay','subscription',$3,$4::jsonb)`, businessID, userID, fmt.Sprint(id), string(audit))
-	if err != nil {
+	entry := audit.Entry(businessID, userID, "set_autopay", "subscription", fmt.Sprint(id), nil, auditValue(r))
+	if err = audit.Record(ctx, tx, entry); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	return s.AutopaySettings(ctx, id, businessID)
+}
+
+// auditValue converts a value to the JSON object stored in an audit entry,
+// exactly as it would be serialized to JSON.
+func auditValue(value any) models.JSONMap {
+	result := models.JSONMap{}
+	if raw, err := json.Marshal(value); err == nil {
+		_ = json.Unmarshal(raw, &result)
+	}
+	return result
 }

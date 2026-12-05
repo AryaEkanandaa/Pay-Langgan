@@ -104,7 +104,7 @@ func (r *PlanRepository) Create(plan *models.Plan, entries ...models.AuditLog) e
 			plan.Meta = make(models.JSONMap)
 		}
 		query := `INSERT INTO plans (product_id, name, price, billing_cycle, trial_days, meta, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, public_id, created_at`
 		err := q.QueryRow(query, plan.ProductID, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta).
 			Scan(&plan.ID, &plan.PublicID, &plan.CreatedAt)

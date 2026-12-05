@@ -60,11 +60,25 @@ func (c *Config) Validate() (warnings []string, err error) {
 	if mode := strings.ToLower(strings.TrimSpace(c.EmailDeliveryMode)); mode != "smtp" {
 		warnings = append(warnings, fmt.Sprintf("EMAIL_DELIVERY_MODE=%s: emails are not sent to customers", mode))
 	}
+	if mode := strings.ToLower(strings.TrimSpace(c.EmailDeliveryMode)); (mode == "smtp" || mode == "preview") && strings.TrimSpace(c.EmailRendererURL) == "" {
+		problems = append(problems, "EMAIL_RENDERER_URL is required when EMAIL_DELIVERY_MODE is "+mode+" (start it with npm run email:serve in Frontend)")
+	}
+	if storage := strings.ToLower(strings.TrimSpace(c.AssetStorage)); storage != "s3" {
+		warnings = append(warnings, "ASSET_STORAGE="+storage+": logos are stored on this server's disk (development only)")
+	} else if c.S3Endpoint == "" || c.S3Bucket == "" || c.S3AccessKeyID == "" || c.S3SecretAccessKey == "" {
+		problems = append(problems, "ASSET_STORAGE=s3 requires S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY")
+	}
+	if parsed, parseErr := url.Parse(c.PublicAssetURL); c.PublicAssetURL == "" || parseErr != nil || parsed.Scheme != "https" || parsed.Hostname() == "localhost" || parsed.Hostname() == "127.0.0.1" {
+		warnings = append(warnings, "PUBLIC_ASSET_URL is not a public HTTPS address, so email clients cannot load business logos")
+	}
 	localDB := c.DBHost == "localhost" || c.DBHost == "127.0.0.1" || strings.HasPrefix(c.DBHost, "/")
 	if strings.EqualFold(c.DBSSLMode, "disable") && !localDB {
 		warnings = append(warnings, "DB_SSLMODE=disable while the database is on another host")
 	}
 
+	if c.IsProduction() && !strings.EqualFold(strings.TrimSpace(c.AssetStorage), "s3") {
+		problems = append(problems, "ASSET_STORAGE must be s3 in production")
+	}
 	if !c.IsProduction() {
 		return append(problems, warnings...), nil
 	}

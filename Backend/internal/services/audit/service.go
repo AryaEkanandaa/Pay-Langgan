@@ -27,6 +27,10 @@ var Actions = map[string]bool{
 	"change_user_role": true, "deactivate_user": true,
 	"update_payment_gateway": true, "delete_payment_gateway": true,
 	"resume_platform_auto_renew": true, "cancel_platform_auto_renew": true,
+	"renew_subscription": true, "set_autopay": true, "customer_consented_autopay": true,
+	"queue_invoice_email": true, "retry_customer_email": true, "update_email_reminders": true,
+	"customer_unsubscribed_reminders": true, "remove_email_suppression": true,
+	"update_business_logo": true, "remove_business_logo": true,
 }
 
 // PlatformActions lists the Super Admin actions recorded in platform_audit_logs.

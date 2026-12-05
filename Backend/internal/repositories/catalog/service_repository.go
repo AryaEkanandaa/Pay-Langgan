@@ -92,7 +92,7 @@ func (r *ServiceRepository) Create(service *models.Service, entries ...models.Au
 			service.Meta = make(models.JSONMap)
 		}
 		query := `INSERT INTO services (business_id, name, description, meta, created_at)
-			VALUES ($1, $2, $3, $4, NOW())
+			VALUES ($1, $2, $3, $4, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
 		err := q.QueryRow(query, service.BusinessID, service.Name, service.Description, service.Meta).
 			Scan(&service.ID, &service.CreatedAt)

@@ -18,6 +18,16 @@ func registerIdentityRoutes(g *echo.Group, h *AllHandlers) {
 		middlewares.RequireTenantUser,
 		middlewares.RequireRoles(models.RoleAdmin),
 	)
+	if h.Branding != nil {
+		g.POST("/businesses/me/logo", h.Branding.UploadLogo,
+			middlewares.RequireTenantUser,
+			middlewares.RequireRoles(models.RoleAdmin),
+		)
+		g.DELETE("/businesses/me/logo", h.Branding.RemoveLogo,
+			middlewares.RequireTenantUser,
+			middlewares.RequireRoles(models.RoleAdmin),
+		)
+	}
 
 	g.GET("/users", h.User.List,
 		middlewares.RequireTenantUser,

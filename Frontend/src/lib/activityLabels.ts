@@ -5,11 +5,13 @@ export const roleNames: Record<UserRole, string> = { super_admin: 'Super Admin',
 /** Groups shown in the "Jenis aksi" filter; each sends its actions to the API. */
 export const activityGroups: Array<{ value: string; label: string; actions: string[] }> = [
   { value: 'customer', label: 'Pelanggan', actions: ['create_customer', 'update_customer', 'delete_customer'] },
-  { value: 'subscription', label: 'Langganan', actions: ['create_subscription', 'cancel_subscription', 'pause_subscription', 'resume_subscription', 'add_subscription_add_on', 'remove_subscription_add_on', 'apply_subscription_coupon', 'remove_subscription_coupon'] },
+  { value: 'subscription', label: 'Langganan', actions: ['create_subscription', 'cancel_subscription', 'pause_subscription', 'resume_subscription', 'add_subscription_add_on', 'remove_subscription_add_on', 'apply_subscription_coupon', 'remove_subscription_coupon', 'renew_subscription', 'set_autopay', 'customer_consented_autopay'] },
   { value: 'invoice', label: 'Invoice lunas', actions: ['mark_invoice_paid'] },
   { value: 'catalog', label: 'Katalog', actions: ['create_service', 'update_service', 'delete_service', 'create_product', 'update_product', 'delete_product', 'create_plan', 'update_plan', 'delete_plan', 'create_add_on', 'update_add_on', 'delete_add_on', 'archive_product', 'restore_product', 'archive_plan', 'restore_plan', 'archive_add_on', 'restore_add_on', 'attach_add_on', 'detach_add_on'] },
   { value: 'coupon', label: 'Kupon', actions: ['create_coupon', 'update_coupon', 'delete_coupon'] },
   { value: 'team', label: 'Tim', actions: ['change_user_role', 'deactivate_user'] },
+  { value: 'email', label: 'Email pelanggan', actions: ['queue_invoice_email', 'retry_customer_email', 'update_email_reminders', 'customer_unsubscribed_reminders', 'remove_email_suppression'] },
+  { value: 'branding', label: 'Logo bisnis', actions: ['update_business_logo', 'remove_business_logo'] },
   { value: 'gateway', label: 'Payment gateway', actions: ['update_payment_gateway', 'delete_payment_gateway'] },
   { value: 'platform', label: 'Langganan PayLanggan', actions: ['resume_platform_auto_renew', 'cancel_platform_auto_renew'] },
 ]
@@ -108,6 +110,16 @@ export function activityDescription(entry: AuditLogEntry) {
       return text(prev.provider) ? `mengubah payment gateway${target ? ` menjadi ${target}` : ''}` : `menghubungkan payment gateway${quoted(target)}`
     }
     case 'delete_payment_gateway': return `memutuskan payment gateway${quoted(providerNames[text(prev.provider)] ?? text(prev.provider))}`
+    case 'renew_subscription': return `memperpanjang ${subscription}`
+    case 'set_autopay': return `${next.enabled === true ? 'mengaktifkan' : 'menghentikan'} pembayaran otomatis untuk ${subscription}`
+    case 'customer_consented_autopay': return `mencatat persetujuan pelanggan untuk pembayaran otomatis ${subscription}`
+    case 'queue_invoice_email': return `mengirim email invoice${quoted(text(next.number))}`
+    case 'retry_customer_email': return 'mencoba lagi pengiriman email ke pelanggan'
+    case 'update_email_reminders': return `${next.enabled === true ? 'mengaktifkan' : 'menonaktifkan'} email pengingat pelanggan`
+    case 'customer_unsubscribed_reminders': return 'mencatat pelanggan berhenti menerima email pengingat'
+    case 'remove_email_suppression': return `mengizinkan lagi email ke${quoted(text(prev.email) || text(next.email))}`
+    case 'update_business_logo': return 'mengganti logo bisnis'
+    case 'remove_business_logo': return 'menghapus logo bisnis'
     case 'resume_platform_auto_renew': return 'mengaktifkan lagi perpanjangan otomatis langganan PayLanggan'
     case 'cancel_platform_auto_renew': return 'menghentikan perpanjangan otomatis langganan PayLanggan'
     default: return `melakukan aksi ${entry.action.replaceAll('_', ' ')}`

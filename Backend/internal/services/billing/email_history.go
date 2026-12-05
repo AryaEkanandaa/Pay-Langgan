@@ -3,7 +3,10 @@ package billing
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"pay-langgan/internal/models"
+	audit "pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/utils"
 	"strings"
 	"time"
@@ -58,12 +61,18 @@ func emailTable(source string) (string, error) {
 	return "", utils.ErrBadRequest
 }
 
-func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, source string, id string) error {
+// RetryCustomerEmail requeues one failed email and records who asked.
+func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, source string, id string, actorID string) error {
 	table, err := emailTable(source)
 	if err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE `+table+` SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW(),expires_at=NOW()+INTERVAL '90 days',rendered_subject=NULL,rendered_html=NULL WHERE id=$1 AND business_id=$2 AND status='failed'`, id, business)
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE `+table+` SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW(),expires_at=NOW()+INTERVAL '90 days',rendered_subject=NULL,rendered_html=NULL WHERE id=$1 AND business_id=$2 AND (status='failed' OR (status='cancelled' AND last_error='recipient_suppressed'))`, id, business)
 	if err != nil {
 		return err
 	}
@@ -74,7 +83,11 @@ func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, sourc
 	if n != 1 {
 		return fmt.Errorf("%w: hanya email gagal yang dapat dicoba ulang", utils.ErrConflict)
 	}
-	return nil
+	entry := audit.Entry(business, actorID, "retry_customer_email", "email", id, nil, models.JSONMap{"source": source})
+	if err = audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *InvoiceService) CustomerEmailPreview(ctx context.Context, business, source string, id string) (string, string, error) {
@@ -94,4 +107,40 @@ func (s *InvoiceService) CustomerEmailPreview(ctx context.Context, business, sou
 		return "", "", fmt.Errorf("%w: preview tersedia setelah email diproses", utils.ErrConflict)
 	}
 	return subject.String, body.String, nil
+}
+
+// LiftSuppression allows email again to the recipient of one delivery after
+// a permanent bounce or a manual block (for example once the customer fixed
+// their mailbox). Complaints are never lifted by a business.
+func (s *InvoiceService) LiftSuppression(ctx context.Context, business, source, id, actorID string) error {
+	table, err := emailTable(source)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var recipient string
+	err = tx.GetContext(ctx, &recipient, `SELECT recipient FROM `+table+` WHERE id=$1 AND business_id=$2`, id, business)
+	if errors.Is(err, sql.ErrNoRows) {
+		return utils.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var reason string
+	err = tx.GetContext(ctx, &reason, `DELETE FROM email_suppressions WHERE email=lower(btrim($1)) AND reason IN ('bounce','manual') RETURNING reason`, recipient)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: alamat tidak sedang diblokir atau diblokir karena laporan spam", utils.ErrConflict)
+	}
+	if err != nil {
+		return err
+	}
+	entry := audit.Entry(business, actorID, "remove_email_suppression", "email", id, models.JSONMap{"email": recipient, "reason": reason}, nil)
+	if err = audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

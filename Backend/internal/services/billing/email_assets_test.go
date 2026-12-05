@@ -1,58 +1,58 @@
 package billing
 
 import (
-	"bytes"
-	"encoding/base64"
 	"encoding/json"
-	"image"
-	"image/png"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"pay-langgan/internal/config"
-	"pay-langgan/internal/models"
 )
 
-func TestInvoiceEmailPublicLogoStorage(t *testing.T) {
-	var imageData bytes.Buffer
-	if err := png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 40, 80))); err != nil {
+func preparedLogo(t *testing.T, raw json.RawMessage, cfg *config.Config) (string, string) {
+	t.Helper()
+	prepared, warning, err := PrepareInvoiceEmailAppearance(raw, cfg)
+	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(map[string]string{"logo_url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(imageData.Bytes()), "footer_note": "Saved footer"})
-	cfg := &config.Config{InvoiceAssetDir: t.TempDir()}
-	prepared, warning, err := PrepareInvoiceEmailAppearance(raw, cfg)
-	if err != nil || warning == "" {
-		t.Fatalf("unconfigured storage: %s %v", warning, err)
-	}
-	_, html, _, err := RenderInvoiceEmail(&models.InvoiceDetailResponse{}, "Kelana", prepared, "")
-	if err != nil || strings.Contains(html, "<img") || !strings.Contains(html, "Kelana") {
-		t.Fatal("missing-URL fallback", err)
-	}
-	cfg.PublicAssetURL = "https://assets.paylanggan.example/public-assets/invoice-logos"
-	prepared, warning, err = PrepareInvoiceEmailAppearance(raw, cfg)
-	if err != nil || warning != "" {
-		t.Fatalf("public logo: %s %v", warning, err)
-	}
 	var a EmailAppearance
-	_ = json.Unmarshal(prepared, &a)
-	if !strings.HasPrefix(a.Logo, cfg.PublicAssetURL+"/") || !strings.HasSuffix(a.Logo, ".png") || a.LogoWidth != 35 || a.LogoHeight != 70 {
-		t.Fatalf("logo URL/size: %+v", a)
+	if err = json.Unmarshal(prepared, &a); err != nil {
+		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(cfg.InvoiceAssetDir, filepath.Base(a.Logo)))
-	if err != nil || !bytes.Equal(data, imageData.Bytes()) {
-		t.Fatal("stored bytes differ", err)
+	return a.Logo, warning
+}
+
+func TestPrepareAppearanceNeverStoresLegacyLogos(t *testing.T) {
+	cfg := &config.Config{PublicAssetURL: "https://assets.paylanggan.example"}
+	logo, warning := preparedLogo(t, json.RawMessage(`{"logo_url":"data:image/png;base64,AA==","footer_note":"Saved"}`), cfg)
+	if logo != "" || warning != logoWarningLegacy {
+		t.Fatalf("legacy logo: %q %q", logo, warning)
 	}
-	_, html, _, err = RenderInvoiceEmail(&models.InvoiceDetailResponse{}, "Kelana", prepared, "")
-	if err != nil || !strings.Contains(html, `width="35" height="70" style="display:block`) || strings.Contains(html, "data:image") || !strings.Contains(html, "Saved footer") {
-		t.Fatal("email rendering", err)
+	logo, warning = preparedLogo(t, json.RawMessage(`{"logo_url":"https://assets.paylanggan.example/logos/b/abc.png"}`), cfg)
+	if logo != "https://assets.paylanggan.example/logos/b/abc.png" || warning != "" {
+		t.Fatalf("stored logo: %q %q", logo, warning)
 	}
-	// A snapshot containing the resolved URL is unchanged by future base changes.
-	cfg.PublicAssetURL = "https://new.paylanggan.example/logos"
-	next, _, err := PrepareInvoiceEmailAppearance(prepared, cfg)
-	if err != nil || !bytes.Equal(prepared, next) {
-		t.Fatal("preview changed a saved logo URL", err)
+	logo, warning = preparedLogo(t, json.RawMessage(`{"logo_url":"http://cdn.example/logo.png"}`), cfg)
+	if logo != "" || warning != logoWarningURL {
+		t.Fatalf("http logo: %q %q", logo, warning)
+	}
+	raw := json.RawMessage(`{"footer_note":"x"}`)
+	if prepared, warning, err := PrepareInvoiceEmailAppearance(raw, cfg); err != nil || warning != "" || string(prepared) != string(raw) {
+		t.Fatal("appearance without logo must be unchanged")
+	}
+}
+
+func TestLocalAssetsOnlyInPreviewMode(t *testing.T) {
+	value := "http://localhost:8080/public-assets/logos/b/abc.png"
+	cfg := &config.Config{PublicAssetURL: "http://localhost:8080/public-assets", EmailDeliveryMode: "preview"}
+	if !emailLogoAllowed(value, cfg) {
+		t.Fatal("local asset rejected in preview mode")
+	}
+	cfg.EmailDeliveryMode = "smtp"
+	if emailLogoAllowed(value, cfg) {
+		t.Fatal("local asset accepted for real emails")
+	}
+	cfg.EmailDeliveryMode = "preview"
+	if emailLogoAllowed("http://localhost:8080/other/abc.png", cfg) {
+		t.Fatal("asset outside PUBLIC_ASSET_URL accepted")
 	}
 }
 

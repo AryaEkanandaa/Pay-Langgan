@@ -3,75 +3,111 @@ package portal
 import (
 	"context"
 	"crypto/hmac"
-	"database/sql"
-	"errors"
+	"encoding/json"
 	"fmt"
-	"html"
-	"os"
-	"path/filepath"
+
+	"pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/delivery"
+	"pay-langgan/internal/services/emailrender"
 	"pay-langgan/internal/services/mailer"
 )
 
+// linkMinutes is the lifetime of a portal sign-in link (see RequestLink).
+const linkMinutes = 15
+
+type portalEmailJob struct {
+	ID        string `db:"id"`
+	Recipient string `db:"recipient"`
+	Nonce     []byte `db:"nonce"`
+	Hash      []byte `db:"token_hash"`
+	Attempts  int    `db:"attempts"`
+	SiteID    string `db:"site_id"`
+}
+
+// RunEmailBatch sends up to 20 queued portal sign-in links.
 func (s *Service) RunEmailBatch(ctx context.Context) error {
 	if s.cfg.EmailDeliveryMode == "disabled" {
 		return nil
 	}
-	base, e := s.baseURL()
-	if e != nil {
-		return e
+	base, err := s.baseURL()
+	if err != nil {
+		return err
 	}
-	_, e = s.db.ExecContext(ctx, `UPDATE customer_portal_requests r SET status='cancelled',nonce=NULL WHERE status IN ('queued','sending') AND (used_at IS NOT NULL OR expires_at<=NOW() OR NOT EXISTS(SELECT 1 FROM merchant_embed_sites es JOIN businesses b ON b.id=es.business_id JOIN customers c ON c.business_id=b.id WHERE es.id=r.site_id AND es.revoked_at IS NULL AND b.status='active' AND NOT b.deleted AND lower(trim(c.email))=r.recipient));
- UPDATE customer_portal_requests SET status='failed',nonce=NULL WHERE status IN ('queued','sending') AND attempts>=3 AND next_attempt_at<=NOW();
- DELETE FROM customer_portal_sessions WHERE expires_at<=NOW();
- DELETE FROM portal_checkout_access WHERE expires_at<=NOW();
- DELETE FROM customer_portal_requests WHERE expires_at<NOW()-INTERVAL '30 days'`)
-	if e != nil {
-		return e
+	spec := delivery.PortalLinks
+	// A link whose site was revoked, whose business stopped, or whose
+	// customer no longer matches is not sent.
+	if _, err = s.db.ExecContext(ctx, `UPDATE customer_portal_requests r SET status='cancelled',nonce=NULL,last_error='link_not_applicable'
+ WHERE status IN ('queued','sending') AND next_attempt_at<=NOW() AND (used_at IS NOT NULL OR NOT EXISTS(
+ SELECT 1 FROM merchant_embed_sites es JOIN businesses b ON b.id=es.business_id JOIN customers c ON c.business_id=b.id
+ WHERE es.id=r.site_id AND es.revoked_at IS NULL AND b.status='active' AND NOT b.deleted AND lower(trim(c.email))=r.recipient))`); err != nil {
+		return err
 	}
-	for i := 0; i < 20; i++ {
-		var job struct {
-			ID        string `db:"id"`
-			Recipient string `db:"recipient"`
-			Nonce     []byte `db:"nonce"`
-			Hash      []byte `db:"token_hash"`
-			Attempts  int    `db:"attempts"`
-			Site      string `db:"public_id"`
-			Business  string `db:"name"`
+	if err = delivery.Expire(ctx, s.db, spec, "cancelled"); err != nil {
+		return err
+	}
+	if err = delivery.Sweep(ctx, s.db, spec); err != nil {
+		return err
+	}
+	for _, query := range []string{
+		`DELETE FROM customer_portal_sessions WHERE expires_at<=NOW()`,
+		`DELETE FROM portal_checkout_access WHERE expires_at<=NOW()`,
+		`DELETE FROM customer_portal_requests WHERE expires_at<NOW()-INTERVAL '30 days'`,
+	} {
+		if _, err = s.db.ExecContext(ctx, query); err != nil {
+			return err
 		}
-		e = s.db.GetContext(ctx, &job, `WITH claimed AS (UPDATE customer_portal_requests SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=(SELECT id FROM customer_portal_requests WHERE status IN ('queued','sending') AND used_at IS NULL AND expires_at>NOW() AND attempts<3 AND next_attempt_at<=NOW() ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *) SELECT r.id,r.recipient,r.nonce,r.token_hash,r.attempts,es.public_id,b.name FROM claimed r JOIN merchant_embed_sites es ON es.id=r.site_id JOIN businesses b ON b.id=es.business_id`)
-		if errors.Is(e, sql.ErrNoRows) {
-			return nil
+	}
+	for count := 0; count < 20 && ctx.Err() == nil; count++ {
+		var job portalEmailJob
+		ok, err := delivery.Claim(ctx, s.db, spec, "id,recipient,nonce,token_hash,attempts,site_id", &job)
+		if err != nil || !ok {
+			return err
 		}
-		if e != nil {
-			return e
-		}
-		token := magicToken(s.cfg.JWTSecret, job.Nonce)
-		status := "sent"
-		if len(job.Nonce) != 32 || !hmac.Equal(tokenHash(token), job.Hash) {
-			status = "failed"
-		} else {
-			link := base + "/portal/" + job.Site + "#token=" + token
-			body := `<!doctype html><html lang="id"><head><meta charset="utf-8"></head><body style="background:#f0f3fb;padding:24px;font-family:Arial,sans-serif;color:#172033"><main style="max-width:520px;background:white;padding:32px;margin:auto;border-radius:16px;border-top:4px solid #3654ff"><h2>PayLanggan</h2><h1 style="font-size:24px">Portal pelanggan ` + html.EscapeString(job.Business) + `</h1><p>Lihat langganan, invoice, dan lanjutkan pembayaran Anda.</p><p><a href="` + html.EscapeString(link) + `" style="display:inline-block;background:#3654ff;color:white;padding:14px 24px;border-radius:24px;text-decoration:none">Masuk ke portal pelanggan</a></p><p>Tautan berlaku 15 menit sejak permintaan dan hanya dapat digunakan sekali. Jangan bagikan tautan ini.</p><p>Jika Anda tidak meminta tautan ini, abaikan email ini.</p><p style="word-break:break-all;font-size:12px">` + html.EscapeString(link) + `</p></main></body></html>`
-			if s.cfg.EmailDeliveryMode == "preview" {
-				status = "previewed"
-				e = os.MkdirAll(s.cfg.EmailPreviewDir, 0700)
-				if e == nil {
-					e = os.WriteFile(filepath.Join(s.cfg.EmailPreviewDir, fmt.Sprintf("portal-%s.html", job.ID)), []byte(body), 0600)
-				}
-			} else {
-				e = mailer.Send(ctx, s.cfg, job.Recipient, "", "Tautan portal pelanggan", body, fmt.Sprintf("portal-%s", job.ID))
-			}
-			if e != nil {
-				status = "queued"
-				if job.Attempts >= 3 {
-					status = "failed"
-				}
-			}
-		}
-		_, e = s.db.ExecContext(ctx, `UPDATE customer_portal_requests SET status=$1::varchar,nonce=CASE WHEN $1::varchar IN ('sent','previewed','failed') THEN NULL ELSE nonce END WHERE id=$2 AND status='sending' AND attempts=$3`, status, job.ID, job.Attempts)
-		if e != nil {
-			return e
+		if err = s.deliverPortalLink(ctx, base, &job); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func (s *Service) deliverPortalLink(ctx context.Context, base string, job *portalEmailJob) error {
+	spec := delivery.PortalLinks
+	retry := func(cause error) error {
+		_, err := delivery.Retry(ctx, s.db, spec, job.ID, job.Attempts, cause)
+		return err
+	}
+	token := magicToken(s.cfg.JWTSecret, job.Nonce)
+	if len(job.Nonce) != 32 || !hmac.Equal(tokenHash(token), job.Hash) {
+		return retry(delivery.Permanent("token_invalid", fmt.Errorf("portal link nonce does not match its hash")))
+	}
+	if suppressed, err := delivery.Suppressed(ctx, s.db, job.Recipient); err != nil {
+		return retry(err)
+	} else if suppressed {
+		return delivery.Cancel(ctx, s.db, spec, job.ID, job.Attempts, "recipient_suppressed")
+	}
+	var site struct {
+		PublicID string          `db:"public_id"`
+		Business string          `db:"name"`
+		Settings json.RawMessage `db:"settings"`
+	}
+	if err := s.db.GetContext(ctx, &site, `SELECT es.public_id,b.name,COALESCE(b.meta->'invoice','{}'::jsonb) AS settings
+ FROM merchant_embed_sites es JOIN businesses b ON b.id=es.business_id WHERE es.id=$1`, job.SiteID); err != nil {
+		return retry(err)
+	}
+	link := base + "/portal/" + site.PublicID + "#token=" + token
+	rendered, err := emailrender.AccessLink(ctx, s.cfg, "portal-link", billing.EmailBrand(s.cfg, site.Business, site.Settings), job.Recipient, link, linkMinutes)
+	if err != nil {
+		return retry(err)
+	}
+	if ctx.Err() != nil {
+		return delivery.Release(ctx, s.db, spec, job.ID, job.Attempts)
+	}
+	status, err := delivery.Send(ctx, s.cfg, fmt.Sprintf("portal-%s.html", job.ID), mailer.Message{
+		To: job.Recipient, Subject: rendered.Subject, HTML: rendered.HTML, Text: rendered.Text,
+		MessageID: "portal-" + job.ID, FromName: delivery.SenderName(s.cfg, site.Business),
+	})
+	if err != nil {
+		return retry(err)
+	}
+	return delivery.Finish(ctx, s.db, spec, job.ID, job.Attempts, status)
 }

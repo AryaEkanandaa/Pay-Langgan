@@ -13,6 +13,7 @@ import (
 	"github.com/lib/pq"
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
+	billingrepo "pay-langgan/internal/repositories/billing"
 )
 
 // Run with REVENUE_INTEGRATION=1 against a local PostgreSQL instance.
@@ -93,5 +94,47 @@ func TestDashboardAggregatesPostgres(t *testing.T) {
 	platform, err := repo.PlatformSummary()
 	if err != nil || platform.ActiveBusinesses != 1 || platform.PastDueBusinesses != 1 || platform.RevenueThisMonth != 300000 || platform.OutstandingAmount != 300000 {
 		t.Fatalf("platform summary = %+v, err = %v", platform, err)
+	}
+
+	// A manual payment is stored in UTC even when the session time zone is
+	// not UTC (older code wrote the session's local time).
+	tx, err := db.Beginx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(`SET LOCAL TimeZone='Asia/Kuala_Lumpur'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := billingrepo.NewInvoiceRepository(db).MarkPaid(tx, "00000000-0000-4000-8000-000000000002", "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2"); err != nil || !ok {
+		t.Fatalf("mark paid ok=%v err=%v", ok, err)
+	}
+	var drift float64
+	if err = tx.Get(&drift, `SELECT ABS(EXTRACT(EPOCH FROM p.paid_at-(NOW() AT TIME ZONE 'UTC')))+ABS(EXTRACT(EPOCH FROM i.paid_at-(NOW() AT TIME ZONE 'UTC')))
+ FROM payments p JOIN invoices i ON i.id=p.invoice_id WHERE p.invoice_id='00000000-0000-4000-8000-000000000002' AND p.provider='manual'`); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if drift > 60 {
+		t.Fatalf("manual payment written %v seconds away from UTC now", drift)
+	}
+
+	// A payment at 23:30 UTC on the last day of the month belongs to that
+	// month in UTC and to the next month for a business in UTC+7.
+	if _, err = db.Exec(`
+ INSERT INTO invoices(id,subscription_id,invoice_number,amount,status,due_date,paid_at) VALUES
+  ('00000000-0000-4000-8000-000000000009','00000000-0000-4000-8000-000000000001','ONE-MONTH-END',50000,'paid','2026-11-30 00:00','2026-11-30 23:30');
+ INSERT INTO payments(id,invoice_id,provider,amount,status,paid_at,created_at) VALUES
+  ('00000000-0000-4000-8000-000000000009','00000000-0000-4000-8000-000000000009','manual',50000,'success','2026-11-30 23:30','2026-11-30 23:30');`); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for zone, month := range map[string]string{"UTC": "2026-11-01", "Asia/Jakarta": "2026-12-01"} {
+		points, err := repo.RangeSeries("88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2", start, end, zone, "month", false)
+		if err != nil || len(points) != 1 || points[0].Date != month || points[0].Revenue != 50000 {
+			t.Fatalf("month-end payment in %s = %+v, err = %v; want %s", zone, points, err, month)
+		}
 	}
 }

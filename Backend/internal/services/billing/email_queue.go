@@ -6,9 +6,12 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jmoiron/sqlx"
 	"net/mail"
+	"pay-langgan/internal/models"
+	audit "pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/utils"
 	"time"
 )
@@ -54,12 +57,15 @@ func queueInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string, manua
 		return err
 	}
 	token := base64.RawURLEncoding.EncodeToString(bytes)
-	_, err = tx.ExecContext(ctx, `INSERT INTO invoice_email_deliveries(invoice_id,business_id,business_name,customer_name,recipient,settings,public_token) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(invoice_id) DO UPDATE SET status='queued',attempts=0,last_error=NULL,rendered_subject=NULL,rendered_html=NULL,next_attempt_at=NOW(),business_name=EXCLUDED.business_name,customer_name=EXCLUDED.customer_name,recipient=EXCLUDED.recipient,settings=EXCLUDED.settings,public_token=EXCLUDED.public_token,expires_at=NOW()+INTERVAL '90 days' WHERE invoice_email_deliveries.status IN ('failed','previewed')`, invoiceID, owner.BusinessID, owner.BusinessName, owner.CustomerName, owner.Recipient, string(owner.Settings), token)
+	_, err = tx.ExecContext(ctx, `INSERT INTO invoice_email_deliveries(invoice_id,business_id,business_name,customer_name,recipient,settings,public_token) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(invoice_id) DO UPDATE SET status='queued',attempts=0,last_error=NULL,rendered_subject=NULL,rendered_html=NULL,next_attempt_at=NOW(),business_name=EXCLUDED.business_name,customer_name=EXCLUDED.customer_name,recipient=EXCLUDED.recipient,settings=EXCLUDED.settings,public_token=EXCLUDED.public_token,expires_at=NOW()+INTERVAL '90 days' WHERE invoice_email_deliveries.status IN ('failed','previewed','cancelled')`, invoiceID, owner.BusinessID, owner.BusinessName, owner.CustomerName, owner.Recipient, string(owner.Settings), token)
 	return err
 }
 
-func (s *InvoiceService) QueueEmail(ctx context.Context, id string, businessID string) (*InvoiceEmailStatus, error) {
-	if _, err := s.GetDetail(id, businessID); err != nil {
+// QueueEmail (re)queues the invoice email of a pending invoice. actorID is
+// the user who asked for it and is recorded in the audit log.
+func (s *InvoiceService) QueueEmail(ctx context.Context, id string, businessID string, actorID string) (*InvoiceEmailStatus, error) {
+	inv, err := s.GetDetail(id, businessID)
+	if err != nil {
 		return nil, err
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
@@ -67,11 +73,22 @@ func (s *InvoiceService) QueueEmail(ctx context.Context, id string, businessID s
 		return nil, err
 	}
 	defer tx.Rollback()
-	// Serialize requests for the same invoice and protect against duplicate clicks.
-	if _, err = tx.ExecContext(ctx, `SELECT id FROM invoices WHERE id=$1 FOR UPDATE`, id); err != nil {
+	// Ownership was checked by GetDetail. Serialize requests for the same
+	// invoice and protect against duplicate clicks.
+	var status string
+	if err = tx.GetContext(ctx, &status, `SELECT status FROM invoices WHERE id=$1 FOR UPDATE`, id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, utils.ErrNotFound
+		}
 		return nil, err
 	}
+	if status != "pending" {
+		return nil, ErrInvoiceNotPending
+	}
 	if err = queueInvoiceEmail(ctx, tx, id, true); err != nil {
+		return nil, err
+	}
+	if err = audit.Record(ctx, tx, audit.Entry(businessID, actorID, "queue_invoice_email", "invoice", id, nil, models.JSONMap{"number": inv.InvoiceNumber})); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {

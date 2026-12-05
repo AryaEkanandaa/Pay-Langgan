@@ -49,7 +49,7 @@ func TestSchedulerSequentialAndContinuesAfterFailures(t *testing.T) {
 		if len(starts) != 4 || starts[1].Sub(starts[0]) != 7*time.Second || starts[2].Sub(starts[1]) != 2*time.Second {
 			t.Fatalf("unexpected scheduling: %v", starts)
 		}
-		for _, event := range []string{"billing_batch_failed", "billing_batch_partial", "billing_subscription_failed", "billing_batch_completed", "billing_worker_stopped"} {
+		for _, event := range []string{"worker_job_failed", "billing_batch_partial", "billing_subscription_failed", "worker_job_completed", "worker_job_stopped"} {
 			if !strings.Contains(logs.String(), event) {
 				t.Fatalf("missing log %s", event)
 			}

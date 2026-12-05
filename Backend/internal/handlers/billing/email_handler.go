@@ -10,6 +10,7 @@ import (
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/middlewares"
 	svc "pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/delivery"
 	payment "pay-langgan/internal/services/payment"
 	"pay-langgan/internal/utils"
 	"strings"
@@ -35,7 +36,7 @@ func (h *EmailHandler) AppearancePreview(c echo.Context) error {
 	if request.Kind == "" {
 		request.Kind = "invoice_issued"
 	}
-	if request.Kind != "invoice_issued" && request.Kind != "payment_succeeded" {
+	if !svc.ValidPreviewKind(request.Kind) {
 		return utils.BadRequest(c, "Jenis preview tidak valid.")
 	}
 	var name string
@@ -43,8 +44,11 @@ func (h *EmailHandler) AppearancePreview(c echo.Context) error {
 	if err := h.Invoice.EmailSettings(c.Request().Context(), middlewares.GetBusinessID(c), &name, &ignored); err != nil {
 		return emailError(c, err)
 	}
-	preview, err := svc.PreviewInvoiceAppearance(name, request.Settings, request.Kind, h.Config, time.Now().UTC())
+	preview, err := svc.PreviewInvoiceAppearance(c.Request().Context(), name, request.Settings, request.Kind, h.Config, time.Now().UTC())
 	if err != nil {
+		if rendererDown(err) {
+			return rendererUnavailable(c)
+		}
 		return utils.BadRequest(c, "Preview belum dapat dibuat. Periksa pengaturan invoice.")
 	}
 	return utils.Success(c, "Invoice appearance preview", preview)
@@ -70,21 +74,43 @@ func (h *EmailHandler) Queue(c echo.Context) error {
 	if e != nil {
 		return utils.BadRequest(c, "invalid invoice id")
 	}
-	result, e := h.Invoice.QueueEmail(c.Request().Context(), id, middlewares.GetBusinessID(c))
+	result, e := h.Invoice.QueueEmail(c.Request().Context(), id, middlewares.GetBusinessID(c), middlewares.GetUserID(c))
 	if e != nil {
 		return emailError(c, e)
 	}
 	return utils.Success(c, "Invoice email queued", map[string]interface{}{"delivery": result, "mode": h.Config.EmailDeliveryMode})
 }
+
+// rendererDown reports whether the React email renderer could not be reached.
+func rendererDown(e error) bool {
+	code, _ := delivery.Classify(e)
+	return code == "renderer_unavailable"
+}
+
+func rendererUnavailable(c echo.Context) error {
+	return utils.Error(c, http.StatusServiceUnavailable, "Layanan render email belum berjalan. Coba lagi beberapa saat lagi.")
+}
+
 func emailError(c echo.Context, e error) error {
 	if errors.Is(e, utils.ErrNotFound) {
 		return utils.NotFound(c, "invoice not found")
+	}
+	if errors.Is(e, svc.ErrInvoiceNotPending) {
+		return utils.Conflict(c, "Invoice sudah lunas atau dibatalkan, jadi email tagihan tidak dikirim.")
+	}
+	if rendererDown(e) {
+		return rendererUnavailable(c)
 	}
 	if errors.Is(e, utils.ErrBadRequest) {
 		return utils.BadRequest(c, "Alamat email pelanggan belum diisi atau tidak valid.")
 	}
 	return utils.InternalError(c, "Gagal memproses email invoice.")
 }
+
+// previewLink stands in for the customer's invoice link in dashboard
+// previews, so a preview never exposes a live bearer token.
+const previewLink = "https://paylanggan.example/invoice-contoh"
+
 func (h *EmailHandler) Preview(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	id, e := utils.ParseID(c.Param("id"))
@@ -110,16 +136,11 @@ func (h *EmailHandler) Preview(c echo.Context) error {
 	if inv.CustomerEmail != nil {
 		recipient = *inv.CustomerEmail
 	}
-	var subject, body string
-	if h.Config.EmailRendererURL != "" {
-		subject, body, _, e = svc.RenderReactInvoicePreview(c.Request().Context(), h.Config, inv, name, recipient, prepared)
-	} else {
-		subject, body, _, e = svc.RenderInvoiceEmail(inv, name, prepared, "")
-	}
+	rendered, e := svc.RenderInvoiceEmail(c.Request().Context(), h.Config, svc.KindInvoiceIssued, inv, name, recipient, prepared, previewLink, svc.InvoiceRenderOptions{})
 	if e != nil {
 		return emailError(c, e)
 	}
-	return utils.Success(c, "Email preview", map[string]string{"subject": subject, "html": body, "logo_warning": warning})
+	return utils.Success(c, "Email preview", map[string]string{"subject": rendered.Subject, "html": rendered.HTML, "logo_warning": warning})
 }
 func (h *EmailHandler) Public(c echo.Context) error {
 	id, biz, raw, e := h.Invoice.PublicEmailInvoice(c.Request().Context(), c.Param("token"))
@@ -139,35 +160,22 @@ func (h *EmailHandler) Public(c echo.Context) error {
 	if e != nil {
 		return emailError(c, e)
 	}
+	// The token was just resolved to a delivery, so it is a plain base64url
+	// value; it is escaped anyway because it ends up in HTML attributes.
 	token := html.EscapeString(c.Param("token"))
-	checkoutPath := ""
+	actions := map[string]string{"downloadPath": "/api/v1/invoice-emails/" + token + "/download"}
 	if inv.Status == "pending" {
-		checkoutPath = "/api/v1/invoice-emails/" + token + "/checkout"
+		actions["checkoutPath"] = "/api/v1/invoice-emails/" + token + "/checkout"
 	}
-	downloadPath := "/api/v1/invoice-emails/" + token + "/download"
-	var body string
-	if h.Config.EmailRendererURL != "" {
-		_, body, _, e = svc.RenderReactPublicInvoice(c.Request().Context(), h.Config, inv, name,
-			func() string {
-				if inv.CustomerEmail != nil {
-					return *inv.CustomerEmail
-				}
-				return ""
-			}(), prepared, checkoutPath, downloadPath)
-	} else {
-		_, body, _, e = svc.RenderInvoiceEmail(inv, name, prepared, "")
+	recipient := ""
+	if inv.CustomerEmail != nil {
+		recipient = *inv.CustomerEmail
 	}
+	rendered, e := svc.RenderInvoiceEmail(c.Request().Context(), h.Config, svc.KindInvoiceIssued, inv, name, recipient, prepared, "", svc.InvoiceRenderOptions{PublicActions: actions})
 	if e != nil {
 		return emailError(c, e)
 	}
-	if h.Config.EmailRendererURL == "" {
-		actions := "<section style=\"margin-top:26px\">"
-		if checkoutPath != "" {
-			actions += `<form method="post" action="` + checkoutPath + `" style="margin:0 0 12px"><button type="submit" style="background:#3654ff;color:white;padding:13px 20px;border:0;border-radius:9px;cursor:pointer;font:700 13px Arial,sans-serif">Lanjut ke pembayaran</button></form>`
-		}
-		actions += `<a href="` + downloadPath + `" style="display:inline-block;color:#2442a3;padding:12px 20px;border:1px solid #cbd5e1;border-radius:9px;text-decoration:none;font:700 13px Arial,sans-serif">Unduh PDF</a></section>`
-		body = strings.Replace(body, "</main>", actions+"</main>", 1)
-	}
+	body := rendered.HTML
 	c.Response().Header().Set("Cache-Control", "no-store")
 	c.Response().Header().Set("Referrer-Policy", "no-referrer")
 	c.Response().Header().Set("Content-Security-Policy", "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")

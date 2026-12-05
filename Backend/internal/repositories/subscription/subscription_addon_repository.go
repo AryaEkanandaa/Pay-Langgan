@@ -31,7 +31,7 @@ func (r *SubscriptionAddOnRepository) Upsert(tx *sqlx.Tx, item *models.Subscript
 	}
 
 	query = `INSERT INTO subscription_add_ons (subscription_id, add_on_id, quantity, created_at)
-		VALUES ($1, $2, $3, NOW())
+		VALUES ($1, $2, $3, (NOW() AT TIME ZONE 'UTC'))
 		RETURNING id, created_at`
 	err = tx.QueryRow(query, item.SubscriptionID, item.AddOnID, item.Quantity).
 		Scan(&item.ID, &item.CreatedAt)

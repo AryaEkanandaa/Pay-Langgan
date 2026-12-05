@@ -86,12 +86,12 @@ func (r *UserRepository) ChangeMember(ctx context.Context, businessID, actorID, 
 	action := "change_user_role"
 	if change.Deactivate {
 		action = "deactivate_user"
-		err = tx.GetContext(ctx, &target.DeactivatedAt, `UPDATE users SET deactivated_at=NOW(), password_version=password_version+1, updated_at=NOW()
+		err = tx.GetContext(ctx, &target.DeactivatedAt, `UPDATE users SET deactivated_at=NOW(), password_version=password_version+1, updated_at=(NOW() AT TIME ZONE 'UTC')
 			WHERE id=$1 AND business_id=$2 RETURNING deactivated_at`, targetID, businessID)
 		newValue["role"] = target.Role
 		newValue["active"] = false
 	} else {
-		_, err = tx.ExecContext(ctx, `UPDATE users SET role=$1, password_version=password_version+1, updated_at=NOW()
+		_, err = tx.ExecContext(ctx, `UPDATE users SET role=$1, password_version=password_version+1, updated_at=(NOW() AT TIME ZONE 'UTC')
 			WHERE id=$2 AND business_id=$3`, change.Role, targetID, businessID)
 		target.Role = change.Role
 		newValue["role"] = change.Role
@@ -141,7 +141,7 @@ func (r *UserRepository) FindAllByBusinessID(businessID string) ([]models.User, 
 
 func (r *UserRepository) Create(user *models.User) error {
 	query := `INSERT INTO users (business_id, name, email, password, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+		VALUES ($1, $2, $3, $4, $5, (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'))
 		RETURNING id, created_at, updated_at`
 	if err := r.db.QueryRow(query, user.BusinessID, user.Name, user.Email, user.Password, user.Role).
 		Scan(&user.ID, &user.CreatedAt, &user.UpdatedAt); err != nil {

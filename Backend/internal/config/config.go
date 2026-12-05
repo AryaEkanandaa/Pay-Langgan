@@ -12,6 +12,18 @@ import (
 type Config struct {
 	PublicAssetURL    string
 	InvoiceAssetDir   string
+	AssetStorage      string
+	AssetLocalDir     string
+	S3Endpoint        string
+	S3Region          string
+	S3Bucket          string
+	S3AccessKeyID     string
+	S3SecretAccessKey string
+	S3Insecure        bool
+	MailFromName      string
+	// SESTopicARN is the SNS topic that delivers SES bounce and complaint
+	// notifications; webhooks from any other topic are rejected.
+	SESTopicARN       string
 	EmailDeliveryMode string
 	EmailPreviewDir   string
 	EmailRendererURL  string
@@ -75,6 +87,16 @@ func Load() *Config {
 	return &Config{
 		PublicAssetURL:    getEnv("PUBLIC_ASSET_URL", ""),
 		InvoiceAssetDir:   getEnv("INVOICE_ASSET_DIR", "./storage/invoice-logos"),
+		AssetStorage:      getEnv("ASSET_STORAGE", "local"),
+		AssetLocalDir:     getEnv("ASSET_LOCAL_DIR", "./storage/assets"),
+		S3Endpoint:        getEnv("S3_ENDPOINT", ""),
+		S3Region:          getEnv("S3_REGION", ""),
+		S3Bucket:          getEnv("S3_BUCKET", ""),
+		S3AccessKeyID:     getEnv("S3_ACCESS_KEY_ID", ""),
+		S3SecretAccessKey: getEnv("S3_SECRET_ACCESS_KEY", ""),
+		S3Insecure:        getBool("S3_INSECURE", false),
+		MailFromName:      getEnv("MAIL_FROM_NAME", "PayLanggan"),
+		SESTopicARN:       getEnv("SES_SNS_TOPIC_ARN", ""),
 		EmailDeliveryMode: getEnv("EMAIL_DELIVERY_MODE", "disabled"),
 		EmailPreviewDir:   getEnv("EMAIL_PREVIEW_DIR", "../.tmp/email-preview"),
 		EmailRendererURL:  getEnv("EMAIL_RENDERER_URL", ""),

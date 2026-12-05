@@ -8,6 +8,8 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"pay-langgan/internal/database"
+	"pay-langgan/internal/models"
+	audit "pay-langgan/internal/repositories/audit"
 	billingrepo "pay-langgan/internal/repositories/billing"
 )
 
@@ -121,11 +123,13 @@ func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []s
 	if err != nil {
 		return sub.ID, false, err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO audit_logs (business_id, action, entity_type, entity_id, new_value)
-  SELECT c.business_id, 'renew_subscription', 'subscription', s.id::text,
-   jsonb_build_object('invoice_id', $2::uuid, 'period_start', $3::text, 'period_end', $4::text)
-  FROM subscriptions s JOIN customers c ON c.id = s.customer_id WHERE s.id = $1`, sub.ID, invoice.ID, sub.Start.Format(time.RFC3339Nano), end.Format(time.RFC3339Nano))
-	if err != nil {
+	var businessID string
+	if err = tx.GetContext(ctx, &businessID, `SELECT c.business_id FROM subscriptions s JOIN customers c ON c.id = s.customer_id WHERE s.id = $1`, sub.ID); err != nil {
+		return sub.ID, false, err
+	}
+	entry := audit.Entry(businessID, "", "renew_subscription", "subscription", sub.ID, nil, models.JSONMap{
+		"invoice_id": invoice.ID, "period_start": sub.Start.Format(time.RFC3339Nano), "period_end": end.Format(time.RFC3339Nano)})
+	if err = audit.Record(ctx, tx, entry); err != nil {
 		return sub.ID, false, err
 	}
 	if err := tx.Commit(); err != nil {

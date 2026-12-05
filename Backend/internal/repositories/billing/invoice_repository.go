@@ -26,7 +26,7 @@ func (r *InvoiceRepository) Create(tx *sqlx.Tx, invoice *models.Invoice) error {
 
 func (r *InvoiceRepository) CreateContext(ctx context.Context, tx *sqlx.Tx, invoice *models.Invoice) error {
 	query := `INSERT INTO invoices (subscription_id, invoice_number, amount, status, due_date, period_start, period_end, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, (NOW() AT TIME ZONE 'UTC'))
 		RETURNING id, created_at`
 	if err := tx.QueryRowContext(ctx, query, invoice.SubscriptionID, invoice.InvoiceNumber, invoice.Amount, invoice.Status, invoice.DueDate, invoice.PeriodStart, invoice.PeriodEnd).
 		Scan(&invoice.ID, &invoice.CreatedAt); err != nil {
@@ -125,7 +125,7 @@ func (r *InvoiceRepository) MarkPaid(tx *sqlx.Tx, id string, businessID string) 
 		return 0, false, lockErr
 	}
 	query := `UPDATE invoices i
-		SET status = 'paid', paid_at = NOW()
+		SET status = 'paid', paid_at = (NOW() AT TIME ZONE 'UTC')
 		FROM subscriptions s
 		JOIN customers c ON c.id = s.customer_id
 		WHERE i.subscription_id = s.id
@@ -147,7 +147,7 @@ func (r *InvoiceRepository) MarkPaid(tx *sqlx.Tx, id string, businessID string) 
 	}
 
 	_, err := tx.Exec(`INSERT INTO payments (invoice_id, provider, amount, status, paid_at, created_at)
-		VALUES ($1, 'manual', $2, 'success', NOW(), NOW())`, id, amount)
+		VALUES ($1, 'manual', $2, 'success', (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'))`, id, amount)
 	if err != nil {
 		return 0, false, fmt.Errorf("record manual payment: %w", err)
 	}

@@ -3,18 +3,23 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
-	"os/signal"
+
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
 	repo "pay-langgan/internal/repositories/billing"
 	identityrepo "pay-langgan/internal/repositories/identity"
 	"pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/emailqueue"
 	"pay-langgan/internal/services/identity"
 	"pay-langgan/internal/services/portal"
-	"time"
+	"pay-langgan/internal/worker"
 )
 
+// email-worker drains every outgoing email queue. It stops cleanly on
+// SIGINT/SIGTERM: a message already handed to the SMTP server is recorded as
+// sent, and a claimed message that was not sent yet goes back to the queue.
 func main() {
 	cfg := config.Load()
 	if err := billing.ValidateInvoiceEmailConfig(cfg); err != nil {
@@ -25,34 +30,19 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	svc := billing.NewInvoiceService(db, repo.NewInvoiceRepository(db))
-	auth := identity.NewAuthService(identityrepo.NewAuthRepository(db), cfg)
-	customerPortal := portal.NewService(db, cfg)
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer cancel()
-	log.Printf("Invoice email worker: %s", cfg.EmailDeliveryMode)
-	for {
-		if cfg.EmailDeliveryMode != "disabled" {
-			if err := svc.QueueDueReminders(ctx, time.Now()); err != nil {
-				log.Print("Email reminder scheduling failed")
-			}
-		}
-		if err := auth.RunPasswordResetBatch(ctx); err != nil {
-			log.Print("Password reset email queue processing failed")
-		}
-		if err := customerPortal.RunEmailBatch(ctx); err != nil {
-			log.Print("Customer portal email queue processing failed")
-		}
-		if err := svc.RunEmailBatch(ctx, cfg); err != nil {
-			log.Print("Email queue processing failed")
-		}
-		if err := svc.RunCheckoutEmailBatch(ctx, cfg); err != nil {
-			log.Print("Checkout confirmation email queue processing failed")
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(5 * time.Second):
-		}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if cfg.EmailDeliveryMode == "preview" {
+		logger.Warn("email_preview_mode", "dir", cfg.EmailPreviewDir, "note", "preview files contain live links and tokens; development use only")
+	}
+	queues := emailqueue.Queues{
+		Config:   cfg,
+		Invoices: billing.NewInvoiceService(db, repo.NewInvoiceRepository(db)),
+		Auth:     identity.NewAuthService(identityrepo.NewAuthRepository(db), cfg),
+		Portal:   portal.NewService(db, cfg),
+	}
+	ctx, stop := worker.SignalContext(context.Background())
+	defer stop()
+	if err := worker.Run(ctx, logger, queues.Job()); err != nil {
+		log.Fatal(err)
 	}
 }

@@ -136,7 +136,7 @@ func (r *AddOnRepository) Create(addOn *models.AddOn, attachments []models.AddOn
 			addOn.Meta = make(models.JSONMap)
 		}
 		query := `INSERT INTO add_ons (service_id, name, price, billing_cycle, visible_in_checkout, meta, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
 		err := q.QueryRow(query, addOn.ServiceID, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.VisibleInCheckout, addOn.Meta).
 			Scan(&addOn.ID, &addOn.CreatedAt)

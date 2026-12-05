@@ -9,9 +9,11 @@ import (
 
 	audithttp "pay-langgan/internal/handlers/audit"
 	"pay-langgan/internal/handlers/billing"
+	brandinghttp "pay-langgan/internal/handlers/branding"
 	"pay-langgan/internal/handlers/catalog"
 	"pay-langgan/internal/handlers/coupon"
 	"pay-langgan/internal/handlers/customer"
+	"pay-langgan/internal/handlers/emailevents"
 	"pay-langgan/internal/handlers/identity"
 	paymenthttp "pay-langgan/internal/handlers/payment"
 	adminhttp "pay-langgan/internal/handlers/platformadmin"
@@ -40,6 +42,8 @@ type AllHandlers struct {
 	Subscription    *subscription.SubscriptionHandler
 	Invoice         *billing.InvoiceHandler
 	InvoiceEmail    *billing.EmailHandler
+	EmailEvents     *emailevents.Handler
+	Branding        *brandinghttp.Handler
 	Portal          *portalhttp.Handler
 	Checkout        *paymenthttp.CheckoutHandler
 	Merchant        *paymenthttp.MerchantIntegrationHandler
@@ -71,6 +75,8 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 		api.GET("/invoice-emails/:token", h.InvoiceEmail.Public)
 		api.GET("/invoice-emails/:token/download", h.InvoiceEmail.Download)
 		api.POST("/invoice-emails/:token/checkout", h.InvoiceEmail.Pay)
+		api.GET("/email-unsubscribe/:token", h.InvoiceEmail.UnsubscribePage)
+		api.POST("/email-unsubscribe/:token", h.InvoiceEmail.Unsubscribe)
 	}
 	api.GET("/checkout/:token", h.Checkout.Get, h.Checkout.RateLimit(false))
 	api.POST("/checkout/:token/cancel", h.Checkout.Cancel, h.Checkout.RateLimit(true))
@@ -105,6 +111,9 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	})
 	api.POST("/webhooks/business-gateways/:webhookID", h.Checkout.BusinessGatewayWebhook)
 	api.POST("/webhooks/xendit/platform-payment-sessions", h.PlatformBilling.Webhook)
+	if h.EmailEvents != nil {
+		api.POST("/webhooks/email/ses", h.EmailEvents.SES)
+	}
 
 	protected := api.Group("")
 	protected.Use(middlewares.JWTAuth(jwtSecret, func(c echo.Context) bool {

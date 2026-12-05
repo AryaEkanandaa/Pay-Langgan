@@ -35,7 +35,7 @@ frontend React di `Frontend/`, migrasi SQL di `Migrations/`. Bahasa antarmuka: I
 
 - Nama file: `Migrations/YYYY-MM-DD-NN_nama.sql` dengan penanda `-- +goose Up` / `-- +goose Down`.
   goose tidak bisa membaca nama file ini.
-- Nomor terakhir 60, jadi migrasi baru mulai dari 61.
+- Nomor terakhir 61, jadi migrasi baru mulai dari 62.
 - Database lokal dibangun ulang dengan `reset-database.bat` (`Backend/scripts/reset-database.ps1`).
 - Untuk database yang sudah berisi data, buat runner di `Backend/.tmp/<nama>-migration/main.go`
   dengan mode cek (tanpa argumen) dan `apply`, seperti `Backend/.tmp/embed-install-migration/main.go`.

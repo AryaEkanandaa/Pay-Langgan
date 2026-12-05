@@ -3,6 +3,7 @@ package database
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -19,8 +20,8 @@ type DB struct {
 
 func New(host, port, user, password, dbname, sslmode string) (*DB, error) {
 	dsn := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
-		host, port, user, password, dbname, sslmode,
+		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s options='-c TimeZone=UTC'",
+		dsnValue(host), dsnValue(port), dsnValue(user), dsnValue(password), dsnValue(dbname), dsnValue(sslmode),
 	)
 
 	db, err := sqlx.Connect("postgres", dsn)
@@ -91,8 +92,8 @@ func newScoped(host, port, user, password, dbname, sslmode, role, businessID str
 		return nil, fmt.Errorf("RLS database credentials for %s are required", role)
 	}
 	dsn := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s options='-c role=%s -c app.business_id=%s'",
-		host, port, user, password, dbname, sslmode, role, businessID,
+		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s options='-c role=%s -c app.business_id=%s -c TimeZone=UTC'",
+		dsnValue(host), dsnValue(port), dsnValue(user), dsnValue(password), dsnValue(dbname), dsnValue(sslmode), role, businessID,
 	)
 	db, err := sqlx.Connect("postgres", dsn)
 	if err != nil {
@@ -103,7 +104,7 @@ func newScoped(host, port, user, password, dbname, sslmode, role, businessID str
 	// Prepared statements live on a connection; a longer lifetime keeps their
 	// cached plans useful for longer.
 	db.SetConnMaxLifetime(30 * time.Minute)
-	var scopedID string
+	var scopedID, timeZone string
 	var superuser, bypassRLS, loginSuperuser, loginBypassRLS bool
 	err = db.QueryRow(`SELECT current_setting('app.business_id', true), r.rolsuper, r.rolbypassrls,
 		login.rolsuper, login.rolbypassrls
@@ -115,11 +116,27 @@ func newScoped(host, port, user, password, dbname, sslmode, role, businessID str
 		_ = db.Close()
 		return nil, fmt.Errorf("database scope role is not active")
 	}
+	if tzErr := db.Get(&timeZone, `SELECT current_setting('TimeZone')`); tzErr != nil || timeZone != "UTC" {
+		_ = db.Close()
+		return nil, fmt.Errorf("database session time zone must be UTC")
+	}
 	if err != nil || scopedID != businessID || superuser || bypassRLS || loginSuperuser || loginBypassRLS {
 		_ = db.Close()
 		return nil, fmt.Errorf("tenant database role must enforce RLS and retain its business scope")
 	}
 	return &DB{DB: db, stmts: newStmtCache()}, nil
+}
+
+// dsnValue quotes a value for a key/value connection string so passwords or
+// paths containing spaces, quotes or backslashes cannot change other settings.
+// TIMESTAMP columns hold UTC wall-clock time, so every pool also forces
+// TimeZone=UTC: NOW() and now() defaults then write UTC regardless of the
+// database or role default.
+func dsnValue(value string) string {
+	if value != "" && !strings.ContainsAny(value, " '\\\t\r\n") {
+		return value
+	}
+	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value) + "'"
 }
 
 // scopeIDPattern limits a business id to characters that are safe inside the

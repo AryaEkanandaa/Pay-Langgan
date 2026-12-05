@@ -23,6 +23,27 @@ describe('activity sentences', () => {
     expect(activityGroupOf('delete_plan')).toBe('catalog')
   })
 
+  it('describes email, autopay, renewal and logo actions', () => {
+    const system = (action: string, next: Record<string, unknown> = {}, prev: Record<string, unknown> = {}) => {
+      const item = entry(action, next, prev, null)
+      return `${activityActor(item)} ${activityDescription(item)}`
+    }
+    expect(system('renew_subscription')).toBe('Sistem memperpanjang sebuah langganan')
+    expect(system('customer_unsubscribed_reminders')).toBe('Sistem mencatat pelanggan berhenti menerima email pengingat')
+    expect(system('customer_consented_autopay')).toBe('Sistem mencatat persetujuan pelanggan untuk pembayaran otomatis sebuah langganan')
+    expect(activityDescription(entry('set_autopay', { enabled: true }))).toBe('mengaktifkan pembayaran otomatis untuk sebuah langganan')
+    expect(activityDescription(entry('set_autopay', { enabled: false }))).toBe('menghentikan pembayaran otomatis untuk sebuah langganan')
+    expect(activityDescription(entry('queue_invoice_email', { number: 'INV-1' }))).toBe('mengirim email invoice INV-1')
+    expect(activityDescription(entry('retry_customer_email', { source: 'checkout' }))).toBe('mencoba lagi pengiriman email ke pelanggan')
+    expect(activityDescription(entry('update_email_reminders', { enabled: false }, { enabled: true }))).toBe('menonaktifkan email pengingat pelanggan')
+    expect(activityDescription(entry('remove_email_suppression', {}, { email: 'a@example.com' }))).toBe('mengizinkan lagi email ke a@example.com')
+    expect(activityDescription(entry('update_business_logo'))).toBe('mengganti logo bisnis')
+    expect(activityDescription(entry('remove_business_logo'))).toBe('menghapus logo bisnis')
+    expect(activityGroupOf('retry_customer_email')).toBe('email')
+    expect(activityGroupOf('update_business_logo')).toBe('branding')
+    expect(activityGroupOf('set_autopay')).toBe('subscription')
+  })
+
   it('formats relative times and day headings', () => {
     const now = new Date('2026-12-03T12:00:00')
     expect(relativeTime(new Date('2026-12-03T11:55:00').toISOString(), now)).toBe('5 menit yang lalu')

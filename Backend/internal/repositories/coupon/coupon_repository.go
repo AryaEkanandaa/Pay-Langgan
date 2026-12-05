@@ -91,7 +91,7 @@ func (r *CouponRepository) FindByCode(businessID, code string) (*models.Coupon, 
 func (r *CouponRepository) Create(coupon *models.Coupon, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
 		query := `INSERT INTO coupons (business_id, code, discount_type, discount_value, max_usage, expires_at, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
 		err := q.QueryRow(query, coupon.BusinessID, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt).
 			Scan(&coupon.ID, &coupon.CreatedAt)

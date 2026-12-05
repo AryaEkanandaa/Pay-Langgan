@@ -8,10 +8,9 @@ import (
 	"pay-langgan/internal/database"
 )
 
-// Time columns: platform_* tables hold UTC in TIMESTAMP columns, so they are
-// compared with NOW() AT TIME ZONE 'UTC'. businesses, customers and payments
-// were written with NOW() into TIMESTAMP (database local time), so they are
-// compared with LOCALTIMESTAMP.
+// Time columns: TIMESTAMP columns hold UTC wall-clock time, so they are
+// compared with NOW() AT TIME ZONE 'UTC'. Every pool also runs with
+// TimeZone=UTC (see database.newScoped).
 
 type Repository struct {
 	db *database.DB
@@ -25,7 +24,7 @@ func (r *Repository) Overview(ctx context.Context) (*Overview, error) {
 	o := Overview{Series: []MonthPoint{}, Attention: []AttentionItem{}}
 	err := r.db.GetContext(ctx, &o, `SELECT
  (SELECT COUNT(*) FROM businesses WHERE NOT deleted) AS businesses,
- (SELECT COUNT(*) FROM businesses WHERE NOT deleted AND created_at >= date_trunc('month', LOCALTIMESTAMP)) AS new_businesses_month,
+ (SELECT COUNT(*) FROM businesses WHERE NOT deleted AND created_at >= date_trunc('month', (NOW() AT TIME ZONE 'UTC'))) AS new_businesses_month,
  (SELECT COUNT(*) FROM businesses WHERE NOT deleted AND status='suspended') AS suspended_businesses,
  (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='active') AS active_subscriptions,
  (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='past_due') AS past_due,
@@ -79,7 +78,7 @@ const businessColumns = `b.id, b.name, b.status, b.created_at, b.suspended_at,
    WHERE c.business_id=b.id AND s.status IN ('active','trial')) AS active_subscriptions,
  (SELECT COALESCE(SUM(p.amount),0) FROM payments p JOIN invoices i ON i.id=p.invoice_id
    JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id
-   WHERE c.business_id=b.id AND p.status='success' AND p.paid_at >= date_trunc('month', LOCALTIMESTAMP)) AS revenue_month`
+   WHERE c.business_id=b.id AND p.status='success' AND p.paid_at >= date_trunc('month', (NOW() AT TIME ZONE 'UTC'))) AS revenue_month`
 
 const businessJoins = ` FROM businesses b
  LEFT JOIN platform_subscriptions ps ON ps.business_id=b.id

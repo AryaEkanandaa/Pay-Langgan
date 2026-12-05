@@ -12,7 +12,19 @@ func validProductionConfig() *Config {
 		RLSResolverDBUser: "u", RLSResolverDBPassword: "p", RLSWorkerDBUser: "u", RLSWorkerDBPassword: "p",
 		RLSPlatformDBUser: "u", RLSPlatformDBPassword: "p",
 		AppPublicURL: "https://app.example.com", APIPublicURL: "https://api.example.com",
-		EmailDeliveryMode: "smtp", DBHost: "localhost", DBSSLMode: "disable",
+		EmailDeliveryMode: "smtp", EmailRendererURL: "http://127.0.0.1:3101", DBHost: "localhost", DBSSLMode: "disable",
+		AssetStorage: "s3", S3Endpoint: "s3.example.com", S3Bucket: "assets", S3AccessKeyID: "a", S3SecretAccessKey: "s",
+		PublicAssetURL: "https://assets.example.com",
+	}
+}
+
+func TestValidateRequiresRendererAndS3InProduction(t *testing.T) {
+	cfg := validProductionConfig()
+	cfg.EmailRendererURL = ""
+	cfg.AssetStorage = "local"
+	_, err := cfg.Validate()
+	if err == nil || !strings.Contains(err.Error(), "EMAIL_RENDERER_URL") || !strings.Contains(err.Error(), "ASSET_STORAGE must be s3") {
+		t.Fatalf("expected renderer and storage errors, got %v", err)
 	}
 }
 

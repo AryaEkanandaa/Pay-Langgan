@@ -145,7 +145,7 @@ func (s *Service) Suspend(ctx context.Context, businessID, reason, actorID strin
 			return ErrAlreadySuspended
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE businesses SET status='suspended', suspended_at=NOW(), suspended_reason=$2,
- updated_at=LOCALTIMESTAMP WHERE id=$1`, businessID, reason); err != nil {
+ updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1`, businessID, reason); err != nil {
 			return err
 		}
 		return audit.RecordPlatform(ctx, tx, models.PlatformAuditLog{ActorID: actorID, BusinessID: businessID,
@@ -176,7 +176,7 @@ func (s *Service) Reactivate(ctx context.Context, businessID, actorID string) (*
 			return ErrNotSuspended
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE businesses SET status='active', suspended_at=NULL, suspended_reason=NULL,
- updated_at=LOCALTIMESTAMP WHERE id=$1`, businessID); err != nil {
+ updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1`, businessID); err != nil {
 			return err
 		}
 		old := models.JSONMap{"status": current.Status, "name": current.Name}
@@ -411,7 +411,7 @@ func (s *Service) CreateSuperAdmin(ctx context.Context, name, email, actorID str
 			return ErrEmailTaken
 		}
 		if err := tx.GetContext(ctx, &created.TeamMember, `INSERT INTO users (business_id, name, email, password, role, created_at, updated_at)
- VALUES (NULL, $1, $2, $3, 'super_admin', NOW(), NOW())
+ VALUES (NULL, $1, $2, $3, 'super_admin', (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'))
  RETURNING id, name, email, role, created_at, deactivated_at`, name, email, hash); err != nil {
 			var pg *pq.Error
 			if errors.As(err, &pg) && pg.Code == "23505" {
@@ -460,7 +460,7 @@ func (s *Service) DeactivateSuperAdmin(ctx context.Context, targetID, actorID st
 			return ErrLastSuperAdmin
 		}
 		if err := tx.GetContext(ctx, &member.DeactivatedAt, `UPDATE users SET deactivated_at=NOW(), password_version=password_version+1,
- updated_at=NOW() WHERE id=$1 RETURNING deactivated_at`, targetID); err != nil {
+ updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1 RETURNING deactivated_at`, targetID); err != nil {
 			return err
 		}
 		return audit.RecordPlatform(ctx, tx, models.PlatformAuditLog{ActorID: actorID,

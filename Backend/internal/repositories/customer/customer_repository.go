@@ -113,7 +113,7 @@ func (r *CustomerRepository) Create(customer *models.Customer, entries ...models
 		}
 	}
 	query := `INSERT INTO customers (business_id, name, email, contact, meta, created_at)
-		VALUES ($1, $2, $3, $4, $5, NOW())
+		VALUES ($1, $2, $3, $4, $5, (NOW() AT TIME ZONE 'UTC'))
 		RETURNING id, created_at`
 	err = tx.QueryRow(query, customer.BusinessID, customer.Name, customer.Email, customer.Contact, customer.Meta).
 		Scan(&customer.ID, &customer.CreatedAt)

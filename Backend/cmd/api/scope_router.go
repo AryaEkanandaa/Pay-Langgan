@@ -20,6 +20,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
+	"pay-langgan/internal/services/billing"
 	"pay-langgan/internal/utils"
 )
 
@@ -316,6 +317,16 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 		id, err := s.lookup(r, `SELECT business_id FROM invoice_email_deliveries WHERE public_token=$1 AND expires_at>NOW()
  UNION ALL SELECT business_id FROM checkout_email_deliveries WHERE public_token=$1 AND expires_at>NOW() LIMIT 1`, parts[3])
 		return nil, id, err
+	case "email-unsubscribe":
+		if len(parts) < 4 {
+			return nil, "", fmt.Errorf("missing unsubscribe token")
+		}
+		deliveryID, ok := billing.ParseUnsubscribeToken(s.cfg.JWTSecret, parts[3])
+		if !ok {
+			return nil, "", fmt.Errorf("invalid unsubscribe token")
+		}
+		id, err := s.lookup(r, `SELECT business_id FROM checkout_email_deliveries WHERE id=$1`, deliveryID)
+		return nil, id, err
 	case "portal":
 		if len(parts) < 4 {
 			return nil, "", fmt.Errorf("missing site id")
@@ -345,6 +356,10 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 		if parts[3] == "business-gateways" {
 			id, err := s.lookup(r, `SELECT business_id FROM business_payment_gateways WHERE webhook_id=$1`, parts[4])
 			return nil, id, err
+		}
+		// Mail provider events (bounces, complaints) are platform-wide.
+		if parts[3] == "email" && parts[4] == "ses" {
+			return s.worker, "", nil
 		}
 		if parts[3] == "xendit" && parts[4] == "platform-payment-sessions" {
 			return s.worker, "", nil

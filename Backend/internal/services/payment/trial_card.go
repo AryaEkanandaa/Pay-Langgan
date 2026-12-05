@@ -13,6 +13,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	billing "pay-langgan/internal/services/billing"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
@@ -433,8 +434,9 @@ func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRec
 	 updated_by=NULL,effective_at=(NOW() AT TIME ZONE 'UTC'),updated_at=(NOW() AT TIME ZONE 'UTC')`, r.SubscriptionID, paymentMethodID, consentReference, consent.UTC(), consentExpiry, int64(r.Amount)); err != nil {
 		return fmt.Errorf("enable consented %s trial autopay: %w", r.Provider, err)
 	}
-	consentAudit, _ := json.Marshal(map[string]any{"consent_version": "trial-autopay-v1", "provider": r.Provider, "billing_cycle": r.Cycle, "amount_limit": int64(r.Amount), "consented_at": consent.UTC(), "expires_at": consentExpiry})
-	if _, err = tx.ExecContext(ctx, `INSERT INTO audit_logs(business_id,action,entity_type,entity_id,new_value) VALUES($1,'customer_consented_autopay','subscription',$2,$3::jsonb)`, r.BusinessID, fmt.Sprint(r.SubscriptionID), string(consentAudit)); err != nil {
+	consentAudit := auditValue(map[string]any{"consent_version": "trial-autopay-v1", "provider": r.Provider, "billing_cycle": r.Cycle, "amount_limit": int64(r.Amount), "consented_at": consent.UTC(), "expires_at": consentExpiry})
+	entry := audit.Entry(r.BusinessID, "", "customer_consented_autopay", "subscription", fmt.Sprint(r.SubscriptionID), nil, consentAudit)
+	if err = audit.Record(ctx, tx, entry); err != nil {
 		return fmt.Errorf("record trial autopay consent: %w", err)
 	}
 	var items []models.SubscriptionPreviewItem

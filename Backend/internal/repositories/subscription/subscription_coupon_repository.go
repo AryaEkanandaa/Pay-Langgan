@@ -19,7 +19,7 @@ func NewSubscriptionCouponRepository(db *database.DB) *SubscriptionCouponReposit
 
 func (r *SubscriptionCouponRepository) Apply(tx *sqlx.Tx, item *models.SubscriptionCoupon) error {
 	query := `INSERT INTO subscription_coupons (subscription_id, coupon_id, applied_at, expired_at, created_at)
-		VALUES ($1, $2, NOW(), $3, NOW())
+		VALUES ($1, $2, (NOW() AT TIME ZONE 'UTC'), $3, (NOW() AT TIME ZONE 'UTC'))
 		RETURNING id, created_at`
 	err := tx.QueryRow(query, item.SubscriptionID, item.CouponID, item.ExpiredAt).
 		Scan(&item.ID, &item.CreatedAt)

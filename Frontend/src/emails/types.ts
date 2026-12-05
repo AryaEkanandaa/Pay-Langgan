@@ -81,7 +81,31 @@ export interface TrialStartedProps {
     autoDebitEnabled: boolean
     paymentMethod?: string
   }
+  subjectOverride?: string
+  // Replaces the greeting; the automatic debit notice always stays.
+  messageOverride?: string
   footerNote?: string
+}
+
+export interface TrialEndingProps {
+  brand: BusinessBrand
+  customer: Customer
+  trial: {
+    plan: string
+    endsAt: EmailDate
+  }
+  subjectOverride?: string
+  messageOverride?: string
+  footerNote?: string
+}
+
+// Sign-in links (customer portal, password reset). The link is a one-time
+// bearer token: it is shown as a button and as plain text, never logged.
+export interface AccessLinkProps {
+  brand: BusinessBrand
+  recipient: string
+  link: string
+  expiresInMinutes: number
 }
 
 export interface EmailPropsByType {
@@ -89,6 +113,9 @@ export interface EmailPropsByType {
   'invoice-issued': InvoiceIssuedProps
   'payment-failed': PaymentFailedProps
   'trial-started': TrialStartedProps
+  'trial-ending': TrialEndingProps
+  'portal-link': AccessLinkProps
+  'password-reset': AccessLinkProps
 }
 
 export type EmailType = keyof EmailPropsByType

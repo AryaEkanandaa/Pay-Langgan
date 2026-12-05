@@ -130,7 +130,7 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
 		}
 	}
 	if total == 0 {
-		if err := tx.QueryRowContext(ctx, `UPDATE invoices SET paid_at = NOW() WHERE id = $1 RETURNING paid_at`, invoice.ID).Scan(&invoice.PaidAt); err != nil {
+		if err := tx.QueryRowContext(ctx, `UPDATE invoices SET paid_at = (NOW() AT TIME ZONE 'UTC') WHERE id = $1 RETURNING paid_at`, invoice.ID).Scan(&invoice.PaidAt); err != nil {
 			return nil, err
 		}
 	}

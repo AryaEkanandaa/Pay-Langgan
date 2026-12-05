@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"pay-langgan/internal/worker"
 )
 
 type RenewalRunner interface {
@@ -26,37 +28,25 @@ func NewScheduler(runner RenewalRunner, logger *slog.Logger, interval, timeout t
 	return &Scheduler{runner: runner, logger: logger, interval: interval, timeout: timeout, limit: limit}, nil
 }
 
-// Run starts immediately and waits one interval AFTER each batch completes.
-// A single scheduler never overlaps batches; database locks protect other workers.
-func (s *Scheduler) Run(ctx context.Context) {
-	s.logger.Info("billing_worker_started", "interval", s.interval.String(), "timeout", s.timeout.String(), "limit", s.limit)
-	defer s.logger.Info("billing_worker_stopped")
-	for ctx.Err() == nil {
+// Job describes the renewal batch for the shared worker loop. Each run uses
+// its start time as the renewal cutoff.
+func (s *Scheduler) Job() worker.Job {
+	return worker.Job{Name: "renewal", Interval: s.interval, Timeout: s.timeout, Run: func(ctx context.Context) ([]any, error) {
 		start := time.Now().UTC()
-		batchCtx, cancel := context.WithTimeout(ctx, s.timeout)
-		result, err := s.runner.Run(batchCtx, start, s.limit)
-		cancel()
-		attrs := []any{"cutoff", start, "duration_ms", time.Since(start).Milliseconds(), "invoices_created", result.InvoicesCreated, "legacy_skipped", result.LegacySkipped, "failure_count", len(result.Failures)}
-		if ctx.Err() != nil {
-			s.logger.Info("billing_batch_interrupted", attrs...)
-			return
-		}
-		if err != nil {
-			s.logger.Error("billing_batch_failed", append(attrs, "error", err.Error())...)
-		} else if len(result.Failures) > 0 {
-			s.logger.Warn("billing_batch_partial", attrs...)
-		} else {
-			s.logger.Info("billing_batch_completed", attrs...)
-		}
+		result, err := s.runner.Run(ctx, start, s.limit)
+		attrs := []any{"cutoff", start, "invoices_created", result.InvoicesCreated, "legacy_skipped", result.LegacySkipped, "failure_count", len(result.Failures)}
 		for _, failure := range result.Failures {
 			s.logger.Error("billing_subscription_failed", "subscription_id", failure.SubscriptionID, "error", failure.Error)
 		}
-		timer := time.NewTimer(s.interval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+		if err == nil && len(result.Failures) > 0 {
+			s.logger.Warn("billing_batch_partial", attrs...)
 		}
-	}
+		return attrs, err
+	}}
+}
+
+// Run starts immediately and waits one interval AFTER each batch completes.
+// A single scheduler never overlaps batches; database locks protect other workers.
+func (s *Scheduler) Run(ctx context.Context) {
+	worker.Loop(ctx, s.logger, s.Job())
 }

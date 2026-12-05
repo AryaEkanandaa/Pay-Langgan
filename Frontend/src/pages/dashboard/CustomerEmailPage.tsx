@@ -14,7 +14,8 @@ import SubmitButton from '../../components/ui/SubmitButton'
 import Switch from '../../components/ui/Switch'
 import TextButton from '../../components/ui/TextButton'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
-import { getCustomerEmailHistory, getCustomerEmailPreview, getEmailReminderPreferences, setEmailReminderPreferences, retryCustomerEmail, type CustomerEmailLog, type CustomerEmailKind, type CustomerEmailStatus, type CustomerEmailPage as EmailPage, type EmailReminderPreferences } from '../../lib/api'
+import { canLiftSuppression, deliveryErrorLabel } from '../../lib/emailDelivery'
+import { getCustomerEmailHistory, getCustomerEmailPreview, getEmailReminderPreferences, setEmailReminderPreferences, retryCustomerEmail, liftEmailSuppression, type CustomerEmailLog, type CustomerEmailKind, type CustomerEmailStatus, type CustomerEmailPage as EmailPage, type EmailReminderPreferences } from '../../lib/api'
 
 const kinds: Record<CustomerEmailKind, string> = { invoice_issued: 'Invoice', payment_succeeded: 'Pembayaran berhasil', payment_failed: 'Pembayaran gagal', trial_started: 'Trial dimulai', trial_ending: 'Trial segera berakhir', invoice_due: 'Pengingat jatuh tempo' }
 const statuses: Record<CustomerEmailStatus, string> = { queued: 'Dalam antrean', sending: 'Mengirim', sent: 'Terkirim', previewed: 'Preview lokal', failed: 'Gagal', cancelled: 'Dilewati' }
@@ -24,6 +25,7 @@ export default function CustomerEmailPage() {
   const { auth } = useAuth()
   const token = auth?.token
   const canWrite = auth?.user.role === 'admin' || auth?.user.role === 'finance'
+  const isAdmin = auth?.user.role === 'admin'
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [kind, setKind] = useState('')
@@ -36,6 +38,7 @@ export default function CustomerEmailPage() {
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const [retry, setRetry] = useState<CustomerEmailLog | null>(null)
+  const [unblock, setUnblock] = useState<CustomerEmailLog | null>(null)
   const [preview, setPreview] = useState<CustomerEmailLog | null>(null)
   const [previewData, setPreviewData] = useState<{ subject: string; html: string } | null>(null)
   const [previewError, setPreviewError] = useState('')
@@ -79,6 +82,13 @@ export default function CustomerEmailPage() {
     catch (err) { setError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.') }
     finally { setSaving(false) }
   }
+  async function confirmUnblock() {
+    if (!token || !unblock || saving) return
+    setSaving(true); setError('')
+    try { await liftEmailSuppression(token, unblock); setUnblock(null); setNotice('Alamat diizinkan lagi. Gunakan Coba lagi untuk mengirim ulang email.'); setRevision((v) => v + 1) }
+    catch (err) { setError(err instanceof Error ? err.message : 'Gagal mengizinkan alamat.') }
+    finally { setSaving(false) }
+  }
   async function confirmRetry() {
     if (!token || !retry || saving) return
     setSaving(true); setError('')
@@ -114,16 +124,17 @@ export default function CustomerEmailPage() {
           <tr key={`${item.source}-${item.id}`} className={tableRow}>
             <td className={tableCell}><p className="font-semibold text-ink">{item.customer_name}</p><p className="mt-1 break-all text-body">{item.recipient}</p></td>
             <td className={`${tableCell} text-ink`}>{kinds[item.kind]}</td>
-            <td className={tableCell}><StatusStamp tone={item.status === 'sent' ? 'paid' : item.status === 'failed' ? 'void' : item.status === 'queued' || item.status === 'sending' ? 'waiting' : 'muted'}>{statuses[item.status]}</StatusStamp>{item.last_error && <p className="mt-2 max-w-48 text-xs text-body">{item.status === 'cancelled' ? 'Pengingat tidak diperlukan lagi.' : 'Pengiriman belum berhasil. Periksa alamat email dan konfigurasi pengirim.'}</p>}</td>
+            <td className={tableCell}><StatusStamp tone={item.status === 'sent' ? 'paid' : item.status === 'failed' ? 'void' : item.status === 'queued' || item.status === 'sending' ? 'waiting' : 'muted'}>{statuses[item.status]}</StatusStamp>{item.last_error && <p className="mt-2 max-w-56 text-xs text-body">{deliveryErrorLabel(item.last_error)}</p>}</td>
             <td className={`${tableCell} text-body`}>{item.attempts}</td>
             <td className={`${tableCell} text-body`}><p>{date(item.created_at)}</p><p className="mt-1">Terkirim: {date(item.sent_at)}</p></td>
-            <td className={tableCell}><div className="flex justify-end gap-3 whitespace-nowrap"><TextButton onClick={() => setPreview(item)}>Detail</TextButton>{item.status === 'failed' && canWrite && <TextButton disabled={data?.mode === 'disabled'} onClick={() => { setError(''); setRetry(item) }}>Coba lagi</TextButton>}</div></td>
+            <td className={tableCell}><div className="flex justify-end gap-3 whitespace-nowrap"><TextButton onClick={() => setPreview(item)}>Detail</TextButton>{isAdmin && canLiftSuppression(item.last_error) && <TextButton onClick={() => { setError(''); setUnblock(item) }}>Izinkan lagi</TextButton>}{(item.status === 'failed' || canLiftSuppression(item.last_error)) && canWrite && <TextButton disabled={data?.mode === 'disabled'} onClick={() => { setError(''); setRetry(item) }}>Coba lagi</TextButton>}</div></td>
           </tr>
         ))}
       </DataTable>
       {data && <Pagination page={page} totalPages={Math.max(1, Math.ceil(data.total / 20))} total={data.total} noun="email" disabled={loading} onPage={setPage} />}
     </div>
     <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title="Detail email" size="wide" trapFocus>{preview && <><p className="mb-4 text-sm text-body">{kinds[preview.kind]} · {preview.recipient} · {statuses[preview.status]}</p>{previewError ? <p role="alert" className="text-sm text-body">{previewError}</p> : previewData ? <><h3 className="mb-4 font-semibold text-ink">{previewData.subject}</h3><iframe title="Preview email pelanggan" sandbox="" srcDoc={previewData.html} className="h-[60dvh] w-full rounded-xl border border-border bg-white" /></> : <p className="text-body">Memuat preview…</p>}</>}</Modal>
+    <ConfirmDialog open={Boolean(unblock)} onClose={() => setUnblock(null)} onConfirm={() => { void confirmUnblock() }} title="Izinkan email ke alamat ini lagi?" description={`${unblock?.recipient ?? ''} diblokir karena email sebelumnya ditolak server penerima. Izinkan hanya jika alamat sudah diperbaiki atau aktif kembali. Blokir karena laporan spam tidak bisa dibuka dari sini.`} confirmLabel="Izinkan lagi" tone="primary" busy={saving} error={error} />
     <ConfirmDialog open={Boolean(retry)} onClose={() => setRetry(null)} onConfirm={() => { void confirmRetry() }} title="Coba kirim ulang email?" description={`Email akan dimasukkan kembali ke antrean untuk ${retry?.recipient ?? ''}. Pengingat akan diperiksa kembali sebelum dikirim.`} confirmLabel="Masukkan ke antrean" busy={saving} error={error} />
   </div>
 }

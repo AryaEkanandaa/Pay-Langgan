@@ -28,7 +28,7 @@ func (h *EmailHandler) RetryHistory(c echo.Context) error {
 	if err != nil {
 		return utils.BadRequest(c, "ID email tidak valid.")
 	}
-	if err = h.Invoice.RetryCustomerEmail(c.Request().Context(), middlewares.GetBusinessID(c), c.Param("source"), id); err != nil {
+	if err = h.Invoice.RetryCustomerEmail(c.Request().Context(), middlewares.GetBusinessID(c), c.Param("source"), id, middlewares.GetUserID(c)); err != nil {
 		return historyError(c, err)
 	}
 	return utils.Success(c, "Email masuk antrean kembali", nil)
@@ -63,7 +63,7 @@ func (h *EmailHandler) SaveReminderSettings(c echo.Context) error {
 	if err := c.Bind(&req); err != nil || req.Enabled == nil {
 		return utils.BadRequest(c, "Pilihan pengingat tidak valid.")
 	}
-	p, err := h.Invoice.SetReminderPreferences(c.Request().Context(), middlewares.GetBusinessID(c), *req.Enabled)
+	p, err := h.Invoice.SetReminderPreferences(c.Request().Context(), middlewares.GetBusinessID(c), *req.Enabled, middlewares.GetUserID(c))
 	if err != nil {
 		return historyError(c, err)
 	}
@@ -80,4 +80,20 @@ func historyError(c echo.Context, err error) error {
 		return c.JSON(409, map[string]interface{}{"success": false, "message": "Email tidak lagi berstatus gagal. Muat ulang riwayat email."})
 	}
 	return utils.InternalError(c, "Gagal memproses riwayat email.")
+}
+
+// LiftSuppression lets email reach a bounced or manually blocked address again.
+func (h *EmailHandler) LiftSuppression(c echo.Context) error {
+	id, err := utils.ParseID(c.Param("id"))
+	if err != nil {
+		return utils.BadRequest(c, "ID email tidak valid.")
+	}
+	err = h.Invoice.LiftSuppression(c.Request().Context(), middlewares.GetBusinessID(c), c.Param("source"), id, middlewares.GetUserID(c))
+	if errors.Is(err, utils.ErrConflict) {
+		return utils.Conflict(c, "Alamat ini tidak sedang diblokir, atau diblokir karena pelanggan melaporkan spam sehingga tidak dapat dibuka dari sini.")
+	}
+	if err != nil {
+		return historyError(c, err)
+	}
+	return utils.Success(c, "Alamat email dapat menerima email lagi", nil)
 }

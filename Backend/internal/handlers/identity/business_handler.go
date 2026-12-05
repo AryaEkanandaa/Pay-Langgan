@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/services/billing"
 	"pay-langgan/internal/services/identity"
 	"pay-langgan/internal/utils"
 
@@ -44,6 +45,13 @@ func (h *BusinessHandler) UpdateMyBusiness(c echo.Context) error {
 
 	err := h.businessService.UpdateMyBusiness(businessID, req)
 	if err != nil {
+		var copyErr *billing.EmailCopyError
+		if errors.As(err, &copyErr) {
+			return utils.BadRequest(c, copyErr.Message)
+		}
+		if errors.Is(err, identity.ErrInvalidLogoURL) {
+			return utils.BadRequest(c, "Logo harus diunggah, atau berupa URL HTTPS publik berformat PNG/JPG.")
+		}
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "business not found")
 		}

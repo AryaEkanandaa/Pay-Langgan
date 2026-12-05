@@ -10,6 +10,7 @@ import (
 	"pay-langgan/internal/models"
 	catalogrepo "pay-langgan/internal/repositories/catalog"
 	catalogsvc "pay-langgan/internal/services/catalog"
+	"pay-langgan/internal/services/emailrender/emailrendertest"
 	"strings"
 	"sync"
 	"testing"
@@ -247,7 +248,8 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	}
 	invoiceService := billing.NewInvoiceService(db, billingrepo.NewInvoiceRepository(db))
 	previewDir := t.TempDir()
-	if err = invoiceService.RunCheckoutEmailBatch(ctx, &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir}); err != nil {
+	emailCfg := &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir, EmailRendererURL: emailrendertest.New(t).URL}
+	if _, err = invoiceService.RunCheckoutEmailBatch(ctx, emailCfg); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE status='previewed' AND attempts=1`); err != nil || count != 2 {
@@ -267,7 +269,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 			t.Fatal(err)
 		}
 		if job.Event == "trial_started" {
-			if !strings.Contains(string(body), "Trial berhasil dimulai") || !strings.Contains(string(body), "Extra seats") {
+			if !strings.Contains(string(body), "trial-started") || !strings.Contains(string(body), "Extra seats") {
 				t.Fatal("trial preview missing snapshot")
 			}
 		} else {
@@ -277,7 +279,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 			}
 		}
 	}
-	if err = invoiceService.RunCheckoutEmailBatch(ctx, &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir}); err != nil {
+	if _, err = invoiceService.RunCheckoutEmailBatch(ctx, emailCfg); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE attempts=1`); err != nil || count != 2 {

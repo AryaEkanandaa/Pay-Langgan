@@ -54,7 +54,7 @@ func (r *AuthRepository) CreateBusinessAndUserTx(business *models.Business, user
 	defer tx.Rollback()
 
 	bizQuery := `INSERT INTO businesses (name, status, deleted, created_at, updated_at, meta)
-		VALUES ($1, 'active', FALSE, NOW(), NOW(), '{}'::jsonb)
+		VALUES ($1, 'active', FALSE, (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'), '{}'::jsonb)
 		RETURNING id`
 
 	err = tx.QueryRow(bizQuery, business.Name).Scan(&business.ID)
@@ -63,7 +63,7 @@ func (r *AuthRepository) CreateBusinessAndUserTx(business *models.Business, user
 	}
 
 	userQuery := `INSERT INTO users (business_id, name, email, password, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, 'admin', NOW(), NOW())
+		VALUES ($1, $2, $3, $4, 'admin', (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'))
 		RETURNING id`
 
 	err = tx.QueryRow(userQuery, business.ID, user.Name, user.Email, user.Password).Scan(&user.ID)

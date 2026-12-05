@@ -7,15 +7,15 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"html"
 	"net/mail"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
 	"pay-langgan/internal/models"
+	identityrepo "pay-langgan/internal/repositories/identity"
+	"pay-langgan/internal/services/delivery"
+	"pay-langgan/internal/services/emailrender"
 	"pay-langgan/internal/services/mailer"
 	"pay-langgan/internal/utils"
 )
@@ -92,6 +92,13 @@ func (s *AuthService) resetBaseURL() (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
+// resetLinkMinutes is the lifetime of a reset link (expires_at default).
+const resetLinkMinutes = 15
+
+// platformBrand is the renderer brand of platform (non-business) emails.
+var platformBrand = map[string]string{"name": "PayLanggan", "brandColor": "#3B4EFF"}
+
+// RunPasswordResetBatch sends up to 20 queued password reset emails.
 func (s *AuthService) RunPasswordResetBatch(ctx context.Context) error {
 	if s.cfg.EmailDeliveryMode == "disabled" {
 		return nil
@@ -103,37 +110,43 @@ func (s *AuthService) RunPasswordResetBatch(ctx context.Context) error {
 	if err = s.authRepo.CleanPasswordResets(ctx); err != nil {
 		return err
 	}
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 20 && ctx.Err() == nil; i++ {
 		job, err := s.authRepo.ClaimPasswordReset(ctx)
-		if err != nil {
+		if err != nil || job == nil {
 			return err
 		}
-		if job == nil {
-			return nil
-		}
-		token := resetToken(s.cfg.JWTSecret, job.Nonce)
-		hash := sha256.Sum256([]byte(token))
-		if len(job.Nonce) != 32 || !hmac.Equal(hash[:], job.TokenHash) {
-			if err = s.authRepo.FinishPasswordReset(ctx, job, true); err != nil {
-				return err
-			}
-			continue
-		}
-		link := base + "/reset-password#token=" + url.QueryEscape(token)
-		body := `<!doctype html><html lang="id"><head><meta charset="utf-8"></head><body style="margin:0;padding:32px;background:#f6f7fb;font-family:Arial,sans-serif;color:#172033"><div style="max-width:520px;margin:auto;padding:32px;background:#fff;border-radius:16px;border-top:4px solid #3654ff"><h2>PayLanggan</h2><h1 style="font-size:24px">Atur ulang password</h1><p>Kami menerima permintaan untuk mengatur ulang password akun PayLanggan Anda.</p><p><a href="` + html.EscapeString(link) + `" style="display:inline-block;padding:14px 24px;border-radius:24px;background:#3654ff;color:#fff;text-decoration:none">Buat password baru</a></p><p>Tautan berlaku selama 15 menit sejak permintaan dibuat dan hanya dapat digunakan sekali.</p><p>Jika Anda tidak meminta perubahan ini, abaikan email ini. Password Anda belum berubah.</p><p style="font-size:12px;color:#475569">Jika tombol tidak bekerja, salin alamat berikut ke browser:</p><p style="font-size:12px;word-break:break-all">` + html.EscapeString(link) + `</p></div></body></html>`
-		if s.cfg.EmailDeliveryMode == "preview" {
-			err = os.MkdirAll(s.cfg.EmailPreviewDir, 0700)
-			if err == nil {
-				err = os.WriteFile(filepath.Join(s.cfg.EmailPreviewDir, fmt.Sprintf("password-reset-%s.html", job.ID)), []byte(body), 0600)
-			}
-		} else if s.cfg.EmailDeliveryMode == "smtp" {
-			err = mailer.Send(ctx, s.cfg, job.Recipient, "", "Atur ulang password PayLanggan", body, fmt.Sprintf("password-reset-%s", job.ID))
-		} else {
-			err = fmt.Errorf("invalid email mode")
-		}
-		if finishErr := s.authRepo.FinishPasswordReset(ctx, job, err != nil); finishErr != nil {
-			return finishErr
+		if err = s.deliverPasswordReset(ctx, base, job); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func (s *AuthService) deliverPasswordReset(ctx context.Context, base string, job *identityrepo.PasswordResetJob) error {
+	token := resetToken(s.cfg.JWTSecret, job.Nonce)
+	hash := sha256.Sum256([]byte(token))
+	if len(job.Nonce) != 32 || !hmac.Equal(hash[:], job.TokenHash) {
+		return s.authRepo.RetryPasswordReset(ctx, job, delivery.Permanent("token_invalid", fmt.Errorf("reset nonce does not match its hash")))
+	}
+	if suppressed, err := s.authRepo.RecipientSuppressed(ctx, job.Recipient); err != nil {
+		return s.authRepo.RetryPasswordReset(ctx, job, err)
+	} else if suppressed {
+		return s.authRepo.CancelPasswordReset(ctx, job, "recipient_suppressed")
+	}
+	link := base + "/reset-password#token=" + url.QueryEscape(token)
+	rendered, err := emailrender.AccessLink(ctx, s.cfg, "password-reset", platformBrand, job.Recipient, link, resetLinkMinutes)
+	if err != nil {
+		return s.authRepo.RetryPasswordReset(ctx, job, err)
+	}
+	if ctx.Err() != nil {
+		return s.authRepo.ReleasePasswordReset(ctx, job)
+	}
+	status, err := delivery.Send(ctx, s.cfg, fmt.Sprintf("password-reset-%s.html", job.ID), mailer.Message{
+		To: job.Recipient, Subject: rendered.Subject, HTML: rendered.HTML, Text: rendered.Text,
+		MessageID: "password-reset-" + job.ID, FromName: delivery.SenderName(s.cfg, ""),
+	})
+	if err != nil {
+		return s.authRepo.RetryPasswordReset(ctx, job, err)
+	}
+	return s.authRepo.FinishPasswordReset(ctx, job, status)
 }

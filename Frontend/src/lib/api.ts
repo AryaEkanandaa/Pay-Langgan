@@ -1,3 +1,4 @@
+import type { EmailCopyKind } from './emailCopy'
 // VITE_API_URL is required for production builds (checked in vite.config.ts);
 // the localhost fallback only applies to `npm run dev`.
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')
@@ -69,6 +70,10 @@ export interface EmailReminderPreferences { enabled: boolean; enabled_at?: strin
 export async function getCustomerEmailHistory(token: string, page: number, status: string, kind: string, search: string, signal?: AbortSignal) {
   const { data } = await request<CustomerEmailPage>('/api/v1/email-history', { token, signal, query: { page, status, kind, search } }); return data
 }
+// liftEmailSuppression lets email reach a recipient blocked after a bounce (admin).
+export async function liftEmailSuppression(token: string, item: CustomerEmailLog) {
+  await request<null>(`/api/v1/email-history/${item.source}/${item.id}/suppression`, { token, method: 'DELETE' })
+}
 export async function retryCustomerEmail(token: string, item: CustomerEmailLog) {
   await request<null>(`/api/v1/email-history/${item.source}/${item.id}/retry`, { token, method: 'POST' })
 }
@@ -120,7 +125,8 @@ async function request<T>(
   }
 
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers['Authorization'] = `Bearer ${token}`
 
   const timeout = withTimeout(options.signal, REQUEST_TIMEOUT_MS)
@@ -131,7 +137,7 @@ async function request<T>(
       signal: timeout.signal,
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
     })
     json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
   } catch (err) {
@@ -224,6 +230,24 @@ export async function getMyBusiness(token: string) {
 export async function updateMyBusiness(token: string, payload: BusinessUpdatePayload) {
   await request<null>('/api/v1/businesses/me', { method: 'PUT', token, body: payload })
   return getMyBusiness(token)
+}
+
+export interface BusinessLogoDTO {
+  logo_url: string
+  logo_width: number
+  logo_height: number
+}
+
+// The logo is resized, stored and saved to the invoice settings right away.
+export async function uploadBusinessLogo(token: string, file: File) {
+  const form = new FormData()
+  form.append('logo', file)
+  const { data } = await request<BusinessLogoDTO>('/api/v1/businesses/me/logo', { method: 'POST', token, body: form })
+  return data
+}
+
+export async function removeBusinessLogo(token: string) {
+  await request<null>('/api/v1/businesses/me/logo', { method: 'DELETE', token })
 }
 
 export interface BusinessPaymentGatewayDTO {
@@ -1323,7 +1347,7 @@ export async function previewInvoiceEmail(token: string, id: string) {
 }
 
 export interface InvoiceAppearancePreview { subject: string; html: string; logo_warning: string }
-export async function previewInvoiceAppearance(token: string, settings: JSONMap, kind: 'invoice_issued' | 'payment_succeeded', signal?: AbortSignal) {
+export async function previewInvoiceAppearance(token: string, settings: JSONMap, kind: EmailCopyKind, signal?: AbortSignal) {
   return (await request<InvoiceAppearancePreview>('/api/v1/invoice-appearance/preview', { token, method: 'POST', body: { settings, kind }, signal })).data
 }
 

@@ -14,6 +14,7 @@ import (
 	"pay-langgan/internal/database"
 	billingrepo "pay-langgan/internal/repositories/billing"
 	"pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/emailrender/emailrendertest"
 	"pay-langgan/internal/utils"
 	"strings"
 	"sync"
@@ -109,7 +110,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = svc.QueueEmail(ctx, inv.ID, "262acc66-6817-5440-bee6-6a5fbe4a2aba"); !errors.Is(err, utils.ErrNotFound) {
+	if _, err = svc.QueueEmail(ctx, inv.ID, "262acc66-6817-5440-bee6-6a5fbe4a2aba", ""); !errors.Is(err, utils.ErrNotFound) {
 		t.Fatal("tenant access allowed", err)
 	}
 	var wg sync.WaitGroup
@@ -117,7 +118,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, e := svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b"); e != nil {
+			if _, e := svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b", ""); e != nil {
 				t.Error(e)
 			}
 		}()
@@ -128,10 +129,11 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		t.Fatal("duplicate jobs")
 	}
 	cfg.EmailDeliveryMode = "preview"
-	cfg.EmailRendererURL = ""
+	renderer := emailrendertest.New(t)
+	cfg.EmailRendererURL = renderer.URL
 	cfg.EmailPreviewDir = t.TempDir()
 	cfg.APIPublicURL = "https://backend.kelana.invalid"
-	if err = svc.RunEmailBatch(ctx, cfg); err != nil {
+	if _, err = svc.RunEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
 	state, err := svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
@@ -139,7 +141,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		t.Fatal("preview claimed sent", state, err)
 	}
 	content, err := os.ReadFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("invoice-%s.html", inv.ID)))
-	if err != nil || !strings.Contains(string(content), "Rp 100.000") {
+	if err != nil || !strings.Contains(string(content), "invoice-issued") || !strings.Contains(string(content), "100000") {
 		t.Fatal("preview file invalid", err)
 	}
 	// A later settings edit must not change the appearance of a queued email.
@@ -177,7 +179,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	}
 	// An explicitly retried preview uses the current business settings and recipient.
 	exec(t, `UPDATE customers SET email='updated@kelana.invalid' WHERE id='00000000-0000-4000-8000-000000000001'`)
-	state, err = svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
+	state, err = svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b", "")
 	if err != nil || state.Recipient != "updated@kelana.invalid" || state.Status != "queued" {
 		t.Fatal("retry stale", state, err)
 	}
@@ -186,19 +188,80 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if err = os.WriteFile(cfg.EmailPreviewDir, []byte("block"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = svc.RunEmailBatch(ctx, cfg); err != nil {
+	if _, err = svc.RunEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
 	state, _ = svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if state.Status != "queued" || state.LastError == nil {
 		t.Fatal("failure retry missing")
 	}
-	exec(t, `UPDATE invoice_email_deliveries SET status='sending',attempts=5,next_attempt_at=NOW()-INTERVAL '1 second'`)
-	if err = svc.RunEmailBatch(ctx, cfg); err != nil {
+	if *state.LastError != "delivery_failed" {
+		t.Fatalf("failure code: %s", *state.LastError)
+	}
+	exec(t, `UPDATE invoice_email_deliveries SET status='sending',attempts=8,next_attempt_at=NOW()-INTERVAL '1 second'`)
+	if _, err = svc.RunEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
 	state, _ = svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
-	if state.Status != "failed" {
-		t.Fatal("final lease stuck")
+	if state.Status != "failed" || state.LastError == nil || *state.LastError != "attempts_exhausted" {
+		t.Fatal("final lease stuck", state)
+	}
+	// A paid invoice is never mailed: queueing is refused, and a job queued
+	// before the payment is cancelled by the worker.
+	exec(t, `UPDATE invoice_email_deliveries SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW()`)
+	exec(t, `UPDATE invoices SET status='paid' WHERE id=$1`, inv.ID)
+	if _, err = svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b", ""); !errors.Is(err, billing.ErrInvoiceNotPending) {
+		t.Fatal("paid invoice queued", err)
+	}
+	result, err := svc.RunEmailBatch(ctx, cfg)
+	if err != nil || result.Cancelled != 1 {
+		t.Fatal("paid invoice job", result, err)
+	}
+	state, _ = svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
+	if state.Status != "cancelled" || *state.LastError != "invoice_not_pending" {
+		t.Fatal("paid invoice email not cancelled", state)
+	}
+	// A suppressed recipient is not mailed.
+	exec(t, `UPDATE invoices SET status='pending' WHERE id=$1`, inv.ID)
+	if _, err = svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b", ""); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, `INSERT INTO email_suppressions(email,reason,source) VALUES('updated@kelana.invalid','bounce','test')`)
+	if _, err = svc.RunEmailBatch(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	state, _ = svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
+	if state.Status != "cancelled" || *state.LastError != "recipient_suppressed" {
+		t.Fatal("suppressed recipient mailed", state)
+	}
+	// A bounce can be lifted by the business (once); a complaint cannot.
+	var deliveryID string
+	if err = db.Get(&deliveryID, `SELECT id FROM invoice_email_deliveries WHERE invoice_id=$1`, inv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = svc.LiftSuppression(ctx, "262acc66-6817-5440-bee6-6a5fbe4a2aba", "invoice", deliveryID, ""); !errors.Is(err, utils.ErrNotFound) {
+		t.Fatal("other business lifted a suppression", err)
+	}
+	if err = svc.LiftSuppression(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "invoice", deliveryID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err = svc.LiftSuppression(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "invoice", deliveryID, ""); !errors.Is(err, utils.ErrConflict) {
+		t.Fatal("lifted twice", err)
+	}
+	// Once allowed again, the cancelled email can be queued again.
+	if err = svc.RetryCustomerEmail(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "invoice", deliveryID, ""); err != nil {
+		t.Fatal("suppressed email not retried", err)
+	}
+	state, _ = svc.EmailStatus(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b")
+	if state.Status != "queued" {
+		t.Fatal("retried email not queued", state)
+	}
+	exec(t, `INSERT INTO email_suppressions(email,reason,source) VALUES('updated@kelana.invalid','complaint','test')`)
+	if err = svc.LiftSuppression(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "invoice", deliveryID, ""); !errors.Is(err, utils.ErrConflict) {
+		t.Fatal("complaint lifted by a business", err)
+	}
+	var audits int
+	if err = db.Get(&audits, `SELECT count(*) FROM audit_logs WHERE action='queue_invoice_email' AND entity_id=$1`, inv.ID); err != nil || audits < 2 {
+		t.Fatal("queue_invoice_email not audited", audits, err)
 	}
 }

@@ -31,7 +31,7 @@ func (r *BusinessRepository) FindByID(id string) (*models.Business, error) {
 }
 
 func (r *BusinessRepository) Update(business *models.Business) error {
-	query := `UPDATE businesses SET name = $1, meta = $2, updated_at = NOW()
+	query := `UPDATE businesses SET name = $1, meta = $2, updated_at = (NOW() AT TIME ZONE 'UTC')
 		WHERE id = $3 AND deleted = FALSE`
 	_, err := r.db.Exec(query, business.Name, business.Meta, business.ID)
 	if err != nil {

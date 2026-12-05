@@ -21,9 +21,11 @@ import (
 	"pay-langgan/internal/database"
 	audithttp "pay-langgan/internal/handlers/audit"
 	billinghttp "pay-langgan/internal/handlers/billing"
+	brandinghttp "pay-langgan/internal/handlers/branding"
 	cataloghttp "pay-langgan/internal/handlers/catalog"
 	couponhttp "pay-langgan/internal/handlers/coupon"
 	customerhttp "pay-langgan/internal/handlers/customer"
+	emaileventshttp "pay-langgan/internal/handlers/emailevents"
 	identityhttp "pay-langgan/internal/handlers/identity"
 	paymenthttp "pay-langgan/internal/handlers/payment"
 	adminhttp "pay-langgan/internal/handlers/platformadmin"
@@ -43,6 +45,7 @@ import (
 	"pay-langgan/internal/routes"
 	auditsvc "pay-langgan/internal/services/audit"
 	billingsvc "pay-langgan/internal/services/billing"
+	brandingsvc "pay-langgan/internal/services/branding"
 	catalogsvc "pay-langgan/internal/services/catalog"
 	couponsvc "pay-langgan/internal/services/coupon"
 	customersvc "pay-langgan/internal/services/customer"
@@ -53,6 +56,8 @@ import (
 	portalsvc "pay-langgan/internal/services/portal"
 	revenuesvc "pay-langgan/internal/services/revenue"
 	subscriptionsvc "pay-langgan/internal/services/subscription"
+	"pay-langgan/internal/services/suppression"
+	"pay-langgan/internal/storage"
 	paymentprovider "pay-langgan/pkg/payment"
 )
 
@@ -136,6 +141,16 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 		},
 	}))
 	e.GET("/public-assets/invoice-logos/:file", billinghttp.InvoiceLogoAsset(cfg))
+	// Asset storage for business logos. Without PUBLIC_ASSET_URL uploads are
+	// refused with a clear message instead of stopping the API.
+	assetStore, err := storage.New(storage.FromConfig(cfg))
+	if err != nil {
+		log.Printf("asset storage unavailable: %v", err)
+		assetStore = nil
+	}
+	if local, ok := assetStore.(*storage.LocalStore); ok {
+		e.GET("/public-assets/*", brandinghttp.LocalAsset(local))
+	}
 
 	e.GET("/health", func(c echo.Context) error {
 		return c.JSON(200, map[string]interface{}{
@@ -172,6 +187,8 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 		Subscription:    subscriptionHandler,
 		Invoice:         invoiceHandler,
 		InvoiceEmail:    &billinghttp.EmailHandler{Invoice: invoiceService, Checkout: checkoutService, Config: cfg},
+		EmailEvents:     &emaileventshttp.Handler{Service: suppression.NewService(db, cfg.SESTopicARN)},
+		Branding:        &brandinghttp.Handler{Service: brandingsvc.NewService(db, assetStore)},
 		Portal:          &portalhttp.Handler{Service: portalsvc.NewService(db, cfg), Invoice: invoiceService, Checkout: checkoutService},
 		Checkout:        checkoutHandler,
 		Merchant:        merchantHandler,

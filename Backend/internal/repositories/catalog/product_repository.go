@@ -103,7 +103,7 @@ func (r *ProductRepository) Create(product *models.Product, entries ...models.Au
 			product.Status = "active"
 		}
 		query := `INSERT INTO products (service_id, name, description, status, meta, created_at)
-			VALUES ($1, $2, $3, $4, $5, NOW())
+			VALUES ($1, $2, $3, $4, $5, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
 		err := q.QueryRow(query, product.ServiceID, product.Name, product.Description, product.Status, product.Meta).
 			Scan(&product.ID, &product.CreatedAt)
