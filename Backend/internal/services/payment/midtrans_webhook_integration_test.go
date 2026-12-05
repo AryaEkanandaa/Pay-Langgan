@@ -61,6 +61,13 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 		}
 		return payload
 	}
+	rejectedBefore := paymentservice.RejectedBusinessWebhooks()
+	if _, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", []byte(`{}`)); !errors.Is(err, utils.ErrBadRequest) {
+		t.Fatalf("empty notification accepted: %v", err)
+	}
+	if _, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", []byte(`not json`)); !errors.Is(err, utils.ErrBadRequest) {
+		t.Fatalf("unreadable notification accepted: %v", err)
+	}
 	for _, credentials := range [][2]string{{"merchant-test", "wrong-key"}, {"wrong-merchant", "server-test"}} {
 		_, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", notification("dashboard-test", "150000.00", credentials[0], credentials[1]))
 		if !errors.Is(err, utils.ErrUnauthorized) {
@@ -70,9 +77,14 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 	if _, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", notification("dashboard-test", "150000.00", "merchant-test", "server-test")); err != nil {
 		t.Fatalf("authenticated external order should be acknowledged: %v", err)
 	}
-	logs, err := service.ListWebhookLogs(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "midtrans", "failed", 1)
-	if err != nil || logs.Total != 2 || len(logs.Items) != 2 || logs.Items[0].ErrorCode != "authentication_failed" || logs.Items[0].HTTPStatus != 401 {
-		t.Fatalf("failed deliveries missing: %+v %v", logs, err)
+	// Requests that never authenticated are only counted; the business's log
+	// holds authenticated deliveries.
+	if n := paymentservice.RejectedBusinessWebhooks() - rejectedBefore; n < 4 {
+		t.Fatalf("unauthenticated webhooks counted %d, want at least 4", n)
+	}
+	logs, err := service.ListWebhookLogs(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "", "", 1)
+	if err != nil || logs.Total != 1 || logs.Items[0].Status != "accepted" {
+		t.Fatalf("unauthenticated deliveries logged: %+v %v", logs, err)
 	}
 	other, err := service.ListWebhookLogs(ctx, "e5991f19-dc30-51ab-9099-0691bb9a64c9", "", "", 1)
 	if err != nil || other.Total != 0 {
@@ -100,6 +112,11 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 	}
 	if _, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", notification(reference, "1.00", "merchant-test", "server-test")); !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatalf("mismatched amount accepted: %v", err)
+	}
+	// A signed notification that fails later is logged as failed.
+	logs, err = service.ListWebhookLogs(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "midtrans", "failed", 1)
+	if err != nil || logs.Total != 1 || logs.Items[0].ErrorCode != "invalid_event" || logs.Items[0].HTTPStatus != 400 {
+		t.Fatalf("authenticated failure not logged: %+v %v", logs, err)
 	}
 	payload := notification(reference, "150000.00", "merchant-test", "server-test")
 	if duplicate, err := service.ProcessBusinessGatewayWebhook(ctx, "test-hook", "", payload); err != nil || duplicate {

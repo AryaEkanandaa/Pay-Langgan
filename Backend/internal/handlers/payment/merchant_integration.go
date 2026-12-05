@@ -258,6 +258,13 @@ func (h *MerchantIntegrationHandler) PreviewEmbedPlan(c echo.Context) error {
 	if stop, response := h.embedLimit(c, "preview:", 60, 600); stop {
 		return response
 	}
+	// Trying coupon codes has its own, tighter budget so the preview cannot
+	// be used to guess them; every unusable code gets the same answer.
+	if c.QueryParam("coupon_code") != "" {
+		if stop, response := h.embedLimit(c, "coupon:", 10, 100); stop {
+			return response
+		}
+	}
 	var options []paymentservice.CheckoutAddOn
 	raw := c.QueryParam("add_ons")
 	if len(raw) > 4096 {

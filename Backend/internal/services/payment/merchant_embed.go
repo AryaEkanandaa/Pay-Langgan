@@ -261,6 +261,7 @@ func (s *MerchantIntegrationService) CreateEmbedOrder(ctx context.Context, publi
 	order.Customer.Name = request.Customer.Name
 	order.Customer.Email = request.Customer.Email
 	order.Customer.Mobile = request.Customer.Mobile
+	order.embed = true
 	return s.CreateOrder(ctx, site.BusinessID, order)
 }
 

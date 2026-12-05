@@ -134,7 +134,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		}
 	}
 	for _, code := range []string{"PRIVATE", "MISSING"} {
-		if _, err = svc.QuoteEmbedPlan(ctx, site.PublicID, publicPlan, nil, code); !errors.Is(err, utils.ErrBadRequest) {
+		if _, err = svc.QuoteEmbedPlan(ctx, site.PublicID, publicPlan, nil, code); !errors.Is(err, payment.ErrCouponUnavailable) {
 			t.Fatalf("invalid coupon %s: %v", code, err)
 		}
 	}
@@ -189,7 +189,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		t.Fatalf("trial retry=%+v %v", again, err)
 	}
 	trial.RequestID = "another-trial"
-	if _, err = svc.CreateEmbedOrder(ctx, site.PublicID, "", trial); !errors.Is(err, utils.ErrConflict) {
+	if _, err = svc.CreateEmbedOrder(ctx, site.PublicID, "", trial); !errors.Is(err, payment.ErrEmbedOrderRefused) {
 		t.Fatalf("repeat trial=%v", err)
 	}
 	var count int

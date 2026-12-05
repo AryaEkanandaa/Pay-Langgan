@@ -43,6 +43,10 @@ func (s *CheckoutService) RunMaintenance(ctx context.Context, limit int) (Mainte
  FROM candidate WHERE cs.id=candidate.id`, limit); err != nil {
 		return result, err
 	}
+	// Give back coupon uses held by orders whose checkout has just expired.
+	if _, err := s.cancelExpiredCouponOrders(ctx, limit); err != nil {
+		return result, err
+	}
 	var events []string
 	if err := s.db.SelectContext(ctx, &events, `SELECT id FROM webhook_events WHERE provider='xendit'
  AND event_type IN ('payment_session.completed','payment_session.expired')

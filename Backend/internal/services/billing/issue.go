@@ -73,6 +73,30 @@ func IssueInvoice(tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscription
 }
 
 func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
+	return issueInvoice(ctx, tx, repo, subscriptionID, start, end, cycle, initial, true)
+}
+
+// IssueInvoiceWithoutEmail is IssueInvoiceContext without the automatic
+// invoice email. Orders placed by anonymous website visitors use it, so a
+// stranger's address is not mailed just because someone typed it in; the
+// email follows once the checkout is opened (QueueDeferredInvoiceEmail).
+func IssueInvoiceWithoutEmail(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
+	return issueInvoice(ctx, tx, repo, subscriptionID, start, end, cycle, initial, false)
+}
+
+// QueueDeferredInvoiceEmail queues the automatic email of an invoice issued
+// by IssueInvoiceWithoutEmail, once: an invoice that already has an email,
+// in whatever state, is left alone. The business's auto-send setting still
+// applies.
+func QueueDeferredInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string) error {
+	var exists bool
+	if err := tx.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM invoice_email_deliveries WHERE invoice_id=$1)`, invoiceID); err != nil || exists {
+		return err
+	}
+	return queueInvoiceEmail(ctx, tx, invoiceID, false)
+}
+
+func issueInvoice(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial, email bool) (*models.Invoice, error) {
 	if !end.After(start) {
 		return nil, fmt.Errorf("invalid invoice period")
 	}
@@ -134,7 +158,7 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
 			return nil, err
 		}
 	}
-	if total > 0 {
+	if total > 0 && email {
 		if err := queueInvoiceEmail(ctx, tx, invoice.ID, false); err != nil {
 			return nil, fmt.Errorf("queue invoice email: %w", err)
 		}

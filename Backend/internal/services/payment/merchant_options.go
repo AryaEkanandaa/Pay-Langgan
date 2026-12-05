@@ -59,6 +59,11 @@ type checkoutCatalogPlan struct {
 	TrialDays    int     `db:"trial_days"`
 }
 
+// ErrCouponUnavailable is the one answer for a coupon code that does not
+// exist, has expired or is used up, so public pages cannot tell which codes
+// a business has.
+var ErrCouponUnavailable = fmt.Errorf("%w: kode kupon tidak dapat digunakan", utils.ErrBadRequest)
+
 func validateCheckoutOptions(addOns []CheckoutAddOn, coupon string) error {
 	if len(addOns) > 20 || len(coupon) > 50 {
 		return fmt.Errorf("%w: terlalu banyak add-on atau kode kupon terlalu panjang", utils.ErrBadRequest)
@@ -130,13 +135,13 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		}
 		err := sqlx.GetContext(ctx, db, &c, query, business, coupon)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, 0, "", fmt.Errorf("%w: kode kupon tidak ditemukan", utils.ErrBadRequest)
+			return nil, 0, "", ErrCouponUnavailable
 		}
 		if err != nil {
 			return nil, 0, "", err
 		}
 		if c.Expires != nil && !c.Expires.After(time.Now().UTC()) || c.Max != nil && c.Used >= *c.Max {
-			return nil, 0, "", fmt.Errorf("%w: kupon kedaluwarsa atau batas penggunaan telah tercapai", utils.ErrBadRequest)
+			return nil, 0, "", ErrCouponUnavailable
 		}
 		cents, err = moneyCents(c.Value)
 		if err != nil {

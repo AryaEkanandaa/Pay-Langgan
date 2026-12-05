@@ -39,7 +39,23 @@ type MerchantOrderRequest struct {
 		Email  string `json:"email"`
 		Mobile string `json:"mobile"`
 	} `json:"customer"`
+	// embed marks an order placed by an anonymous visitor through
+	// paylanggan.js (CreateEmbedOrder); it is never read from JSON.
+	embed bool
 }
+
+// Limits for orders placed by anonymous website visitors.
+const (
+	// embedPendingOrderLimit is how many unpaid orders one email address may
+	// have at a business within embedPendingOrderWindow.
+	embedPendingOrderLimit  = 3
+	embedPendingOrderWindow = "24 hours"
+)
+
+// ErrEmbedOrderRefused is the one answer when a visitor's order is refused
+// because of the customer's history (a trial already used, too many unpaid
+// orders), so the embed form does not reveal who is a customer.
+var ErrEmbedOrderRefused = fmt.Errorf("%w: pesanan tidak dapat dibuat untuk email ini; hubungi penjual bila perlu bantuan", utils.ErrConflict)
 
 type MerchantOrderResponse struct {
 	ExternalOrderID    string     `db:"external_order_id" json:"external_order_id"`
@@ -219,6 +235,19 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	if err != nil {
 		return nil, err
 	}
+	if req.embed {
+		// Counted under the per-email lock above, so parallel orders cannot
+		// all slip under the limit.
+		var pending int
+		if err = tx.GetContext(ctx, &pending, `SELECT COUNT(*) FROM merchant_orders o JOIN subscriptions s ON s.id=o.subscription_id
+ WHERE o.business_id=$1 AND o.id<>$2 AND o.external_order_id LIKE 'embed\_%' AND lower(o.customer_email)=lower($3)
+ AND s.status='pending' AND o.created_at>(NOW() AT TIME ZONE 'UTC')-INTERVAL '`+embedPendingOrderWindow+`'`, businessID, orderID, req.Customer.Email); err != nil {
+			return nil, err
+		}
+		if pending >= embedPendingOrderLimit {
+			return nil, ErrEmbedOrderRefused
+		}
+	}
 	// Recheck and lock coupon quota only after the idempotent retry branch.
 	if err = s.checkout.releaseExpiredTrialCards(ctx, tx, 100); err != nil {
 		return nil, err
@@ -241,6 +270,9 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 			return nil, err
 		}
 		if used {
+			if req.embed {
+				return nil, ErrEmbedOrderRefused
+			}
 			return nil, fmt.Errorf("%w: masa trial untuk pelanggan dan paket ini sudah pernah digunakan", utils.ErrConflict)
 		}
 		anchor = now.AddDate(0, 0, plan.TrialDays)
@@ -276,7 +308,12 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	}
 	var invoiceID *string
 	if plan.TrialDays == 0 {
-		invoice, issueErr := billingsvc.IssueInvoiceContext(ctx, tx, s.invoices, subscriptionID, now, next, plan.BillingCycle, true)
+		issue := billingsvc.IssueInvoiceContext
+		if req.embed {
+			// The invoice email waits until the checkout is opened.
+			issue = billingsvc.IssueInvoiceWithoutEmail
+		}
+		invoice, issueErr := issue(ctx, tx, s.invoices, subscriptionID, now, next, plan.BillingCycle, true)
 		if issueErr != nil {
 			return nil, issueErr
 		}

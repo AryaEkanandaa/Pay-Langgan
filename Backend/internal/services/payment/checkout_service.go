@@ -251,6 +251,9 @@ func (s *CheckoutService) Get(ctx context.Context, token string) (*models.Public
 	if time.Now().UTC().After(record.ExpiresAt) && (status == "created" || status == "failed") {
 		status = "expired"
 	}
+	if record.InvoiceStatus == "pending" && status != "expired" && status != "cancelled" {
+		s.queueEmbedInvoiceEmail(ctx, record.InvoiceID)
+	}
 	return &models.PublicCheckoutResponse{
 		Items:         items,
 		InvoiceNumber: record.InvoiceNumber, Amount: record.InvoiceAmount,
@@ -259,6 +262,38 @@ func (s *CheckoutService) Get(ctx context.Context, token string) (*models.Public
 		CustomerMobile: record.DefaultMobile, BusinessName: record.BusinessName,
 		PlanName: record.PlanName, ExpiresAt: record.ExpiresAt,
 	}, nil
+}
+
+// queueEmbedInvoiceEmail sends the invoice email of an order placed through
+// paylanggan.js once its checkout is opened (see CreateEmbedOrder). Failing
+// to queue it must not break the checkout page.
+func (s *CheckoutService) queueEmbedInvoiceEmail(ctx context.Context, invoiceID string) {
+	var pending bool
+	if err := s.db.GetContext(ctx, &pending, `SELECT EXISTS(SELECT 1 FROM merchant_orders o WHERE o.invoice_id=$1 AND o.external_order_id LIKE 'embed\_%')
+ AND NOT EXISTS(SELECT 1 FROM invoice_email_deliveries WHERE invoice_id=$1)`, invoiceID); err != nil {
+		slog.Error("embed invoice email check failed", "error", err)
+		return
+	}
+	if !pending {
+		return
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		slog.Error("embed invoice email could not be queued", "error", err)
+		return
+	}
+	defer tx.Rollback()
+	// Serialize with payment and cancellation, which lock the invoice too.
+	var status string
+	if err = tx.GetContext(ctx, &status, `SELECT status FROM invoices WHERE id=$1 FOR UPDATE`, invoiceID); err != nil || status != "pending" {
+		return
+	}
+	if err = billingsvc.QueueDeferredInvoiceEmail(ctx, tx, invoiceID); err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		slog.Error("embed invoice email could not be queued", "error", err)
+	}
 }
 
 func (s *CheckoutService) Start(ctx context.Context, token string, request models.StartCheckoutRequest) (*models.StartCheckoutResponse, error) {
@@ -511,15 +546,15 @@ func (s *CheckoutService) ProcessWebhook(ctx context.Context, callbackToken stri
 // business identified by the unguessable webhook path before persisting it.
 func (s *CheckoutService) ProcessBusinessXenditWebhook(ctx context.Context, webhookID, callbackToken string, payload []byte) (bool, error) {
 	if s.businessGateways == nil {
-		return false, utils.ErrNotFound
+		return false, unauthenticatedWebhook(utils.ErrNotFound)
 	}
 	config, err := s.businessGateways.LoadForWebhook(ctx, webhookID)
 	if err != nil || config.Config.Provider != "xendit" {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	accountProvider, err := provider.NewXenditProvider(config.Config.XenditSecretKey, config.Config.XenditCallbackToken, "https://api.xendit.co", false)
 	if err != nil || !accountProvider.VerifyCallbackToken(callbackToken) {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	var event xenditSessionWebhook
 	if err := json.Unmarshal(payload, &event); err != nil {
@@ -548,11 +583,11 @@ func (s *CheckoutService) ProcessBusinessGatewayWebhook(ctx context.Context, web
 	started := time.Now()
 	defer func() { s.recordBusinessWebhook(ctx, webhookID, payload, duplicate, processErr, started) }()
 	if s.businessGateways == nil {
-		return false, utils.ErrNotFound
+		return false, unauthenticatedWebhook(utils.ErrNotFound)
 	}
 	gateway, err := s.businessGateways.LoadForWebhook(ctx, webhookID)
 	if err != nil || gateway == nil {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	switch gateway.Config.Provider {
 	case "xendit":
@@ -560,7 +595,7 @@ func (s *CheckoutService) ProcessBusinessGatewayWebhook(ctx context.Context, web
 	case "midtrans":
 		return s.processBusinessMidtransWebhook(ctx, gateway, payload)
 	default:
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 }
 
@@ -578,11 +613,12 @@ type midtransNotification struct {
 func (s *CheckoutService) processBusinessMidtransWebhook(ctx context.Context, gateway *BusinessGatewayRuntime, payload []byte) (bool, error) {
 	var event midtransNotification
 	if err := json.Unmarshal(payload, &event); err != nil || event.OrderID == "" || event.TransactionID == "" {
-		return false, fmt.Errorf("%w: invalid Midtrans notification", utils.ErrBadRequest)
+		// Midtrans signs the body, so an unreadable one is not authenticated.
+		return false, unauthenticatedWebhook(fmt.Errorf("%w: invalid Midtrans notification", utils.ErrBadRequest))
 	}
 	if event.MerchantID != gateway.Config.MidtransMerchantID || !provider.VerifyMidtransNotificationSignature(
 		event.OrderID, event.StatusCode, event.GrossAmount, gateway.Config.MidtransServerKey, event.SignatureKey) {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	return s.applyMidtransNotification(ctx, gateway, event)
 }
