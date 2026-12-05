@@ -181,8 +181,9 @@ func (s *CheckoutService) cancelInvoiceCheckout(ctx context.Context, token strin
 			return err
 		}
 		// An already sending email may be delivered; queued messages must not
-		// announce an invoice that has just been cancelled.
-		if _, err = tx.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status='failed',last_error='checkout_cancelled' WHERE invoice_id=$1 AND status='queued'`, r.InvoiceID); err != nil {
+		// announce an invoice that has just been cancelled. They are cancelled
+		// like the worker cancels them, not counted as failed deliveries.
+		if _, err = tx.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status='cancelled',last_error='invoice_not_pending' WHERE invoice_id=$1 AND status='queued'`, r.InvoiceID); err != nil {
 			return err
 		}
 	}

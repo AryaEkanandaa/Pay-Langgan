@@ -1332,9 +1332,10 @@ export async function createEmbedCheckout(site: string, plan: string, customer: 
 }
 
 
+export type EmailDeliveryStatus = 'queued' | 'sending' | 'sent' | 'previewed' | 'failed' | 'cancelled'
 export interface InvoiceEmailState {
   mode: 'disabled' | 'preview' | 'smtp'
-  delivery: { status: 'queued' | 'sending' | 'sent' | 'previewed' | 'failed'; recipient: string; attempts: number; last_error: string | null; sent_at: string | null } | null
+  delivery: { status: EmailDeliveryStatus; recipient: string; attempts: number; last_error: string | null; sent_at: string | null } | null
 }
 export async function getInvoiceEmail(token: string, id: string, signal?: AbortSignal) {
   return (await request<InvoiceEmailState>(`/api/v1/invoices/${id}/email`, { token, signal })).data

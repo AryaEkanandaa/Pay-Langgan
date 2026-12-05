@@ -34,6 +34,7 @@ import {
 import { formatCurrency } from '../../lib/format'
 import { printInvoiceDocument } from '../../lib/printInvoice'
 import { invoiceStamp } from '../../lib/statusStamps'
+import { deliveryStatusText } from '../../lib/emailDelivery'
 
 const PAGE_SIZE = 10
 
@@ -302,7 +303,7 @@ export default function InvoicePage() {
             <section className="rounded-xl border border-border bg-paper p-4">
               <h3 className="text-[14px] font-semibold text-ink">Email invoice</h3>
               <p className="mt-1 text-[12px] text-muted">{emailState?.mode === 'smtp' ? 'Email dikirim oleh PayLanggan ke alamat pelanggan.' : emailState?.mode === 'preview' ? 'Mode preview: belum ada email yang dikirim ke pelanggan.' : 'Pengiriman email belum diaktifkan.'}</p>
-              {emailState?.delivery && <p role="status" aria-live="polite" aria-atomic="true" className="mt-2 break-words text-[13px] text-body">{{queued: 'Dalam antrean', sending: 'Sedang diproses', sent: 'Terkirim', previewed: 'Preview dibuat (belum dikirim)', failed: 'Pengiriman gagal'}[emailState.delivery.status]} - {emailState.delivery.recipient}</p>}
+              {emailState?.delivery && <p role="status" aria-live="polite" aria-atomic="true" className="mt-2 break-words text-[13px] text-body">{deliveryStatusText(emailState.delivery)} - {emailState.delivery.recipient}</p>}
               <ErrorMessage message={emailError} className="mt-2" />
               <div className="mt-3 flex flex-wrap gap-2">
                 <SubmitButton type="button" variant="secondary" disabled={emailBusy} onClick={() => void handleEmailPreview()}>Preview email</SubmitButton>
