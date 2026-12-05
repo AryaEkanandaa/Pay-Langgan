@@ -6,6 +6,7 @@ import Modal from '../ui/Modal'
 import Select from '../ui/Select'
 import SubmitButton from '../ui/SubmitButton'
 import type { MemberAction } from './MemberMenu'
+import ErrorMessage from '../ui/ErrorMessage'
 
 export const roleLabels: Record<UserDTO['role'], string> = { super_admin: 'Super Admin', admin: 'Admin', sales: 'Sales', finance: 'Finance' }
 
@@ -73,7 +74,7 @@ export default function MemberDialogs({ token, request, onClose, onChanged }: Me
           </Select>
           <p className="mt-2 text-[13px] leading-5 text-body">{roleHints[role]}</p>
         </div>
-        {roleError && <p role="alert" className="text-[13px] text-void dark:text-red-300">{roleError}</p>}
+        <ErrorMessage message={roleError} />
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" disabled={saving} onClick={onClose} className="doc-line h-10 rounded-[8px] border px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">Kembali</button>
           <SubmitButton type="button" disabled={saving || role === member.role} onClick={saveRole}>{saving ? 'Menyimpan...' : 'Simpan peran'}</SubmitButton>

@@ -5,7 +5,7 @@ import xenditLogo from '../../assets/gateways/xendit.png'
 import midtransLogo from '../../assets/gateways/midtrans.svg'
 import SettingsSection from '../../components/dashboard/SettingsSection'
 import SettingsRow from '../../components/dashboard/SettingsRow'
-import StatusBadge from '../../components/ui/StatusBadge'
+import StatusStamp from '../../components/ui/StatusStamp'
 import CopyButton from '../../components/ui/CopyButton'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
@@ -16,6 +16,7 @@ import Select from '../../components/ui/Select'
 import SubmitButton from '../../components/ui/SubmitButton'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, getBusinessPaymentGateway, saveBusinessPaymentGateway, type BusinessPaymentGatewayDTO, type BusinessPaymentGatewayInput } from '../../lib/api'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 
 type Provider = BusinessPaymentGatewayInput['provider']
 const emptyValues = { xenditSecret: '', xenditCallback: '', midtransMID: '', midtransClient: '', midtransServer: '' }
@@ -104,7 +105,7 @@ export default function PaymentGatewayPage() {
   return (
     <div className="payment-gateway-page business-settings-page w-full min-w-0">
       <DashboardPageHeader title="Payment Gateway" description="Pilih satu gateway untuk menerima pembayaran pelanggan." />
-      {error && <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">{error}</p>}
+      <ErrorMessage message={error} className="mt-4" />
       {notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
 
       <div className="mt-10 space-y-10">
@@ -113,11 +114,11 @@ export default function PaymentGatewayPage() {
           <SettingsRow title="Gateway">{loading ? 'Memuat...' : saved ? gatewayInfo[saved.provider].name : 'Belum terhubung'}</SettingsRow>
           <SettingsRow title="Mode akun">{saved ? saved.environment === 'sandbox' ? 'Sandbox' : 'Live' : '—'}</SettingsRow>
           <SettingsRow title="Metode pembayaran">Kartu kredit</SettingsRow>
-          <SettingsRow title="Status" stacked><StatusBadge tone={saved ? 'success' : 'neutral'}>{saved ? saved.status === 'verified' ? 'Pembayaran telah terverifikasi' : 'Konfigurasi tersimpan' : 'Belum aktif'}</StatusBadge></SettingsRow>
+          <SettingsRow title="Status" stacked><StatusStamp tone={saved ? 'paid' : 'muted'}>{saved ? saved.status === 'verified' ? 'Pembayaran telah terverifikasi' : 'Konfigurasi tersimpan' : 'Belum aktif'}</StatusStamp></SettingsRow>
         </GlassPanel>}>
           <GlassPanel className="flex min-w-0 flex-col">
             {loading ? <p role="status" className="text-sm text-body">Memuat pengaturan pembayaran...</p> : saved ? <>
-              <div className="grid grid-cols-[80px_minmax(0,1fr)] items-start gap-4 sm:flex sm:flex-wrap sm:items-center"><GatewayMark provider={saved.provider} /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-semibold text-ink">{gatewayInfo[saved.provider].name}</h3><StatusBadge tone={saved.environment === 'sandbox' ? 'warning' : 'success'}>{saved.environment === 'sandbox' ? 'Sandbox' : 'Live'}</StatusBadge></div><p className="mt-2 flex items-start gap-2 text-sm text-body"><CheckCircle2 size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300" /><span>{saved.status === 'verified' ? 'Pembayaran telah terverifikasi' : 'Konfigurasi tersimpan'}{saved.account_label ? ` - ${saved.account_label}` : ''}</span></p></div><SubmitButton type="button" variant="secondary" onClick={() => openGateway(saved.provider)} className="col-span-2 justify-self-end select-none text-sm">Kelola</SubmitButton></div>
+              <div className="grid grid-cols-[80px_minmax(0,1fr)] items-start gap-4 sm:flex sm:flex-wrap sm:items-center"><GatewayMark provider={saved.provider} /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-semibold text-ink">{gatewayInfo[saved.provider].name}</h3><StatusStamp tone={saved.environment === 'sandbox' ? 'waiting' : 'paid'}>{saved.environment === 'sandbox' ? 'Sandbox' : 'Live'}</StatusStamp></div><p className="mt-2 flex items-start gap-2 text-sm text-body"><CheckCircle2 size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300" /><span>{saved.status === 'verified' ? 'Pembayaran telah terverifikasi' : 'Konfigurasi tersimpan'}{saved.account_label ? ` - ${saved.account_label}` : ''}</span></p></div><SubmitButton type="button" variant="secondary" onClick={() => openGateway(saved.provider)} className="col-span-2 justify-self-end select-none text-sm">Kelola</SubmitButton></div>
               <div className="mt-6 border-t border-slate-200 pt-6 dark:border-slate-700"><h3 className="text-sm font-semibold text-ink">URL webhook pembayaran</h3><div className="mt-4 flex min-w-0 flex-wrap items-center gap-3"><pre tabIndex={0} aria-label="URL webhook pembayaran" className="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-xl bg-paper p-4 font-mono text-xs leading-6 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:bg-white/5"><code>{saved.webhook_url}</code></pre><CopyButton text={saved.webhook_url} label="Salin URL" buttonText="Salin URL" /></div><p className="mt-3 text-sm leading-6 text-body">{saved.provider === 'midtrans' ? 'Daftarkan di Midtrans sebagai Payment Notification URL pada mode akun yang sama.' : 'Daftarkan di Xendit untuk event Payment Session Completed dan Expired pada mode akun yang sama.'}</p></div>
             </> : <div className="flex flex-1 flex-col justify-center py-6"><CreditCard size={24} aria-hidden="true" className="text-body" /><h3 className="mt-4 text-base font-semibold text-ink">Belum ada gateway aktif</h3><p className="mt-2 text-sm leading-6 text-body">Pilih Xendit atau Midtrans di bawah untuk menghubungkan akun bisnis Anda.</p><a href="#pilih-gateway" className="mt-4 w-fit select-none rounded-lg text-sm font-semibold text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:text-blue-300">Pilih gateway <ArrowRight size={16} aria-hidden="true" className="inline" /></a></div>}
           </GlassPanel>
@@ -133,7 +134,7 @@ export default function PaymentGatewayPage() {
               <div role="radiogroup" aria-label="Payment gateway bisnis" aria-describedby="gateway-choice-help" className="space-y-4">
                 {(['xendit', 'midtrans'] as const).map((item, index) => <div key={item} className={`select-none rounded-2xl border p-4 ${saved?.provider === item ? 'border-brand/50 bg-brand/5' : 'border-slate-200 bg-white/30 dark:border-slate-700 dark:bg-white/5'}`}>
                   <button ref={node => { radioRefs.current[index] = node }} type="button" role="radio" aria-checked={saved?.provider === item} aria-label={gatewayInfo[item].name} tabIndex={radioFocus === index ? 0 : -1} disabled={loading} onFocus={() => setRadioFocus(index)} onClick={() => requestGateway(item)} onKeyDown={event => { const direction = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0; if (!direction && event.key !== 'Home' && event.key !== 'End') return; event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : (index + direction + 2) % 2; setRadioFocus(next); radioRefs.current[next]?.focus() }} className="flex w-full select-none items-start gap-4 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand disabled:opacity-50">
-                    <GatewayMark provider={item} compact /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="text-base font-semibold text-ink">{gatewayInfo[item].name}</span>{saved?.provider === item && <StatusBadge tone="success">Aktif</StatusBadge>}</span><span className="mt-2 block text-sm leading-6 text-body">{gatewayInfo[item].description}</span></span><span aria-hidden="true" className={`mt-2 flex size-5 shrink-0 items-center justify-center rounded-full border ${saved?.provider === item ? 'border-brand' : 'border-slate-400'}`}>{saved?.provider === item && <span className="size-2.5 rounded-full bg-brand" />}</span>
+                    <GatewayMark provider={item} compact /><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="text-base font-semibold text-ink">{gatewayInfo[item].name}</span>{saved?.provider === item && <StatusStamp tone="paid">Aktif</StatusStamp>}</span><span className="mt-2 block text-sm leading-6 text-body">{gatewayInfo[item].description}</span></span><span aria-hidden="true" className={`mt-2 flex size-5 shrink-0 items-center justify-center rounded-full border ${saved?.provider === item ? 'border-brand' : 'border-slate-400'}`}>{saved?.provider === item && <span className="size-2.5 rounded-full bg-brand" />}</span>
                   </button>
                   <div className="mt-4 flex justify-end"><SubmitButton type="button" variant="secondary" disabled={loading} onClick={() => requestGateway(item)} className="select-none text-sm">{saved?.provider === item ? 'Kelola konfigurasi' : saved ? `Ganti ke ${gatewayInfo[item].name}` : `Hubungkan ${gatewayInfo[item].name}`}</SubmitButton></div>
                 </div>)}
@@ -165,7 +166,7 @@ export default function PaymentGatewayPage() {
             </>}
             <label className="flex items-center gap-2 text-[12px] text-body"><input type="checkbox" checked={showSecrets} onChange={(event) => setShowSecrets(event.target.checked)} disabled={saving} className="accent-brand" />Tampilkan nilai yang sedang diisi</label>
             <div className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-[11px] leading-relaxed text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"><ShieldCheck size={16} className="mt-0.5 shrink-0" /><p>Kredensial rahasia disimpan terenkripsi dan tidak ditampilkan kembali setelah disimpan.</p></div>
-            {formError && <p role="alert" className="text-[13px] text-red-600">{formError}</p>}
+            <ErrorMessage message={formError} />
             <div className="flex justify-end gap-2 border-t border-border pt-4"><SubmitButton type="button" variant="secondary" onClick={closeGateway} disabled={saving}>Batal</SubmitButton><SubmitButton type="submit" disabled={saving}>{saving ? 'Menyimpan...' : saved?.provider === provider ? 'Simpan konfigurasi' : 'Hubungkan'}</SubmitButton></div>
           </form>
           <aside className="min-w-0">

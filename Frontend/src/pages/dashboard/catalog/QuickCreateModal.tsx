@@ -22,6 +22,7 @@ import {
   type QuickCreateResult,
 } from '../../../lib/catalog'
 import { billingCycleLabel } from '../../../lib/format'
+import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 const NEW_SERVICE = '__new'
 const field = 'doc-field w-full rounded-[8px] border px-3 py-2 text-[14px] text-ink placeholder:text-muted'
@@ -178,7 +179,7 @@ export default function QuickCreateModal({ open, onClose, services, defaultServi
                 onChange={(event) => update({ name: event.target.value })}
                 aria-invalid={Boolean(errors.name)}
               />
-              {errors.name && <p className="mt-1.5 text-[12px] text-red-600 dark:text-red-300">{errors.name}</p>}
+              <ErrorMessage message={errors.name} className="mt-1.5" />
             </div>
           </div>
           <Input

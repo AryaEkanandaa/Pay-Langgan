@@ -5,6 +5,7 @@ import Input from '../components/ui/Input'
 import SubmitButton from '../components/ui/SubmitButton'
 import { ApiError, resetPassword } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
+import { buttonClass } from '../components/ui/buttonStyles'
 
 export default function ResetPassword() {
   // Fragment tokens never reach the frontend HTTP server or its request logs.
@@ -46,7 +47,7 @@ export default function ResetPassword() {
   }
 
   return <AuthSplitLayout title={done ? 'Password diperbarui' : 'Buat password baru'} subtitle={done ? 'Gunakan password baru untuk masuk kembali ke akun Anda.' : 'Pilih password baru untuk akun PayLanggan Anda.'} panelTitle="Akun Anda, terlindungi." panelDescription="Tautan reset hanya berlaku selama 15 menit dan tidak dapat digunakan kembali setelah password diperbarui." footer={<Link to="/login" className="font-semibold text-neutral hover:underline">Kembali ke halaman masuk</Link>}>
-    {done ? <div className="space-y-5"><p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/30 bg-emerald-950/40 p-4 text-[13px] leading-6 text-emerald-100">Password berhasil diperbarui. Sesi login lama telah dinonaktifkan.</p><Link to="/login" className="inline-flex w-full justify-center rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">Masuk dengan password baru</Link></div> : !validToken ? <div className="space-y-4"><p role="alert" className="text-sm leading-6 text-red-300">Tautan reset tidak lengkap atau tidak valid. Silakan minta tautan baru.</p><Link to="/forgot-password" className="font-semibold text-neutral underline">Minta tautan baru</Link></div> : <form onSubmit={submit} className="space-y-4">
+    {done ? <div className="space-y-5"><p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/30 bg-emerald-950/40 p-4 text-[13px] leading-6 text-emerald-100">Password berhasil diperbarui. Sesi login lama telah dinonaktifkan.</p><Link to="/login" className={buttonClass('primary', 'w-full')}>Masuk dengan password baru</Link></div> : !validToken ? <div className="space-y-4"><p role="alert" className="text-sm leading-6 text-red-300">Tautan reset tidak lengkap atau tidak valid. Silakan minta tautan baru.</p><Link to="/forgot-password" className="font-semibold text-neutral underline">Minta tautan baru</Link></div> : <form onSubmit={submit} className="space-y-4">
       <Input id="new-password" label="Password baru" type="password" variant="dark" autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={event => setPassword(event.target.value)} disabled={busy} />
       <Input id="confirm-password" label="Konfirmasi password baru" type="password" variant="dark" autoComplete="new-password" required minLength={8} maxLength={72} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} />
       <p className="text-[12px] leading-5 text-neutral/70">Minimal 8 karakter. Gunakan password yang unik untuk akun ini.</p>

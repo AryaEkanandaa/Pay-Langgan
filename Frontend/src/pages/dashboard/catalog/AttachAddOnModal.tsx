@@ -5,6 +5,7 @@ import SubmitButton from '../../../components/ui/SubmitButton'
 import type { AddOn, AddOnAttachmentKind, Product } from '../../../lib/api'
 import { attachmentHints, attachmentLabels } from '../../../lib/catalog'
 import { billingCycleLabel, formatCurrency } from '../../../lib/format'
+import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 interface AttachAddOnModalProps {
   open: boolean
@@ -118,7 +119,7 @@ export default function AttachAddOnModal({ open, onClose, product, serviceName, 
           </fieldset>
         )}
 
-        {error && <p className="text-[13px] text-red-600 dark:text-red-300">{error}</p>}
+        <ErrorMessage message={error} />
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <button

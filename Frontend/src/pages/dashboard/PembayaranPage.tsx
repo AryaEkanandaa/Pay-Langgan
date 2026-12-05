@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CreditCard } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import Modal from '../../components/ui/Modal'
 import Select from '../../components/ui/Select'
+import DataTable, { tableCell, tableRow } from '../../components/ui/DataTable'
+import EmptyState from '../../components/ui/EmptyState'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
 import StatusStamp from '../../components/ui/StatusStamp'
-import TableSkeleton from '../../components/ui/skeletons/TableSkeleton'
+import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, listPayments, type PaymentHistoryItem } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
@@ -70,51 +75,34 @@ export default function PembayaranPage() {
         </div>
       </div>
 
-      {error && <p role="alert" className="mb-4 text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} className="mb-4" />
 
-      {isLoading && items.length === 0 ? (
-        <TableSkeleton columns={['Waktu', 'Pelanggan', 'Invoice', 'Metode', 'Jumlah', 'Status', '']} />
-      ) : items.length === 0 ? (
-        <div className="glass flex min-h-[200px] items-center justify-center rounded-2xl text-center">
-          <p className="text-[14px] font-medium text-body">{status ? 'Tidak ada pembayaran dengan status ini.' : 'Belum ada pembayaran.'}</p>
-        </div>
-      ) : (
-        <div className="glass overflow-hidden rounded-2xl" aria-busy={isLoading}>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-left text-[13px]">
-              <thead className="border-b border-white/40 text-body">
-                <tr>{['Waktu', 'Pelanggan', 'Invoice', 'Metode', 'Jumlah', 'Status', ''].map((label) => <th key={label} className={`px-5 py-4 font-semibold ${label === 'Jumlah' ? 'text-right' : ''}`}>{label}</th>)}</tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.id} className="border-b border-white/30 last:border-0">
-                    <td className="px-5 py-4 text-body">{formatDateTime(item.attempted_at)}</td>
-                    <td className="px-5 py-4 font-medium text-ink">{item.customer_name}</td>
-                    <td className="px-5 py-4 text-body">{item.invoice_number}</td>
-                    <td className="px-5 py-4 text-body">{source(item)} via {providerLabel(item.provider)}</td>
-                    <td className="tabular px-5 py-4 text-right font-semibold text-ink">{formatCurrency(item.amount)}</td>
-                    <td className="px-5 py-4">
-                      <StatusStamp tone={paymentStamp(item.status).tone}>{paymentStamp(item.status).label}</StatusStamp>
-                      {item.review_required && <p className="mt-1 text-[12px] text-amber-800">Perlu ditinjau</p>}
-                    </td>
-                    <td className="px-5 py-4 text-right"><button type="button" onClick={() => setSelected(item)} className="text-[13px] font-semibold text-brand hover:underline">Detail</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      <DataTable
+        loading={isLoading}
+        rowCount={items.length}
+        minWidth={880}
+        columns={[{ label: 'Waktu' }, { label: 'Pelanggan' }, { label: 'Invoice' }, { label: 'Metode' }, { label: 'Jumlah', align: 'right' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}
+        empty={status
+          ? <EmptyState title="Tidak ada pembayaran dengan status ini" />
+          : <EmptyState icon={CreditCard} title="Belum ada pembayaran" description="Pembayaran dari checkout dan debit otomatis akan muncul di sini." />}
+      >
+        {items.map((item) => (
+          <tr key={item.id} className={tableRow}>
+            <td className={`${tableCell} text-body`}>{formatDateTime(item.attempted_at)}</td>
+            <td className={`${tableCell} font-medium text-ink`}>{item.customer_name}</td>
+            <td className={`${tableCell} text-body`}>{item.invoice_number}</td>
+            <td className={`${tableCell} text-body`}>{source(item)} via {providerLabel(item.provider)}</td>
+            <td className={`${tableCell} tabular text-right font-semibold text-ink`}>{formatCurrency(item.amount)}</td>
+            <td className={tableCell}>
+              <StatusStamp tone={paymentStamp(item.status).tone}>{paymentStamp(item.status).label}</StatusStamp>
+              {item.review_required && <p className="mt-1 text-[12px] text-waiting dark:text-amber-300">Perlu ditinjau</p>}
+            </td>
+            <td className={`${tableCell} text-right`}><TextButton onClick={() => setSelected(item)}>Detail</TextButton></td>
+          </tr>
+        ))}
+      </DataTable>
 
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-[13px] text-body">
-          <span>Halaman {page} dari {totalPages} ({total} transaksi)</span>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1} className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Sebelumnya</button>
-            <button type="button" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages} className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Berikutnya</button>
-          </div>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} noun="transaksi" onPage={setPage} />
 
       <Modal open={selected !== null} onClose={() => setSelected(null)} title={selected ? `Pembayaran ${selected.invoice_number}` : 'Detail pembayaran'} trapFocus>
         {selected && (

@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
+import { TicketPercent } from 'lucide-react'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { useConfirmAction } from '../../hooks/useConfirmAction'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import TableSkeleton from '../../components/ui/skeletons/TableSkeleton'
+import DataTable, { tableCell, tableRow } from '../../components/ui/DataTable'
+import EmptyState from '../../components/ui/EmptyState'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
+import SearchInput from '../../components/ui/SearchInput'
+import StatusStamp, { type StampTone } from '../../components/ui/StatusStamp'
 import SubmitButton from '../../components/ui/SubmitButton'
+import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import {
   ApiError,
@@ -19,14 +26,14 @@ import CouponFormModal from './CouponFormModal'
 
 const PAGE_SIZE = 10
 
-function couponStatus(coupon: Coupon) {
+function couponStatus(coupon: Coupon): { label: string; tone: StampTone } {
   if (coupon.expires_at && new Date(coupon.expires_at).getTime() < Date.now()) {
-    return { label: 'Kedaluwarsa', className: 'text-void dark:text-red-300' }
+    return { label: 'Kedaluwarsa', tone: 'void' }
   }
   if (coupon.max_usage !== null && coupon.used_count >= coupon.max_usage) {
-    return { label: 'Habis', className: 'text-waiting dark:text-amber-300' }
+    return { label: 'Habis', tone: 'waiting' }
   }
-  return { label: 'Aktif', className: 'text-paid dark:text-emerald-300' }
+  return { label: 'Aktif', tone: 'paid' }
 }
 
 export default function KuponPage() {
@@ -110,135 +117,64 @@ export default function KuponPage() {
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <DashboardPageHeader title="Kupon" description="Buat dan kelola kode kupon diskon." />
-        <SubmitButton type="button" onClick={openCreateModal} className="shrink-0">
-          + Tambah Kupon
-        </SubmitButton>
-      </div>
+      <DashboardPageHeader
+        title="Kupon"
+        description="Buat dan kelola kode kupon diskon."
+        actions={<SubmitButton type="button" onClick={openCreateModal}>+ Tambah Kupon</SubmitButton>}
+      />
 
-      <input
-        type="search"
+      <SearchInput
+        label="Cari kode kupon"
         placeholder="Cari kode kupon..."
         value={search}
         onChange={(event) => {
           setPage(1)
           setSearch(event.target.value)
         }}
-        className="doc-field border mb-4 w-full max-w-xs rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
+        className="mb-4 w-full max-w-xs"
       />
 
-      {error && <p className="mb-4 text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} className="mb-4" />
 
-      {isLoading ? (
-        <TableSkeleton columns={['Kode', 'Diskon', 'Kuota', 'Berlaku sampai', 'Status', '']} />
-      ) : coupons.length === 0 ? (
-        <div className="glass flex min-h-[200px] flex-col items-center justify-center rounded-2xl text-center">
-          <p className="text-[14px] font-medium text-body">
-            {search ? 'Tidak ada kupon yang cocok.' : 'Belum ada kupon.'}
-          </p>
-          {!search && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="mt-2 text-[13px] font-semibold text-brand hover:underline"
-            >
-              Tambah kupon pertama
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="glass overflow-hidden rounded-2xl">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-white/50">
-                  {['Kode', 'Diskon', 'Kuota', 'Berlaku sampai', 'Status', ''].map((heading) => (
-                    <th
-                      key={heading}
-                      className="px-5 py-3 text-[11px] font-semibold text-muted"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {coupons.map((coupon) => {
-                  const status = couponStatus(coupon)
-                  return (
-                    <tr key={coupon.id} className="border-b border-white/30 last:border-0">
-                      <td className="px-5 py-4 font-semibold tracking-wide text-ink">{coupon.code}</td>
-                      <td className="px-5 py-4 text-body">
-                        {coupon.discount_type === 'percentage'
-                          ? `${coupon.discount_value}%`
-                          : formatCurrency(coupon.discount_value)}
-                      </td>
-                      <td className="px-5 py-4 text-body">
-                        {coupon.max_usage === null
-                          ? `${coupon.used_count} / tidak terbatas`
-                          : `${coupon.used_count} / ${coupon.max_usage}`}
-                      </td>
-                      <td className="px-5 py-4 text-body">
-                        {coupon.expires_at
-                          ? new Date(coupon.expires_at).toLocaleDateString('id-ID')
-                          : 'Tidak ada'}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${status.className}`}>
-                          {status.label}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(coupon)}
-                          className="mr-3 text-[13px] font-semibold text-brand hover:underline"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(coupon)}
-                          className="text-[13px] font-semibold text-red-600 hover:underline"
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      <DataTable
+        loading={isLoading}
+        rowCount={coupons.length}
+        columns={[{ label: 'Kode' }, { label: 'Diskon' }, { label: 'Kuota' }, { label: 'Berlaku sampai' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}
+        empty={search
+          ? <EmptyState title="Tidak ada kupon yang cocok" description="Periksa lagi kode yang Anda cari." />
+          : <EmptyState icon={TicketPercent} title="Belum ada kupon" action={<TextButton onClick={openCreateModal}>Tambah kupon pertama</TextButton>} />}
+      >
+        {coupons.map((coupon) => {
+          const status = couponStatus(coupon)
+          return (
+            <tr key={coupon.id} className={tableRow}>
+              <td className={`${tableCell} font-semibold tracking-wide text-ink`}>{coupon.code}</td>
+              <td className={`${tableCell} text-body`}>
+                {coupon.discount_type === 'percentage'
+                  ? `${coupon.discount_value}%`
+                  : formatCurrency(coupon.discount_value)}
+              </td>
+              <td className={`${tableCell} text-body`}>
+                {coupon.max_usage === null
+                  ? `${coupon.used_count} / tidak terbatas`
+                  : `${coupon.used_count} / ${coupon.max_usage}`}
+              </td>
+              <td className={`${tableCell} text-body`}>
+                {coupon.expires_at
+                  ? new Date(coupon.expires_at).toLocaleDateString('id-ID')
+                  : 'Tidak ada'}
+              </td>
+              <td className={tableCell}><StatusStamp tone={status.tone}>{status.label}</StatusStamp></td>
+              <td className={`${tableCell} whitespace-nowrap text-right`}>
+                <TextButton onClick={() => openEditModal(coupon)} className="mr-3">Edit</TextButton>
+                <TextButton tone="danger" onClick={() => handleDelete(coupon)}>Hapus</TextButton>
+              </td>
+            </tr>
+          )
+        })}
+      </DataTable>
 
-      {!isLoading && coupons.length > 0 && totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-[13px] text-body">
-          <span>
-            Halaman {page} dari {totalPages} ({total} kupon)
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              disabled={page <= 1}
-              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Sebelumnya
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-              disabled={page >= totalPages}
-              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Berikutnya
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} noun="kupon" onPage={setPage} />
 
       <CouponFormModal
         open={modalOpen}

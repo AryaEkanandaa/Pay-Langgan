@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, Ban, CalendarPlus, CreditCard, FileText, PlayCircle, Repeat, Users, Wallet } from 'lucide-react'
-import ActivityFeed from '../../components/platform/ActivityFeed'
-import AdminTable, { Pager, cell, formatDate, row } from '../../components/platform/AdminTable'
+import { AlertTriangle, ArrowLeft, Ban, CalendarPlus, PlayCircle, SearchX } from 'lucide-react'
+import ActivityFeed from '../../components/activity/ActivityFeed'
+import DataTable, { tableCell as cell, tableRow as row } from '../../components/ui/DataTable'
+import Pagination from '../../components/ui/Pagination'
 import MarkPaidDialog from '../../components/platform/MarkPaidDialog'
 import PlatformInvoiceTable from '../../components/platform/PlatformInvoiceTable'
-import StatCard from '../../components/dashboard/StatCard'
+import ChartCard from '../../components/dashboard/ChartCard'
+import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
+import KpiCard from '../../components/dashboard/KpiCard'
 import SummaryChart from '../../components/dashboard/SummaryChart'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
-import GlassPanel from '../../components/ui/GlassPanel'
+import EmptyState from '../../components/ui/EmptyState'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 import Select from '../../components/ui/Select'
 import StatusStamp from '../../components/ui/StatusStamp'
+import SubmitButton from '../../components/ui/SubmitButton'
+import Tabs from '../../components/ui/Tabs'
+import Textarea from '../../components/ui/Textarea'
 import { useAuth } from '../../context/AuthContext'
 import { usePagedList } from '../../hooks/usePagedList'
 import {
@@ -33,7 +40,7 @@ import {
   type Invoice,
 } from '../../lib/api'
 import { activityActor, activityDescription, roleNames } from '../../lib/activityLabels'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { businessStanding, monthLabel, platformStatusStamps, suspendReasonError } from '../../lib/platformAdmin'
 import { paymentStamp, subscriptionStamp } from '../../lib/statusStamps'
 
@@ -89,7 +96,7 @@ export default function PlatformBusinessDetailPage() {
     return (
       <div>
         <BackLink />
-        <GlassPanel><p className="text-[14px] text-body">Bisnis ini tidak ditemukan atau sudah dihapus.</p></GlassPanel>
+        <EmptyState icon={SearchX} title="Bisnis tidak ditemukan" description="Bisnis ini tidak ada atau sudah dihapus." />
       </div>
     )
   }
@@ -99,39 +106,32 @@ export default function PlatformBusinessDetailPage() {
   return (
     <div>
       <BackLink />
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-[24px] font-bold text-ink">{business?.name ?? 'Memuat bisnis...'}</h1>
-            {standing && <StatusStamp tone={standing.tone}>{standing.label}</StatusStamp>}
-          </div>
-          {business && (
-            <p className="mt-1 text-[14px] text-body">
-              {business.owner_name ? `${business.owner_name} · ${business.owner_email}` : 'Belum ada admin'} · terdaftar {formatDate(business.created_at)}
-            </p>
-          )}
-        </div>
-        {business && (
-          <div className="flex flex-wrap gap-2">
+      <DashboardPageHeader
+        className="mb-6"
+        title={business?.name ?? 'Memuat bisnis...'}
+        badge={standing && <StatusStamp tone={standing.tone}>{standing.label}</StatusStamp>}
+        description={business && <>{business.owner_name ? `${business.owner_name} · ${business.owner_email}` : 'Belum ada admin'} · terdaftar {formatDate(business.created_at)}</>}
+        actions={business && (
+          <>
             {business.platform_status !== 'not_subscribed' && (
-              <button type="button" onClick={() => setDialog('extend')} className="doc-line inline-flex h-10 items-center gap-2 rounded-[8px] border px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-canvas dark:hover:bg-white/10">
-                <CalendarPlus size={16} /> Perpanjang langganan
-              </button>
+              <SubmitButton type="button" variant="secondary" onClick={() => setDialog('extend')}>
+                <CalendarPlus size={16} aria-hidden="true" /> Perpanjang langganan
+              </SubmitButton>
             )}
             {business.status === 'suspended' ? (
-              <button type="button" onClick={() => setDialog('reactivate')} className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-brand px-4 text-[13px] font-semibold text-white hover:opacity-90">
-                <PlayCircle size={16} /> Aktifkan kembali
-              </button>
+              <SubmitButton type="button" onClick={() => setDialog('reactivate')}>
+                <PlayCircle size={16} aria-hidden="true" /> Aktifkan kembali
+              </SubmitButton>
             ) : (
-              <button type="button" onClick={() => setDialog('suspend')} className="inline-flex h-10 items-center gap-2 rounded-[8px] border border-void/40 px-4 text-[13px] font-semibold text-void transition-colors hover:bg-void/5 dark:text-red-300">
-                <Ban size={16} /> Tangguhkan
-              </button>
+              <SubmitButton type="button" variant="dangerOutline" onClick={() => setDialog('suspend')}>
+                <Ban size={16} aria-hidden="true" /> Tangguhkan
+              </SubmitButton>
             )}
-          </div>
+          </>
         )}
-      </div>
+      />
 
-      {error && <p role="alert" className="mb-4 text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} className="mb-4" />
 
       {business?.status === 'suspended' && (
         <div role="status" className="mb-6 flex items-start gap-3 rounded-[12px] border border-void/30 bg-void/5 p-4 text-[14px] text-ink dark:bg-red-500/10">
@@ -145,22 +145,17 @@ export default function PlatformBusinessDetailPage() {
 
       {business && <InfoStrip business={business} />}
 
-      <div role="tablist" aria-label="Data bisnis" className="mb-5 mt-8 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            role="tab"
-            type="button"
-            aria-selected={tab === item.id}
-            onClick={() => setParams(item.id === 'ringkasan' ? {} : { tab: item.id }, { replace: true })}
-            className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-semibold transition-colors ${tab === item.id ? 'border-brand text-brand dark:text-blue-300' : 'border-transparent text-body hover:text-ink'}`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        className="mb-5 mt-8"
+        label="Data bisnis"
+        items={tabs}
+        value={tab}
+        onChange={(next) => setParams(next === 'ringkasan' ? {} : { tab: next }, { replace: true })}
+        idPrefix="business-tab"
+        controls="business-panel"
+      />
 
-      <div role="tabpanel">
+      <div id="business-panel" role="tabpanel" aria-labelledby={`business-tab-${tab}`}>
         {tab === 'ringkasan' && <SummaryTab summary={summary} />}
         {tab === 'tim' && <TeamTab token={token} id={id} />}
         {tab === 'pelanggan' && <CustomersTab token={token} id={id} />}
@@ -184,7 +179,7 @@ export default function PlatformBusinessDetailPage() {
 
 function BackLink() {
   return (
-    <Link to="/dashboard/platform/bisnis" className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-body hover:text-ink">
+    <Link to="/dashboard/platform/bisnis" className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-body hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
       <ArrowLeft size={15} /> Semua bisnis
     </Link>
   )
@@ -207,15 +202,9 @@ function InfoStrip({ business }: { business: AdminBusinessDetail }) {
     { label: 'Integrasi website', value: `${business.embed_sites} situs`, note: 'Situs embed yang aktif' },
   ]
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {items.map((item) => (
-        <GlassPanel key={item.label} className="!p-5">
-          <p className="text-[12px] font-medium text-body">{item.label}</p>
-          <div className="mt-2 text-[16px] font-semibold text-ink">{item.value}</div>
-          <p className="mt-1.5 text-[12px] text-body">{item.note}</p>
-        </GlassPanel>
-      ))}
-    </div>
+    <section aria-label="Tentang bisnis" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {items.map((item) => <KpiCard key={item.label} size="sm" label={item.label} value={item.value} caption={item.note} />)}
+    </section>
   )
 }
 
@@ -224,20 +213,17 @@ function SummaryTab({ summary }: { summary: DashboardSummary | null }) {
   const points = (summary?.monthly_performance ?? []).map((point) => ({ date: point.month, value: point.value, label: monthLabel(point.month) }))
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard icon={Users} label="Pelanggan aktif" caption="Pelanggan dengan langganan berjalan" value={summary?.active_customers.toLocaleString('id-ID')} isLoading={loading} />
-        <StatCard icon={Repeat} label="Langganan aktif" caption={`${summary?.new_subscriptions ?? 0} baru, ${summary?.cancelled_subscriptions ?? 0} berhenti bulan ini`} value={summary?.active_subscriptions.toLocaleString('id-ID')} isLoading={loading} />
-        <StatCard icon={Wallet} label="MRR" caption="Pendapatan berulang bulanan" value={summary ? formatCurrency(summary.mrr) : undefined} isLoading={loading} />
-        <StatCard icon={CreditCard} label="Pendapatan bulan ini" caption={`${summary?.payments_succeeded ?? 0} pembayaran berhasil`} value={summary ? formatCurrency(summary.revenue_this_month) : undefined} isLoading={loading} />
-        <StatCard icon={FileText} label="Belum dibayar" caption={`${summary?.due_invoices ?? 0} invoice menunggu`} value={summary ? formatCurrency(summary.outstanding_amount) : undefined} isLoading={loading} />
-        <StatCard icon={AlertTriangle} label="Terlambat" caption="Invoice lewat jatuh tempo" value={summary ? formatCurrency(summary.overdue_amount) : undefined} isLoading={loading} />
-      </div>
-      {points.length > 0 && (
-        <GlassPanel>
-          <h2 className="mb-2 text-[15px] font-semibold text-ink">Pendapatan per bulan</h2>
-          <SummaryChart points={points} money legend="Pendapatan bisnis per bulan" />
-        </GlassPanel>
-      )}
+      <section aria-label="Kondisi bisnis" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <KpiCard label="Pelanggan aktif" caption="Pelanggan dengan langganan berjalan" value={summary?.active_customers.toLocaleString('id-ID')} loading={loading} />
+        <KpiCard label="Langganan aktif" caption={`${summary?.new_subscriptions ?? 0} baru, ${summary?.cancelled_subscriptions ?? 0} berhenti bulan ini`} value={summary?.active_subscriptions.toLocaleString('id-ID')} loading={loading} />
+        <KpiCard label="MRR" caption="Pendapatan berulang bulanan" value={summary ? formatCurrency(summary.mrr) : undefined} loading={loading} />
+        <KpiCard label="Pendapatan bulan ini" caption={`${summary?.payments_succeeded ?? 0} pembayaran berhasil`} value={summary ? formatCurrency(summary.revenue_this_month) : undefined} loading={loading} />
+        <KpiCard label="Belum dibayar" caption={`${summary?.due_invoices ?? 0} invoice menunggu`} value={summary ? formatCurrency(summary.outstanding_amount) : undefined} loading={loading} />
+        <KpiCard label="Terlambat" caption="Invoice lewat jatuh tempo" value={summary ? formatCurrency(summary.overdue_amount) : undefined} loading={loading} />
+      </section>
+      <ChartCard title="Pendapatan per bulan" caption="Pembayaran berhasil, 12 bulan terakhir" loading={loading}>
+        <SummaryChart points={points} money legend="Pendapatan bisnis per bulan" />
+      </ChartCard>
     </div>
   )
 }
@@ -254,8 +240,8 @@ function TeamTab({ token, id }: { token: string; id: string }) {
   }, [token, id])
   return (
     <>
-      {error && <p role="alert" className="mb-4 text-[13px] text-red-600">{error}</p>}
-      <AdminTable loading={members === null} rowCount={members?.length ?? 0} empty="Bisnis ini belum punya anggota tim." columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Peran' }, { label: 'Bergabung' }, { label: 'Status' }]}>
+      <ErrorMessage message={error} className="mb-4" />
+      <DataTable loading={members === null} rowCount={members?.length ?? 0} empty="Bisnis ini belum punya anggota tim." columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Peran' }, { label: 'Bergabung' }, { label: 'Status' }]}>
         {(members ?? []).map((member) => (
           <tr key={member.id} className={row}>
             <td className={`${cell} font-medium text-ink`}>{member.name}</td>
@@ -265,13 +251,13 @@ function TeamTab({ token, id }: { token: string; id: string }) {
             <td className={cell}>{member.deactivated_at ? <StatusStamp tone="muted">Akses dicabut</StatusStamp> : <StatusStamp tone="paid">Aktif</StatusStamp>}</td>
           </tr>
         ))}
-      </AdminTable>
+      </DataTable>
     </>
   )
 }
 
 function ListError({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="mb-4 text-[13px] text-red-600">{error}</p> : null
+  return <ErrorMessage message={error} className="mb-4" />
 }
 
 function CustomersTab({ token, id }: { token: string; id: string }) {
@@ -279,7 +265,7 @@ function CustomersTab({ token, id }: { token: string; id: string }) {
   return (
     <>
       <ListError error={list.error} />
-      <AdminTable loading={list.loading} rowCount={list.items.length} empty="Belum ada pelanggan." columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Kontak' }, { label: 'Ditambahkan' }]}>
+      <DataTable loading={list.loading} rowCount={list.items.length} empty="Belum ada pelanggan." columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Kontak' }, { label: 'Ditambahkan' }]}>
         {list.items.map((customer) => (
           <tr key={customer.id} className={row}>
             <td className={`${cell} font-medium text-ink`}>{customer.name}</td>
@@ -288,8 +274,8 @@ function CustomersTab({ token, id }: { token: string; id: string }) {
             <td className={`${cell} text-body`}>{formatDate(customer.created_at)}</td>
           </tr>
         ))}
-      </AdminTable>
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="pelanggan" onPage={list.setPage} />
+      </DataTable>
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="pelanggan" onPage={list.setPage} />
     </>
   )
 }
@@ -306,7 +292,7 @@ function SubscriptionsTab({ token, id }: { token: string; id: string }) {
         </Select>
       </div>
       <ListError error={list.error} />
-      <AdminTable loading={list.loading} rowCount={list.items.length} empty="Tidak ada langganan." columns={[{ label: 'Pelanggan' }, { label: 'Plan' }, { label: 'Status' }, { label: 'Mulai' }, { label: 'Tagihan berikutnya' }, { label: 'Harga', align: 'right' }]}>
+      <DataTable loading={list.loading} rowCount={list.items.length} empty="Tidak ada langganan." columns={[{ label: 'Pelanggan' }, { label: 'Plan' }, { label: 'Status' }, { label: 'Mulai' }, { label: 'Tagihan berikutnya' }, { label: 'Harga', align: 'right' }]}>
         {list.items.map((subscription) => {
           const stamp = subscriptionStamp[subscription.status] ?? { tone: 'muted' as const, label: subscription.status }
           return (
@@ -320,8 +306,8 @@ function SubscriptionsTab({ token, id }: { token: string; id: string }) {
             </tr>
           )
         })}
-      </AdminTable>
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="langganan" onPage={list.setPage} />
+      </DataTable>
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="langganan" onPage={list.setPage} />
     </>
   )
 }
@@ -340,7 +326,7 @@ function InvoicesTab({ token, id }: { token: string; id: string }) {
         </Select>
       </div>
       <ListError error={list.error} />
-      <AdminTable loading={list.loading} rowCount={list.items.length} empty="Tidak ada invoice." columns={[{ label: 'Nomor' }, { label: 'Pelanggan' }, { label: 'Plan' }, { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Jumlah', align: 'right' }]}>
+      <DataTable loading={list.loading} rowCount={list.items.length} empty="Tidak ada invoice." columns={[{ label: 'Nomor' }, { label: 'Pelanggan' }, { label: 'Plan' }, { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Jumlah', align: 'right' }]}>
         {list.items.map((invoice) => {
           const stamp = invoiceStamp(invoice)
           return (
@@ -354,8 +340,8 @@ function InvoicesTab({ token, id }: { token: string; id: string }) {
             </tr>
           )
         })}
-      </AdminTable>
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="invoice" onPage={list.setPage} />
+      </DataTable>
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="invoice" onPage={list.setPage} />
     </>
   )
 }
@@ -365,7 +351,7 @@ function PaymentsTab({ token, id }: { token: string; id: string }) {
   return (
     <>
       <ListError error={list.error} />
-      <AdminTable loading={list.loading} rowCount={list.items.length} empty="Belum ada pembayaran." columns={[{ label: 'Waktu' }, { label: 'Pelanggan' }, { label: 'Invoice' }, { label: 'Metode' }, { label: 'Status' }, { label: 'Jumlah', align: 'right' }]}>
+      <DataTable loading={list.loading} rowCount={list.items.length} empty="Belum ada pembayaran." columns={[{ label: 'Waktu' }, { label: 'Pelanggan' }, { label: 'Invoice' }, { label: 'Metode' }, { label: 'Status' }, { label: 'Jumlah', align: 'right' }]}>
         {list.items.map((payment) => {
           const stamp = paymentStamp(payment.status)
           return (
@@ -379,8 +365,8 @@ function PaymentsTab({ token, id }: { token: string; id: string }) {
             </tr>
           )
         })}
-      </AdminTable>
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="pembayaran" onPage={list.setPage} />
+      </DataTable>
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="pembayaran" onPage={list.setPage} />
     </>
   )
 }
@@ -392,7 +378,7 @@ function PlatformInvoicesTab({ token, id, onChanged }: { token: string; id: stri
     <>
       <ListError error={list.error} />
       <PlatformInvoiceTable invoices={list.items} loading={list.loading} onMarkPaid={setPaying} showBusiness={false} />
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="tagihan" onPage={list.setPage} />
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="tagihan" onPage={list.setPage} />
       <MarkPaidDialog token={token} invoice={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); list.reload(); onChanged() }} />
     </>
   )
@@ -408,7 +394,7 @@ function ActivityTab({ token, id }: { token: string; id: string }) {
         empty="Belum ada aktivitas tim di bisnis ini."
         items={list.items.map((entry) => ({ id: entry.id, createdAt: entry.created_at, actor: activityActor(entry), description: activityDescription(entry) }))}
       />
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="aktivitas" onPage={list.setPage} />
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="aktivitas" onPage={list.setPage} />
     </>
   )
 }
@@ -456,20 +442,17 @@ function SuspendDialog({ token, business, open, onClose, onDone }: ActionDialogP
       error={action.error}
       description="Semua anggota tim langsung keluar dan tidak bisa masuk lagi. Portal pelanggan, checkout embed, dan API integrasinya ditutup, dan invoice baru tidak diterbitkan sampai bisnis diaktifkan kembali. Data tidak dihapus."
     >
-      <label className="mt-4 block text-[13px] font-medium text-body">
-        Alasan penangguhan
-        <textarea
+      <div className="mt-4">
+        <Textarea
+          label="Alasan penangguhan"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           onBlur={() => setTouched(true)}
           maxLength={500}
-          rows={3}
-          aria-invalid={touched && reasonError !== null}
+          error={touched ? reasonError : null}
           placeholder="Contoh: tagihan PayLanggan belum dibayar 2 bulan"
-          className="doc-field mt-1.5 block w-full rounded-[8px] border px-3 py-2 text-[14px] text-ink placeholder:text-muted"
         />
-      </label>
-      {touched && reasonError && <p className="mt-1.5 text-[12px] text-void dark:text-red-300">{reasonError}</p>}
+      </div>
     </ConfirmDialog>
   )
 }
@@ -513,10 +496,7 @@ function ExtendDialog({ token, business, open, onClose, onDone }: ActionDialogPr
         <Select label="Lama perpanjangan" value={months} onChange={(event) => setMonths(event.target.value)}>
           {Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={String(index + 1)}>{index + 1} bulan</option>)}
         </Select>
-        <label className="block text-[13px] font-medium text-body">
-          Catatan (opsional)
-          <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} placeholder="Contoh: kompensasi gangguan layanan" className="doc-field mt-1.5 block w-full rounded-[8px] border px-3 py-2 text-[14px] text-ink placeholder:text-muted" />
-        </label>
+        <Textarea label="Catatan" hint="(opsional)" value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} placeholder="Contoh: kompensasi gangguan layanan" />
       </div>
     </ConfirmDialog>
   )

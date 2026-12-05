@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import CopyButton from '../../components/ui/CopyButton'
 import { useConfirmAction } from '../../hooks/useConfirmAction'
-import { Check, Copy, Eye, Link2, Printer } from 'lucide-react'
+import { Eye, FileText, Link2, Printer } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import Modal from '../../components/ui/Modal'
 import SendEmailButton from '../../components/billing/SendEmailButton'
 import Select from '../../components/ui/Select'
+import DataTable, { tableCell, tableRow } from '../../components/ui/DataTable'
+import EmptyState from '../../components/ui/EmptyState'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
+import SearchInput from '../../components/ui/SearchInput'
+import StatusStamp from '../../components/ui/StatusStamp'
 import SubmitButton from '../../components/ui/SubmitButton'
-import TableSkeleton from '../../components/ui/skeletons/TableSkeleton'
+import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import {
   ApiError,
@@ -26,15 +33,10 @@ import {
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
 import { printInvoiceDocument } from '../../lib/printInvoice'
+import { invoiceStamp } from '../../lib/statusStamps'
 
 const PAGE_SIZE = 10
 
-const statusConfig: Record<InvoiceStatus, { label: string; className: string }> = {
-  pending: { label: 'Menunggu bayar', className: 'text-waiting dark:text-amber-300' },
-  paid: { label: 'Lunas', className: 'text-paid dark:text-emerald-300' },
-  failed: { label: 'Gagal', className: 'text-void dark:text-red-300' },
-  cancelled: { label: 'Dibatalkan', className: 'text-body' },
-}
 
 function formatDate(value: string | null) {
   return value ? new Date(value).toLocaleDateString('id-ID') : '—'
@@ -60,7 +62,6 @@ export default function InvoicePage() {
   const [emailBusy, setEmailBusy] = useState(false)
   const [isPrinting, setIsPrinting] = useState(false)
   const [printError, setPrintError] = useState<string | null>(null)
-  const [linkCopied, setLinkCopied] = useState(false)
   const detailRequest = useRef<AbortController | null>(null)
   useEffect(() => () => detailRequest.current?.abort(), [])
 
@@ -105,7 +106,6 @@ export default function InvoicePage() {
     setPrintError(null)
     setSelectedInvoice(null)
     setCheckoutLink(null)
-    setLinkCopied(false)
     setDetailLoading(true)
     try {
       const detail = await getInvoice(token, invoice.id, controller.signal)
@@ -155,16 +155,6 @@ export default function InvoicePage() {
     }
   }
 
-  async function copyCheckoutLink() {
-    if (!checkoutLink) return
-    try {
-      await navigator.clipboard.writeText(checkoutLink.checkout_url)
-      setLinkCopied(true)
-    } catch {
-      setError('Browser tidak mengizinkan penyalinan otomatis.')
-    }
-  }
-
   const markPaidConfirm = useConfirmAction<Invoice>()
 
   function handleMarkPaid(invoice: Invoice) {
@@ -192,105 +182,79 @@ export default function InvoicePage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <DashboardPageHeader
-          title="Invoice"
-          description="Pantau tagihan, jatuh tempo, dan status pembayaran pelanggan."
-        />
-      </div>
+      <DashboardPageHeader
+        title="Invoice"
+        description="Pantau tagihan, jatuh tempo, dan status pembayaran pelanggan."
+      />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input
-          type="search"
+        <SearchInput
+          label="Cari nomor invoice atau pelanggan"
           placeholder="Cari nomor invoice atau pelanggan..."
           value={search}
           onChange={(event) => {
             setPage(1)
             setSearch(event.target.value)
           }}
-          className="doc-field border w-full max-w-sm rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
+          className="w-full max-w-sm"
         />
-        <Select
-          label="Filter status invoice"
-          hideLabel
-          value={status ?? ''}
-          onChange={(event) => {
-            setPage(1)
-            setStatus((event.target.value || undefined) as InvoiceStatus | undefined)
-          }}
-          className="w-full sm:w-[240px]"
-        >
-          <option value="">Semua status</option>
-          <option value="pending">Menunggu Pembayaran</option>
-          <option value="paid">Lunas</option>
-          <option value="failed">Gagal</option>
-          <option value="cancelled">Dibatalkan</option>
-        </Select>
+        <div className="w-full sm:w-[240px]">
+          <Select
+            label="Filter status invoice"
+            hideLabel
+            value={status ?? ''}
+            onChange={(event) => {
+              setPage(1)
+              setStatus((event.target.value || undefined) as InvoiceStatus | undefined)
+            }}
+          >
+            <option value="">Semua status</option>
+            <option value="pending">Menunggu pembayaran</option>
+            <option value="paid">Lunas</option>
+            <option value="failed">Gagal</option>
+            <option value="cancelled">Dibatalkan</option>
+          </Select>
+        </div>
       </div>
 
-      {error && <p className="mb-4 text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} className="mb-4" />
 
-      {isLoading ? (
-        <TableSkeleton columns={['Invoice', 'Pelanggan', 'Plan', 'Jatuh Tempo', 'Total', 'Status', '']} />
-      ) : invoices.length === 0 ? (
-        <div className="glass flex min-h-[240px] flex-col items-center justify-center rounded-2xl px-6 text-center">
-          <p className="text-[15px] font-semibold text-ink">Belum ada invoice</p>
-        </div>
-      ) : (
-        <div className="glass overflow-hidden rounded-2xl">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-white/50">
-                  {['Invoice', 'Pelanggan', 'Plan', 'Jatuh Tempo', 'Total', 'Status', 'Aksi'].map((heading) => (
-                    <th key={heading} className="px-5 py-3 text-[11px] font-semibold text-muted">
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((invoice) => {
-                  const statusInfo = statusConfig[invoice.status]
-                  return (
-                    <tr key={invoice.id} className="border-b border-white/30 last:border-0">
-                      <td className="px-5 py-4 font-semibold tracking-wide text-ink">{invoice.invoice_number}</td>
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-ink">{invoice.customer_name}</p>
-                        <p className="mt-1 text-[12px] text-muted">{invoice.customer_email || '—'}</p>
-                      </td>
-                      <td className="px-5 py-4 text-body">{invoice.plan_name}</td>
-                      <td className="px-5 py-4 text-body">{formatDate(invoice.due_date)}</td>
-                      <td className="px-5 py-4 font-semibold text-ink">{formatCurrency(invoice.amount)}</td>
-                      <td className="px-5 py-4">
-                        <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${statusInfo.className}`}>
-                          {statusInfo.label}
-                        </span>
-                        {invoice.status === 'pending' && invoice.checkout_status === 'expired' && <p className="mt-2 text-xs font-medium text-body">Checkout kedaluwarsa</p>}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <button type="button" onClick={() => openDetail(invoice)} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline">
-                          <Eye size={15} /> Detail
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      <DataTable
+        loading={isLoading}
+        rowCount={invoices.length}
+        minWidth={980}
+        columns={[{ label: 'Invoice' }, { label: 'Pelanggan' }, { label: 'Plan' }, { label: 'Jatuh tempo' }, { label: 'Total', align: 'right' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}
+        empty={search || status
+          ? <EmptyState title="Tidak ada invoice yang cocok" description="Ubah kata kunci pencarian atau filter status." />
+          : <EmptyState icon={FileText} title="Belum ada invoice" description="Invoice terbit otomatis saat langganan dibuat atau diperpanjang." />}
+      >
+        {invoices.map((invoice) => {
+          const stamp = invoiceStamp[invoice.status]
+          return (
+            <tr key={invoice.id} className={tableRow}>
+              <td className={`${tableCell} font-semibold tracking-wide text-ink`}>{invoice.invoice_number}</td>
+              <td className={tableCell}>
+                <p className="font-medium text-ink">{invoice.customer_name}</p>
+                <p className="mt-1 text-[12px] text-muted">{invoice.customer_email || '—'}</p>
+              </td>
+              <td className={`${tableCell} text-body`}>{invoice.plan_name}</td>
+              <td className={`${tableCell} text-body`}>{formatDate(invoice.due_date)}</td>
+              <td className={`${tableCell} tabular text-right font-semibold text-ink`}>{formatCurrency(invoice.amount)}</td>
+              <td className={tableCell}>
+                <StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp>
+                {invoice.status === 'pending' && invoice.checkout_status === 'expired' && <p className="mt-2 text-xs font-medium text-body">Checkout kedaluwarsa</p>}
+              </td>
+              <td className={`${tableCell} text-right`}>
+                <TextButton onClick={() => openDetail(invoice)} className="inline-flex items-center gap-1.5">
+                  <Eye size={15} aria-hidden="true" /> Detail
+                </TextButton>
+              </td>
+            </tr>
+          )
+        })}
+      </DataTable>
 
-      {!isLoading && invoices.length > 0 && totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-[13px] text-body">
-          <span>Halaman {page} dari {totalPages} ({total} invoice)</span>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1} className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Sebelumnya</button>
-            <button type="button" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages} className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50">Berikutnya</button>
-          </div>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} noun="invoice" onPage={setPage} />
 
       <Modal
         open={detailLoading || selectedInvoice !== null}
@@ -308,9 +272,7 @@ export default function InvoicePage() {
                 <p className="mt-1 font-semibold text-ink">{selectedInvoice.customer_name}</p>
                 <p className="text-[13px] text-muted">{selectedInvoice.customer_email || '—'}</p>
               </div>
-              <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${statusConfig[selectedInvoice.status].className}`}>
-                {statusConfig[selectedInvoice.status].label}
-              </span>
+              <StatusStamp tone={invoiceStamp[selectedInvoice.status].tone}>{invoiceStamp[selectedInvoice.status].label}</StatusStamp>
             </div>
 
             <div className="rounded-xl bg-paper p-4">
@@ -341,7 +303,7 @@ export default function InvoicePage() {
               <h3 className="text-[14px] font-semibold text-ink">Email invoice</h3>
               <p className="mt-1 text-[12px] text-muted">{emailState?.mode === 'smtp' ? 'Email dikirim oleh PayLanggan ke alamat pelanggan.' : emailState?.mode === 'preview' ? 'Mode preview: belum ada email yang dikirim ke pelanggan.' : 'Pengiriman email belum diaktifkan.'}</p>
               {emailState?.delivery && <p role="status" aria-live="polite" aria-atomic="true" className="mt-2 break-words text-[13px] text-body">{{queued: 'Dalam antrean', sending: 'Sedang diproses', sent: 'Terkirim', previewed: 'Preview dibuat (belum dikirim)', failed: 'Pengiriman gagal'}[emailState.delivery.status]} - {emailState.delivery.recipient}</p>}
-              {emailError && <p role="alert" className="mt-2 text-[13px] text-red-600">{emailError}</p>}
+              <ErrorMessage message={emailError} className="mt-2" />
               <div className="mt-3 flex flex-wrap gap-2">
                 <SubmitButton type="button" variant="secondary" disabled={emailBusy} onClick={() => void handleEmailPreview()}>Preview email</SubmitButton>
                 {canMarkPaid && token && <SendEmailButton key={selectedInvoice.id} token={token} invoiceId={selectedInvoice.id} state={emailState} onStateChange={setEmailState} disabled={emailBusy} />}
@@ -352,19 +314,17 @@ export default function InvoicePage() {
               <div className="border-t border-white/40 pt-4">
                 <label htmlFor="checkout-link" className="text-[12px] font-medium text-body">Link pembayaran</label>
                 <div className="mt-2 flex items-center gap-2">
-                  <input id="checkout-link" readOnly value={checkoutLink.checkout_url} className="min-w-0 flex-1 rounded-lg border border-border bg-paper px-3 py-2 text-[12px] text-ink outline-none" />
-                  <button type="button" onClick={copyCheckoutLink} title="Salin link pembayaran" aria-label="Salin link pembayaran" className="glass flex size-9 shrink-0 items-center justify-center rounded-lg text-brand">
-                    {linkCopied ? <Check size={16} /> : <Copy size={16} />}
-                  </button>
+                  <input id="checkout-link" readOnly value={checkoutLink.checkout_url} className="doc-field h-10 min-w-0 flex-1 rounded-[8px] border px-3 text-[12px] text-ink outline-none" />
+                  <CopyButton text={checkoutLink.checkout_url} label="Salin link pembayaran" iconOnly />
                 </div>
               </div>
             )}
 
-            {printError && <p role="alert" className="text-[13px] text-red-600">{printError}</p>}
+            <ErrorMessage message={printError} />
             <div className="flex flex-wrap justify-end gap-2 border-t border-white/40 pt-4">
-              <button type="button" onClick={handlePrint} disabled={isPrinting} className="glass inline-flex items-center gap-2 rounded-[8px] px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-50">
-                <Printer size={15} /> {isPrinting ? 'Menyiapkan...' : 'Cetak'}
-              </button>
+              <SubmitButton type="button" variant="secondary" onClick={handlePrint} disabled={isPrinting}>
+                <Printer size={15} aria-hidden="true" /> {isPrinting ? 'Menyiapkan...' : 'Cetak'}
+              </SubmitButton>
               {canMarkPaid && selectedInvoice.status === 'pending' && (
                 <>
                   <SubmitButton type="button" variant="secondary" onClick={() => handleCreateCheckout(selectedInvoice)} disabled={actionID === selectedInvoice.id}>

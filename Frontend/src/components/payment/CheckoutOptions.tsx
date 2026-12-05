@@ -1,4 +1,5 @@
 import Input from '../ui/Input'
+import StatusStamp from '../ui/StatusStamp'
 import { formatCurrency } from '../../lib/format'
 import type { CheckoutAddOnSelection, EmbedPlanPreview } from '../../lib/api'
 
@@ -27,8 +28,8 @@ export default function CheckoutOptions({ preview, addOns, couponCode, busy, err
             <input type="checkbox" checked={Boolean(selected)} disabled={mandatory} onChange={(event) => onAddOns(event.target.checked ? [...addOns, { add_on_id: addon.id, quantity: 1 }] : addOns.filter((item) => item.add_on_id !== addon.id))} className="size-4 accent-brand disabled:opacity-60" />
             <span>
               {addon.name}
-              {mandatory && <span className="ml-2 rounded-[5px] border border-current px-1.5 py-px text-[11px] font-bold text-brand dark:text-indigo-300">Termasuk</span>}
-              {addon.attachment === 'recommended' && <span className="ml-2 rounded-[5px] border border-current px-1.5 py-px text-[11px] font-bold text-paid dark:text-emerald-300">Disarankan</span>}
+              {mandatory && <span className="ml-2"><StatusStamp tone="info">Termasuk</StatusStamp></span>}
+              {addon.attachment === 'recommended' && <span className="ml-2"><StatusStamp tone="paid">Disarankan</StatusStamp></span>}
               <span className="block text-xs text-body">{formatCurrency(addon.price)} / {preview.billing_cycle === 'monthly' ? 'bulan' : 'tahun'}{mandatory ? ' · selalu ikut paket ini' : ''}</span>
             </span>
           </label>

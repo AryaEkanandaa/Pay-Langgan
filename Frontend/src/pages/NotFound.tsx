@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { buttonClass } from '../components/ui/buttonStyles'
 
 export default function NotFound() {
   const { auth } = useAuth()
@@ -12,7 +13,7 @@ export default function NotFound() {
         <p className="mt-3 text-sm text-body">Alamat yang Anda buka tidak tersedia atau sudah dipindahkan.</p>
         <Link
           to={home}
-          className="mt-6 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className={buttonClass('primary', 'mt-6')}
         >
           {auth ? 'Kembali ke dashboard' : 'Kembali ke beranda'}
         </Link>

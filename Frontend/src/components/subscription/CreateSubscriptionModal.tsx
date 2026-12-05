@@ -19,6 +19,7 @@ import {
 import { addOnsForPlan, attachmentLabels } from '../../lib/catalog'
 import { formatCurrency } from '../../lib/format'
 import StatusStamp from '../ui/StatusStamp'
+import ErrorMessage from '../ui/ErrorMessage'
 
 interface Props {
   open: boolean
@@ -192,7 +193,7 @@ export default function CreateSubscriptionModal({ open, token, onClose, onCreate
               ? `Pelanggan mulai dengan trial ${plan.trial_days} hari. Tagihan pertama terbit setelah trial berakhir.`
               : 'Invoice pertama terbit saat langganan disimpan.'}
           </p>
-          {error && <p role="alert" className="mt-3 text-[13px] text-void">{error}</p>}
+          <ErrorMessage message={error} className="mt-3" />
           <div className="mt-5 flex justify-end gap-3">
             <SubmitButton type="button" variant="secondary" onClick={onClose} disabled={saving}>Kembali</SubmitButton>
             <SubmitButton type="submit" disabled={saving || !customer || !plan || Boolean(previewError)}>{saving ? 'Menyimpan…' : 'Buat langganan'}</SubmitButton>

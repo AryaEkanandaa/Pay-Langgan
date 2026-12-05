@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CreditCard, Mail, Plug, Receipt, Webhook } from 'lucide-react'
+import { Plug } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import StatCard from '../../components/dashboard/StatCard'
-import { formatDate } from '../../components/platform/AdminTable'
+import KpiCard from '../../components/dashboard/KpiCard'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 import GlassPanel from '../../components/ui/GlassPanel'
 import Skeleton from '../../components/ui/Skeleton'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, getAdminHealth, type AdminBusinessCount, type AdminHealth } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { periodLabel } from '../../lib/platformAdmin'
 
 /** Where the system needs an operator: failed webhooks and emails, missing setup, stuck billing. */
@@ -31,14 +31,14 @@ export default function PlatformHealthPage() {
   return (
     <div className="space-y-6">
       <DashboardPageHeader title="Kesehatan sistem" description="Masalah yang perlu dicek di semua bisnis, 7 hari terakhir." className="mb-0" />
-      {error && <p role="alert" className="text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} />
 
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={Webhook} label="Webhook gagal" caption="Dari payment gateway bisnis" value={health?.webhook_failures_7d.toLocaleString('id-ID')} isLoading={loading} />
-        <StatCard icon={Mail} label="Email gagal terkirim" caption="Invoice, kuitansi, dan pengingat" value={health?.email_failures_7d.toLocaleString('id-ID')} isLoading={loading} />
-        <StatCard icon={CreditCard} label="Autopay perlu ditinjau" caption="Status dari Xendit belum pasti" value={health?.review_charges.toLocaleString('id-ID')} isLoading={loading} />
-        <StatCard icon={Receipt} label="Checkout macet" caption="Dibuat lebih dari 15 menit lalu" value={health?.stuck_checkouts.toLocaleString('id-ID')} isLoading={loading} />
-      </div>
+      <section aria-label="Ringkasan masalah" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Webhook gagal" caption="Dari payment gateway bisnis" value={health?.webhook_failures_7d.toLocaleString('id-ID')} loading={loading} />
+        <KpiCard label="Email gagal terkirim" caption="Invoice, kuitansi, dan pengingat" value={health?.email_failures_7d.toLocaleString('id-ID')} loading={loading} />
+        <KpiCard label="Autopay perlu ditinjau" caption="Status dari Xendit belum pasti" value={health?.review_charges.toLocaleString('id-ID')} loading={loading} />
+        <KpiCard label="Checkout macet" caption="Dibuat lebih dari 15 menit lalu" value={health?.stuck_checkouts.toLocaleString('id-ID')} loading={loading} />
+      </section>
 
       <div className="grid gap-5 xl:grid-cols-2">
         <CountList title="Webhook gagal per bisnis" empty="Tidak ada webhook gagal." loading={loading} items={health?.webhook_failures} unit="gagal" />

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { History, type LucideIcon } from 'lucide-react'
+import EmptyState from '../ui/EmptyState'
 import Skeleton from '../ui/Skeleton'
 import { absoluteTime, dayHeading, relativeTime } from '../../lib/activityLabels'
 
@@ -13,12 +14,12 @@ export interface FeedItem {
   icon?: LucideIcon
 }
 
-/** The day-grouped activity list used on the Aktivitas page, for the console. */
-export default function ActivityFeed({ items, loading, empty }: { items: FeedItem[]; loading: boolean; empty: string }) {
+/** The day-grouped activity list on the business and platform Aktivitas pages. */
+export default function ActivityFeed({ items, loading, empty }: { items: FeedItem[]; loading: boolean; empty: string | ReactNode }) {
   const now = new Date()
   if (loading && items.length === 0) {
     return (
-      <div className="glass rounded-[12px] p-5" aria-busy="true" aria-label="Memuat aktivitas">
+      <div className="glass rounded-2xl p-5" aria-busy="true" aria-label="Memuat aktivitas">
         {Array.from({ length: 5 }, (_, index) => (
           <div key={index} className="flex items-center gap-4 py-3">
             <Skeleton className="size-9 rounded-full" />
@@ -28,17 +29,10 @@ export default function ActivityFeed({ items, loading, empty }: { items: FeedIte
       </div>
     )
   }
-  if (items.length === 0) {
-    return (
-      <div className="glass flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-[12px] p-6 text-center">
-        <History size={22} aria-hidden="true" className="text-body" />
-        <p className="text-[14px] font-medium text-ink">{empty}</p>
-      </div>
-    )
-  }
+  if (items.length === 0) return typeof empty === 'string' ? <EmptyState icon={History} title={empty} /> : <>{empty}</>
   let lastDay = ''
   return (
-    <div className="glass rounded-[12px] px-5 py-2" aria-busy={loading}>
+    <div className="glass rounded-2xl px-5 py-2" aria-busy={loading}>
       <ol>
         {items.map((item) => {
           const heading = dayHeading(item.createdAt, now)

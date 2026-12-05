@@ -4,6 +4,7 @@ import { CreditCard, ShieldCheck } from 'lucide-react'
 import SubmitButton from '../ui/SubmitButton'
 import { chargeMidtransCard, registerMidtransTrialCard, type StartedCheckout } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import ErrorMessage from '../ui/ErrorMessage'
 
 type SDKResult = { token_id?: string; status_code?: string; saved_token_id?: string; transaction_id?: string }
 type AuthOptions = {
@@ -257,7 +258,7 @@ export default function MidtransCardForm({ token, session, name, email, mobile, 
         <span className="flex shrink-0 items-center gap-2 border-r border-slate-200 px-3 text-[14px] text-slate-900"><span aria-label="Indonesia" className="h-3 w-4 overflow-hidden rounded-sm border border-slate-200 bg-white"><span className="block h-1/2 bg-red-600" /></span> +62</span>
         <input id="midtrans-card-mobile" className={input} type="tel" value={contactMobile.replace(/^\+62/, '')} onChange={(event) => setContactMobile(`+62${event.target.value.replace(/\D/g, '').replace(/^0/, '')}`)} placeholder="812 345 678" autoComplete="tel-national" required pattern="[0-9]{8,13}" disabled={busy} />
       </div></div>
-      {error && <p role="alert" className="text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} />
       {actionsVisible && (actionContainer ? createPortal(payButton, actionContainer) : payButton)}
     </form>
   )

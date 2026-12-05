@@ -5,6 +5,7 @@ import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import type { AddOn, AddOnAttachmentKind, Product } from '../../../lib/api'
 import { attachmentHints, attachmentLabels } from '../../../lib/catalog'
+import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 export interface AddOnFormValues {
   visible_in_checkout: boolean
@@ -133,7 +134,7 @@ export default function AddOnFormModal({ open, onClose, onSubmit, addOn, service
           </span>
         </label>
 
-        {error && <p className="text-[13px] text-red-600 dark:text-red-300">{error}</p>}
+        <ErrorMessage message={error} />
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

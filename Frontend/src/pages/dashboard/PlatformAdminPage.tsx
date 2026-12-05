@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, Ban, Building2, CreditCard, Download, Repeat, Wallet, XCircle } from 'lucide-react'
+import { Download } from 'lucide-react'
+import ChartCard from '../../components/dashboard/ChartCard'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import StatCard from '../../components/dashboard/StatCard'
+import KpiCard from '../../components/dashboard/KpiCard'
 import SummaryChart from '../../components/dashboard/SummaryChart'
-import { formatDate } from '../../components/platform/AdminTable'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 import GlassPanel from '../../components/ui/GlassPanel'
 import Skeleton from '../../components/ui/Skeleton'
 import StatusStamp from '../../components/ui/StatusStamp'
+import SubmitButton from '../../components/ui/SubmitButton'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, getAdminOverview, getPlatformDashboardSummary, type AdminOverview } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { attentionLabels, monthLabel } from '../../lib/platformAdmin'
 import { exportPlatformReportPdf } from '../../lib/reportPdf'
 
@@ -58,36 +60,32 @@ export default function PlatformAdminPage() {
   const signupPoints = (overview?.series ?? []).map(point => ({ date: point.month, value: point.new_businesses, label: monthLabel(point.month) }))
 
   return <div className="space-y-6">
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <DashboardPageHeader title="Ringkasan platform" description="Bisnis yang memakai PayLanggan dan tagihan langganan mereka." className="mb-0" />
-      <button type="button" onClick={() => void exportPdf()} disabled={loading || exporting || !overview} className="inline-flex items-center gap-2 rounded-[8px] bg-brand px-4 py-2 text-[13px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-        <Download size={16} />{exporting ? 'Menyiapkan PDF...' : 'Ekspor PDF'}
-      </button>
-    </div>
-    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    <DashboardPageHeader
+      title="Ringkasan platform"
+      description="Bisnis yang memakai PayLanggan dan tagihan langganan mereka."
+      className="mb-0"
+      actions={<SubmitButton type="button" onClick={() => void exportPdf()} disabled={loading || exporting || !overview}><Download size={16} aria-hidden="true" />{exporting ? 'Menyiapkan PDF...' : 'Ekspor PDF'}</SubmitButton>}
+    />
+    <ErrorMessage message={error} />
 
-    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-      <StatCard icon={Building2} label="Bisnis terdaftar" caption={`${count(overview?.new_businesses_this_month) ?? 0} baru bulan ini`} value={count(overview?.businesses)} isLoading={loading} />
-      <StatCard icon={Repeat} label="Langganan aktif" caption={`${count(overview?.cancelled_subscriptions) ?? 0} sudah berhenti`} value={count(overview?.active_subscriptions)} isLoading={loading} />
-      <StatCard icon={Wallet} label="MRR platform" caption="Langganan aktif yang diperpanjang otomatis" value={overview ? formatCurrency(overview.mrr) : undefined} isLoading={loading} />
-      <StatCard icon={CreditCard} label="Pendapatan bulan ini" caption="Tagihan platform yang lunas" value={overview ? formatCurrency(overview.revenue_this_month) : undefined} isLoading={loading} />
-      <StatCard icon={AlertCircle} label="Bisnis menunggak" caption="Langganan lewat masa bayar" value={count(overview?.past_due_subscriptions)} isLoading={loading} />
-      <StatCard icon={CreditCard} label="Belum dibayar" caption="Total tagihan platform menunggu" value={overview ? formatCurrency(overview.outstanding_amount) : undefined} isLoading={loading} />
-      <StatCard icon={XCircle} label="Debit otomatis gagal" caption="Kegagalan bulan ini" value={count(overview?.failed_autopay_this_month)} isLoading={loading} />
-      <StatCard icon={Ban} label="Bisnis ditangguhkan" caption="Tidak bisa masuk dan menagih" value={count(overview?.suspended_businesses)} isLoading={loading} />
-    </div>
+    <section aria-label="Kondisi platform" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <KpiCard label="Bisnis terdaftar" caption={`${count(overview?.new_businesses_this_month) ?? 0} baru bulan ini`} value={count(overview?.businesses)} loading={loading} />
+      <KpiCard label="Langganan aktif" caption={`${count(overview?.cancelled_subscriptions) ?? 0} sudah berhenti`} value={count(overview?.active_subscriptions)} loading={loading} />
+      <KpiCard label="MRR platform" caption="Langganan aktif yang diperpanjang otomatis" value={overview ? formatCurrency(overview.mrr) : undefined} loading={loading} />
+      <KpiCard label="Pendapatan bulan ini" caption="Tagihan platform yang lunas" value={overview ? formatCurrency(overview.revenue_this_month) : undefined} loading={loading} />
+      <KpiCard label="Bisnis menunggak" caption="Langganan lewat masa bayar" value={count(overview?.past_due_subscriptions)} loading={loading} />
+      <KpiCard label="Belum dibayar" caption="Total tagihan platform menunggu" value={overview ? formatCurrency(overview.outstanding_amount) : undefined} loading={loading} />
+      <KpiCard label="Debit otomatis gagal" caption="Kegagalan bulan ini" value={count(overview?.failed_autopay_this_month)} loading={loading} />
+      <KpiCard label="Bisnis ditangguhkan" caption="Tidak bisa masuk dan menagih" value={count(overview?.suspended_businesses)} loading={loading} />
+    </section>
 
     <div className="grid gap-5 xl:grid-cols-2">
-      <GlassPanel className="flex flex-col">
-        <h2 className="text-[15px] font-semibold text-ink">Pendapatan platform</h2>
-        <p className="mb-2 text-[12px] text-body">12 bulan terakhir, dari tagihan yang lunas</p>
-        {loading ? <Skeleton className="h-[240px] w-full" /> : <SummaryChart points={revenuePoints} money legend="Pendapatan platform per bulan" />}
-      </GlassPanel>
-      <GlassPanel className="flex flex-col">
-        <h2 className="text-[15px] font-semibold text-ink">Bisnis baru</h2>
-        <p className="mb-2 text-[12px] text-body">Pendaftaran per bulan, 12 bulan terakhir</p>
-        {loading ? <Skeleton className="h-[240px] w-full" /> : <SummaryChart points={signupPoints} legend="Bisnis baru per bulan" />}
-      </GlassPanel>
+      <ChartCard title="Pendapatan platform" caption="12 bulan terakhir, dari tagihan yang lunas" total={overview ? formatCurrency(overview.series.reduce((sum, point) => sum + point.revenue, 0)) : undefined} loading={loading}>
+        <SummaryChart points={revenuePoints} money legend="Pendapatan platform per bulan" />
+      </ChartCard>
+      <ChartCard title="Bisnis baru" caption="Pendaftaran per bulan, 12 bulan terakhir" total={overview ? count(overview.series.reduce((sum, point) => sum + point.new_businesses, 0)) : undefined} loading={loading}>
+        <SummaryChart points={signupPoints} legend="Bisnis baru per bulan" />
+      </ChartCard>
     </div>
 
     <GlassPanel>

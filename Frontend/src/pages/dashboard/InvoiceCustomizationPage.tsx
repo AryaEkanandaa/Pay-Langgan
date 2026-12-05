@@ -8,6 +8,8 @@ import SubmitButton from '../../components/ui/SubmitButton'
 import Select from '../../components/ui/Select'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, getMyBusiness, updateMyBusiness, previewInvoiceAppearance, type InvoiceAppearancePreview, type BusinessDTO, type JSONMap } from '../../lib/api'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Textarea from '../../components/ui/Textarea'
 
 interface InvoiceAppearance {
   logo_url: string
@@ -151,7 +153,7 @@ export default function InvoiceCustomizationPage() {
         description="Sesuaikan invoice dan email yang dikirim PayLanggan kepada pelanggan bisnis Anda."
       />
 
-      {error && <p className="mb-4 text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} className="mb-4" />
       {success && <p className="mb-4 text-[13px] text-emerald-700">{success}</p>}
 
       {isLoading ? (
@@ -199,15 +201,9 @@ export default function InvoiceCustomizationPage() {
                 </span>
               </label>
 
-              <label className="block text-left" htmlFor="invoice_address">
-                <span className="text-[13px] font-medium text-body">Alamat bisnis</span>
-                <textarea id="invoice_address" value={appearance.address} onChange={(event) => updateAppearance('address', event.target.value)} rows={3} placeholder="Alamat yang tampil pada invoice" className="doc-field border mt-1.5 w-full resize-none rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted" />
-              </label>
+              <Textarea id="invoice_address" label="Alamat bisnis" value={appearance.address} onChange={(event) => updateAppearance('address', event.target.value)} rows={3} placeholder="Alamat yang tampil pada invoice" className="resize-none" />
 
-              <label className="block text-left" htmlFor="invoice_footer_note">
-                <span className="text-[13px] font-medium text-body">Catatan footer invoice</span>
-                <textarea id="invoice_footer_note" value={appearance.footer_note} onChange={(event) => updateAppearance('footer_note', event.target.value)} rows={2} placeholder="Catatan atau ucapan terima kasih" className="doc-field border mt-1.5 w-full resize-none rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted" />
-              </label>
+              <Textarea id="invoice_footer_note" label="Catatan footer invoice" value={appearance.footer_note} onChange={(event) => updateAppearance('footer_note', event.target.value)} rows={2} placeholder="Catatan atau ucapan terima kasih" className="resize-none" />
 
               <div className="border-t border-border pt-5">
                 <h2 className="text-[14px] font-semibold text-ink">Email invoice</h2>
@@ -215,9 +211,7 @@ export default function InvoiceCustomizationPage() {
               </div>
               <Input id="invoice_email_subject" label="Subjek email" value={appearance.email_subject} maxLength={200} onChange={(event) => updateAppearance('email_subject', event.target.value)} />
               <p className="text-[12px] text-body">Subjek dan pesan ini digunakan untuk email invoice. Pesan konfirmasi pembayaran dibuat otomatis setelah pembayaran berhasil.</p>
-              <label className="block text-[13px] font-medium text-body" htmlFor="invoice_email_message">Pesan email
-                <textarea id="invoice_email_message" rows={4} maxLength={3000} value={appearance.email_message} onChange={(event) => updateAppearance('email_message', event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/60 bg-paper px-4 py-2.5 text-ink outline-none focus:ring-2 focus:ring-brand/30" />
-              </label>
+              <Textarea id="invoice_email_message" label="Pesan email" rows={4} maxLength={3000} value={appearance.email_message} onChange={(event) => updateAppearance('email_message', event.target.value)} />
               <p className="text-[11px] text-muted">Variabel: {'{{business_name}}, {{customer_name}}, {{invoice_number}}, {{total}}, {{due_date}}'}.</p>
               <Input id="invoice_reply_to" label="Alamat email balasan bisnis (opsional)" type="email" value={appearance.reply_to} onChange={(event) => updateAppearance('reply_to', event.target.value)} />
               <label className="flex items-start gap-3 text-[13px] text-body"><input type="checkbox" checked={appearance.auto_send} onChange={(event) => updateAppearance('auto_send', event.target.checked)} className="mt-1 accent-brand" /><span>Siapkan email otomatis ketika invoice baru diterbitkan.<span className="mt-1 block text-[11px] text-muted">Invoice lama tidak dikirim otomatis. Pengiriman sungguhan mengikuti konfigurasi SMTP PayLanggan.</span></span></label>

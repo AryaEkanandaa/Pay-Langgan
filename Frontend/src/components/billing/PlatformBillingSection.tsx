@@ -13,6 +13,7 @@ import {
 import { formatCurrency } from '../../lib/format'
 import { renewalState } from '../../lib/platformRenewal'
 import { billingDate } from './format'
+import ErrorMessage from '../ui/ErrorMessage'
 
 /** Same auto-debit wording the server records with each consent. */
 const fallbackConsentText = 'Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui halaman ini.'
@@ -206,7 +207,7 @@ export default function PlatformBillingSection() {
 
   if (loading) return <p className="p-6">Memuat tagihan PayLanggan...</p>
   return <div className="space-y-6">
-    {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
+    <ErrorMessage message={error} className="rounded-lg bg-red-50 p-4 dark:bg-red-950 dark:text-red-200" />
     {notice && <p role="status" className="rounded-lg bg-green-50 p-4 text-green-700 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
     <div className="grid items-start gap-6">
     <SubscriptionCard plan={plan} subscription={subscription} busy={busy} onCancel={() => setCancelOpen(true)} onResumeRenewal={openRenew}>

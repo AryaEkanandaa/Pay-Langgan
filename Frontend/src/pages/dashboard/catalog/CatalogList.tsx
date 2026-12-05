@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Archive, Layers, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Archive, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import SearchInput from '../../../components/ui/SearchInput'
 import StatusStamp from '../../../components/ui/StatusStamp'
 import { useConfirmAction } from '../../../hooks/useConfirmAction'
 import { useAuth } from '../../../context/AuthContext'
@@ -102,17 +103,13 @@ export default function CatalogList({
 
   return (
     <aside className="glass rounded-[12px] p-3" aria-label="Daftar produk">
-      <label className="relative block">
-        <span className="sr-only">Cari produk, plan, atau add-on</span>
-        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true" />
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Cari produk, plan, add-on"
-          className="doc-field w-full rounded-[8px] border py-2 pl-9 pr-3 text-[13px] text-ink placeholder:text-muted"
-        />
-      </label>
+      <SearchInput
+        label="Cari produk, plan, atau add-on"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Cari produk, plan, add-on"
+        className="w-full"
+      />
 
       {loading ? (
         <div className="mt-3 space-y-2" aria-hidden="true">

@@ -20,3 +20,9 @@ export const subscriptionStatusLabel: Record<string, string> = {
   paused: 'Dijeda',
   cancelled: 'Dibatalkan',
 }
+
+/** A date, or a date and time, in Indonesian; "—" when empty. */
+export function formatDate(value: string | null | undefined, withTime = false): string {
+  if (!value) return '—'
+  return new Date(value).toLocaleString('id-ID', withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' })
+}

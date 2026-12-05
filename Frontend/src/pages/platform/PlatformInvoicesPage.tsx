@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import { Pager } from '../../components/platform/AdminTable'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
 import MarkPaidDialog from '../../components/platform/MarkPaidDialog'
 import PlatformInvoiceTable from '../../components/platform/PlatformInvoiceTable'
 import Select from '../../components/ui/Select'
@@ -31,9 +32,9 @@ export default function PlatformInvoicesPage() {
           <option value="paid">Lunas</option>
         </Select>
       </div>
-      {list.error && <p role="alert" className="mb-4 text-[13px] text-red-600">{list.error}</p>}
+      <ErrorMessage message={list.error} className="mb-4" />
       <PlatformInvoiceTable invoices={list.items} loading={list.loading} onMarkPaid={setPaying} showBusiness />
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="tagihan" onPage={list.setPage} />
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="tagihan" onPage={list.setPage} />
       <MarkPaidDialog token={token} invoice={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); list.reload() }} />
     </div>
   )

@@ -3,6 +3,7 @@ import Modal from '../../../components/ui/Modal'
 import Input from '../../../components/ui/Input'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import type { Service } from '../../../lib/api'
+import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 interface ServiceFormValues {
   name: string
@@ -60,7 +61,7 @@ export default function ServiceFormModal({ open, onClose, onSubmit, service }: S
           onChange={(event) => setValues((v) => ({ ...v, description: event.target.value }))}
         />
 
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        <ErrorMessage message={error} />
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

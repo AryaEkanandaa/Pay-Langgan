@@ -9,6 +9,7 @@ import { addOnUsage, attachmentLabels, isArchived, type CatalogGroup } from '../
 import { formatCurrency } from '../../../lib/format'
 import AddOnFormModal from './AddOnFormModal'
 import { attachmentTone, dashedButton, iconButton, perCycle } from './catalogStyles'
+import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 interface ServiceAddOnsProps {
   group: CatalogGroup
@@ -49,11 +50,7 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
         </p>
       </div>
 
-      {message && (
-        <p role="alert" className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-200">
-          {message}
-        </p>
-      )}
+      <ErrorMessage message={message} className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 dark:border-red-400/30 dark:bg-red-400/10" />
 
       <section className="glass rounded-[12px] p-5" aria-label="Add-on layanan">
         {group.addOns.length === 0 ? (

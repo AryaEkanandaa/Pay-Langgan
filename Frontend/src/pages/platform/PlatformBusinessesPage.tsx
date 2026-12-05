@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import AdminTable, { Pager, cell, formatDate, row } from '../../components/platform/AdminTable'
+import DataTable, { tableCell as cell, tableRow as row } from '../../components/ui/DataTable'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
+import SearchInput from '../../components/ui/SearchInput'
 import Select from '../../components/ui/Select'
 import StatusStamp from '../../components/ui/StatusStamp'
 import { useAuth } from '../../context/AuthContext'
 import { usePagedList } from '../../hooks/usePagedList'
 import { listAdminBusinesses } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { businessStanding, platformStatusFilters } from '../../lib/platformAdmin'
 
 /** Every business on PayLanggan, for the Super Admin. */
@@ -35,13 +38,11 @@ export default function PlatformBusinessesPage() {
       <DashboardPageHeader title="Bisnis" description="Semua bisnis yang memakai PayLanggan, dengan status langganan dan aktivitasnya." />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <input
-          aria-label="Cari nama bisnis atau email pemilik"
-          type="search"
+        <SearchInput
+          label="Cari nama bisnis atau email pemilik"
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
           placeholder="Cari nama bisnis atau email..."
-          className="doc-field w-full max-w-xs rounded-[8px] border px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
         />
         <div className="w-full sm:w-[180px]">
           <Select label="Status bisnis" hideLabel value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -58,9 +59,9 @@ export default function PlatformBusinessesPage() {
         </div>
       </div>
 
-      {list.error && <p role="alert" className="mb-4 text-[13px] text-red-600">{list.error}</p>}
+      <ErrorMessage message={list.error} className="mb-4" />
 
-      <AdminTable
+      <DataTable
         loading={list.loading}
         rowCount={list.items.length}
         empty={search || status || platformStatus ? 'Tidak ada bisnis yang cocok dengan filter ini.' : 'Belum ada bisnis terdaftar.'}
@@ -84,9 +85,9 @@ export default function PlatformBusinessesPage() {
             </tr>
           )
         })}
-      </AdminTable>
+      </DataTable>
 
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="bisnis" onPage={list.setPage} />
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="bisnis" onPage={list.setPage} />
     </div>
   )
 }

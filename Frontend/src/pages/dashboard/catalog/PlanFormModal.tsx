@@ -4,6 +4,7 @@ import Input from '../../../components/ui/Input'
 import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import type { Plan, Product } from '../../../lib/api'
+import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 interface PlanFormValues {
   product_id: string
@@ -103,7 +104,7 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, product }
           onChange={(event) => setValues((v) => ({ ...v, trial_days: event.target.value }))}
         />
 
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        <ErrorMessage message={error} />
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

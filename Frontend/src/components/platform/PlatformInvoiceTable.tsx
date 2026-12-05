@@ -1,18 +1,19 @@
 import { Link } from 'react-router-dom'
-import AdminTable, { cell, formatDate, row } from './AdminTable'
+import DataTable, { tableCell as cell, tableRow as row } from '../ui/DataTable'
 import StatusStamp from '../ui/StatusStamp'
+import TextButton from '../ui/TextButton'
 import type { AdminPlatformInvoice } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { periodLabel, platformInvoiceStamp } from '../../lib/platformAdmin'
 
 /** Invoices businesses owe PayLanggan, with a manual "mark paid" action. */
 export default function PlatformInvoiceTable({ invoices, loading, onMarkPaid, showBusiness }: { invoices: AdminPlatformInvoice[]; loading: boolean; onMarkPaid: (invoice: AdminPlatformInvoice) => void; showBusiness: boolean }) {
   const columns = [
     ...(showBusiness ? [{ label: 'Bisnis' }] : []),
-    { label: 'Periode' }, { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Dibayar' }, { label: 'Jumlah', align: 'right' as const }, { label: '' },
+    { label: 'Periode' }, { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Dibayar' }, { label: 'Jumlah', align: 'right' as const }, { label: 'Aksi', hidden: true },
   ]
   return (
-    <AdminTable loading={loading} rowCount={invoices.length} empty="Tidak ada tagihan PayLanggan." columns={columns} minWidth={showBusiness ? 920 : 760}>
+    <DataTable loading={loading} rowCount={invoices.length} empty="Tidak ada tagihan PayLanggan." columns={columns} minWidth={showBusiness ? 920 : 760}>
       {invoices.map((invoice) => {
         const stamp = platformInvoiceStamp(invoice)
         return (
@@ -33,12 +34,12 @@ export default function PlatformInvoiceTable({ invoices, loading, onMarkPaid, sh
             <td className={`${cell} tabular text-right font-semibold text-ink`}>{formatCurrency(invoice.amount)}</td>
             <td className={`${cell} text-right`}>
               {invoice.status === 'pending' && (
-                <button type="button" onClick={() => onMarkPaid(invoice)} className="whitespace-nowrap text-[13px] font-semibold text-brand hover:underline dark:text-blue-300">Tandai lunas</button>
+                <TextButton onClick={() => onMarkPaid(invoice)} className="whitespace-nowrap">Tandai lunas</TextButton>
               )}
             </td>
           </tr>
         )
       })}
-    </AdminTable>
+    </DataTable>
   )
 }

@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { UserPlus } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import AdminTable, { cell, formatDate, row } from '../../components/platform/AdminTable'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import CopyButton from '../../components/ui/CopyButton'
+import DataTable, { tableCell as cell, tableRow as row } from '../../components/ui/DataTable'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 import Input from '../../components/ui/Input'
 import Modal from '../../components/ui/Modal'
 import StatusStamp from '../../components/ui/StatusStamp'
 import SubmitButton from '../../components/ui/SubmitButton'
+import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import { useConfirmAction } from '../../hooks/useConfirmAction'
 import { ApiError, createSuperAdmin, deactivateSuperAdmin, listAdminTeam, type AdminTeamMember } from '../../lib/api'
+import { formatDate } from '../../lib/format'
 
 /** The people who run PayLanggan itself. */
 export default function PlatformTeamPage() {
@@ -37,15 +40,14 @@ export default function PlatformTeamPage() {
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <DashboardPageHeader title="Tim platform" description="Akun super admin yang bisa membuka konsol ini. Setiap perubahan tercatat di Aktivitas platform." className="mb-0" />
-        <button type="button" onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-brand px-4 text-[13px] font-semibold text-white hover:opacity-90">
-          <UserPlus size={16} /> Tambah super admin
-        </button>
-      </div>
-      {error && <p role="alert" className="mb-4 text-[13px] text-red-600">{error}</p>}
+      <DashboardPageHeader
+        title="Tim platform"
+        description="Akun super admin yang bisa membuka konsol ini. Setiap perubahan tercatat di Aktivitas platform."
+        actions={<SubmitButton type="button" onClick={() => setAdding(true)}><UserPlus size={16} aria-hidden="true" /> Tambah super admin</SubmitButton>}
+      />
+      <ErrorMessage message={error} className="mb-4" />
 
-      <AdminTable loading={members === null} rowCount={members?.length ?? 0} empty="Belum ada super admin." columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Ditambahkan' }, { label: 'Status' }, { label: '' }]}>
+      <DataTable loading={members === null} rowCount={members?.length ?? 0} empty="Belum ada super admin." columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Ditambahkan' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}>
         {(members ?? []).map((member) => {
           const isSelf = member.id === selfID
           const lastActive = !member.deactivated_at && activeCount <= 1
@@ -57,13 +59,13 @@ export default function PlatformTeamPage() {
               <td className={cell}>{member.deactivated_at ? <StatusStamp tone="muted">Nonaktif</StatusStamp> : <StatusStamp tone="paid">Aktif</StatusStamp>}</td>
               <td className={`${cell} text-right`}>
                 {!member.deactivated_at && !isSelf && !lastActive && (
-                  <button type="button" onClick={() => deactivate.ask(member)} className="text-[13px] font-semibold text-void hover:underline dark:text-red-300">Nonaktifkan</button>
+                  <TextButton tone="danger" onClick={() => deactivate.ask(member)}>Nonaktifkan</TextButton>
                 )}
               </td>
             </tr>
           )
         })}
-      </AdminTable>
+      </DataTable>
 
       <AddMemberModal token={token} open={adding} onClose={() => setAdding(false)} onCreated={() => void load()} />
 
@@ -125,9 +127,9 @@ function AddMemberModal({ token, open, onClose, onCreated }: { token: string; op
           <p className="text-[14px] leading-6 text-body">Super admin bisa melihat data semua bisnis, menangguhkan bisnis, dan mengubah tagihan PayLanggan.</p>
           <Input label="Nama" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} maxLength={100} autoComplete="off" />
           <Input label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="off" />
-          {error && <p role="alert" className="text-[13px] text-void dark:text-red-300">{error}</p>}
+          <ErrorMessage message={error} />
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={onClose} disabled={busy} className="doc-line h-10 rounded-[8px] border px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-canvas disabled:opacity-50 dark:hover:bg-white/10">Batal</button>
+            <SubmitButton type="button" variant="secondary" onClick={onClose} disabled={busy}>Batal</SubmitButton>
             <SubmitButton type="submit" disabled={busy}>{busy ? 'Membuat...' : 'Buat akun'}</SubmitButton>
           </div>
         </form>

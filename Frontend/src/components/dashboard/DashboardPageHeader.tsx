@@ -1,15 +1,32 @@
+import type { ReactNode } from 'react'
+
 interface DashboardPageHeaderProps {
-  title: string
-  description: string
-  /** Spacing below the header; pass "mb-0" when it sits in a row with actions. */
+  title: ReactNode
+  description?: ReactNode
+  /** Beside the title, e.g. a StatusStamp. */
+  badge?: ReactNode
+  /** Buttons on the right of the header. */
+  actions?: ReactNode
+  /** Spacing below the header. */
   className?: string
 }
 
-export default function DashboardPageHeader({ title, description, className = 'mb-8' }: DashboardPageHeaderProps) {
+/** The title block at the top of every dashboard page. */
+export default function DashboardPageHeader({ title, description, badge, actions, className = 'mb-8' }: DashboardPageHeaderProps) {
+  const heading = (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-[24px] font-bold text-ink">{title}</h1>
+        {badge}
+      </div>
+      {description && <p className="mt-1 text-[14px] text-body">{description}</p>}
+    </div>
+  )
+  if (!actions) return <div className={className}>{heading}</div>
   return (
-    <div className={className}>
-      <h1 className="font-display text-[24px] font-bold text-ink">{title}</h1>
-      <p className="mt-1 text-[14px] text-body">{description}</p>
+    <div className={`flex flex-wrap items-start justify-between gap-4 ${className}`}>
+      {heading}
+      <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
     </div>
   )
 }

@@ -4,6 +4,7 @@ import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import SubmitButton from '../../components/ui/SubmitButton'
 import type { Coupon, CouponPayload } from '../../lib/api'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 
 interface CouponFormModalProps {
   open: boolean
@@ -135,7 +136,7 @@ export default function CouponFormModal({
           onChange={(event) => setValues((v) => ({ ...v, expires_at: event.target.value }))}
         />
 
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        <ErrorMessage message={error} />
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

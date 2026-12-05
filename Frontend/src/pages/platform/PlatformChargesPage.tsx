@@ -1,20 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import AdminTable, { Pager, cell, formatDate, row } from '../../components/platform/AdminTable'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import DataTable, { tableCell as cell, tableRow as row } from '../../components/ui/DataTable'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
 import Select from '../../components/ui/Select'
 import StatusStamp from '../../components/ui/StatusStamp'
+import Tabs from '../../components/ui/Tabs'
+import TextButton from '../../components/ui/TextButton'
+import Textarea from '../../components/ui/Textarea'
 import { useAuth } from '../../context/AuthContext'
 import { usePagedList } from '../../hooks/usePagedList'
 import { listAdminPlatformCharges, resolvePlatformCharge, type AdminCharge } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { chargeStamp } from '../../lib/platformAdmin'
 
 const statusOptions: Record<'autopay' | 'checkout', Array<[string, string]>> = {
   autopay: [['review_required', 'Perlu ditinjau'], ['pending', 'Diproses'], ['succeeded', 'Berhasil'], ['failed', 'Gagal']],
   checkout: [['active', 'Link aktif'], ['creating', 'Sedang dibuat'], ['completed', 'Berhasil'], ['expired', 'Kedaluwarsa'], ['failed', 'Gagal']],
 }
+
+const kindTabs = [{ id: 'autopay', label: 'Debit otomatis' }, { id: 'checkout', label: 'Checkout' }] as const
 
 /** Platform autopay charges and checkout sessions, with a way out for charges the worker could not verify. */
 export default function PlatformChargesPage() {
@@ -35,14 +42,13 @@ export default function PlatformChargesPage() {
       <DashboardPageHeader title="Autopay & checkout" description="Upaya pembayaran langganan PayLanggan: debit kartu otomatis dan link checkout." />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Jenis pembayaran" className="glass inline-flex rounded-[10px] p-1">
-          {(['autopay', 'checkout'] as const).map((value) => (
-            <button key={value} type="button" role="tab" aria-selected={kind === value} onClick={() => { setKind(value); setStatus('') }}
-              className={`rounded-[8px] px-4 py-1.5 text-[13px] font-semibold transition-colors ${kind === value ? 'bg-brand text-white' : 'text-body hover:text-ink'}`}>
-              {value === 'autopay' ? 'Debit otomatis' : 'Checkout'}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          variant="segmented"
+          label="Jenis pembayaran"
+          items={kindTabs}
+          value={kind}
+          onChange={(next) => { setKind(next); setStatus('') }}
+        />
         <div className="w-full sm:w-[200px]">
           <Select label="Status" hideLabel value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="">Semua status</option>
@@ -51,14 +57,14 @@ export default function PlatformChargesPage() {
         </div>
       </div>
 
-      {list.error && <p role="alert" className="mb-4 text-[13px] text-red-600">{list.error}</p>}
+      <ErrorMessage message={list.error} className="mb-4" />
 
-      <AdminTable
+      <DataTable
         loading={list.loading}
         rowCount={list.items.length}
         empty={status ? 'Tidak ada data dengan status ini.' : kind === 'autopay' ? 'Belum ada debit otomatis.' : 'Belum ada checkout.'}
         minWidth={960}
-        columns={[{ label: 'Bisnis' }, { label: 'Periode tagihan' }, { label: 'Dibuat' }, { label: 'Status' }, { label: 'Keterangan' }, { label: 'Jumlah', align: 'right' }, { label: '' }]}
+        columns={[{ label: 'Bisnis' }, { label: 'Periode tagihan' }, { label: 'Dibuat' }, { label: 'Status' }, { label: 'Keterangan' }, { label: 'Jumlah', align: 'right' }, { label: 'Aksi', hidden: true }]}
       >
         {list.items.map((charge) => {
           const stamp = chargeStamp(charge.status)
@@ -76,16 +82,16 @@ export default function PlatformChargesPage() {
               <td className={`${cell} text-right`}>
                 {charge.kind === 'autopay' && charge.status === 'review_required' && (
                   <div className="flex justify-end gap-3 whitespace-nowrap">
-                    <button type="button" onClick={() => setResolving({ charge, outcome: 'succeeded' })} className="text-[13px] font-semibold text-brand hover:underline dark:text-blue-300">Tandai berhasil</button>
-                    <button type="button" onClick={() => setResolving({ charge, outcome: 'failed' })} className="text-[13px] font-semibold text-void hover:underline dark:text-red-300">Tandai gagal</button>
+                    <TextButton onClick={() => setResolving({ charge, outcome: 'succeeded' })}>Tandai berhasil</TextButton>
+                    <TextButton tone="danger" onClick={() => setResolving({ charge, outcome: 'failed' })}>Tandai gagal</TextButton>
                   </div>
                 )}
               </td>
             </tr>
           )
         })}
-      </AdminTable>
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="data" onPage={list.setPage} />
+      </DataTable>
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="data" onPage={list.setPage} />
 
       <ResolveDialog token={token} target={resolving} onClose={() => setResolving(null)} onDone={() => { setResolving(null); list.reload() }} />
     </div>
@@ -125,10 +131,9 @@ function ResolveDialog({ token, target, onClose, onDone }: { token: string; targ
         ? <>Pastikan dana <strong>{formatCurrency(target.charge.amount)}</strong> dari <strong>{target.charge.business_name}</strong> sudah masuk di dashboard Xendit. Tagihannya akan lunas dan langganannya aktif sampai akhir periode.</>
         : <>Debit untuk <strong>{target.charge.business_name}</strong> ditutup sebagai gagal dan tidak dicoba ulang. Bisnis perlu membayar tagihan ini lewat checkout.</>) : ''}
     >
-      <label className="mt-4 block text-[13px] font-medium text-body">
-        Catatan (opsional)
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} placeholder="Contoh: dicek di dashboard Xendit, status PAID" className="doc-field mt-1.5 block w-full rounded-[8px] border px-3 py-2 text-[14px] text-ink placeholder:text-muted" />
-      </label>
+      <div className="mt-4">
+        <Textarea label="Catatan" hint="(opsional)" value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} placeholder="Contoh: dicek di dashboard Xendit, status PAID" />
+      </div>
     </ConfirmDialog>
   )
 }

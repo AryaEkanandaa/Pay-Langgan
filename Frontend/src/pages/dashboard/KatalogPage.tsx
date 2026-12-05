@@ -10,6 +10,7 @@ import CatalogList from './catalog/CatalogList'
 import ProductDetail from './catalog/ProductDetail'
 import QuickCreateModal from './catalog/QuickCreateModal'
 import ServiceAddOns from './catalog/ServiceAddOns'
+import { textButtonClass } from '../../components/ui/buttonStyles'
 
 interface CatalogData {
   services: Service[]
@@ -94,30 +95,27 @@ export default function KatalogPage() {
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <DashboardPageHeader
-          title="Katalog"
-          description="Produk yang Anda jual, harga per plan, dan add-on yang bisa dipakai bersama."
-          className="mb-0"
-        />
-        {canWrite && (
-          <div className="flex flex-wrap gap-2">
+      <DashboardPageHeader
+        title="Katalog"
+        description="Produk yang Anda jual, harga per plan, dan add-on yang bisa dipakai bersama."
+        actions={canWrite && (
+          <>
             <SubmitButton type="button" variant="secondary" onClick={() => setCreatingService(true)} disabled={!data}>
-              <Plus size={16} className="mr-1.5" aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               Layanan baru
             </SubmitButton>
             <SubmitButton type="button" onClick={() => openCreate('')} disabled={!data}>
-              <Plus size={16} className="mr-1.5" aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               Buat produk
             </SubmitButton>
-          </div>
+          </>
         )}
-      </div>
+      />
 
       {error && (
         <p role="alert" className="mb-4 text-[13px] text-red-600 dark:text-red-300">
           {error}{' '}
-          <button type="button" onClick={() => void reload()} className="font-semibold underline">
+          <button type="button" onClick={() => void reload()} className={textButtonClass('danger', 'underline')}>
             Coba lagi
           </button>
         </p>

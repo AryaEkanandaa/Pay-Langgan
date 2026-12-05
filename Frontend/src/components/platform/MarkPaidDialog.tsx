@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import ConfirmDialog from '../ui/ConfirmDialog'
+import Textarea from '../ui/Textarea'
 import { markPlatformInvoicePaid, type AdminPlatformInvoice } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
 import { periodLabel } from '../../lib/platformAdmin'
@@ -53,17 +54,17 @@ export default function MarkPaidDialog({ token, invoice, onClose, onDone }: Mark
         </>
       ) : ''}
     >
-      <label className="mt-4 block text-[13px] font-medium text-body">
-        Catatan (opsional)
-        <textarea
+      <div className="mt-4">
+        <Textarea
+          label="Catatan"
+          hint="(opsional)"
           value={note}
           onChange={(event) => setNote(event.target.value)}
           maxLength={500}
           rows={2}
           placeholder="Contoh: transfer BCA 4 Des, ref 123456"
-          className="doc-field mt-1.5 block w-full rounded-[8px] border px-3 py-2 text-[14px] text-ink placeholder:text-muted"
         />
-      </label>
+      </div>
     </ConfirmDialog>
   )
 }

@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
 import { Ban, BadgeCheck, CalendarPlus, CreditCard, PlayCircle, Receipt, UserCog, type LucideIcon } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import ActivityFeed from '../../components/platform/ActivityFeed'
-import { Pager } from '../../components/platform/AdminTable'
+import ActivityFeed from '../../components/activity/ActivityFeed'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
 import { useAuth } from '../../context/AuthContext'
 import { usePagedList } from '../../hooks/usePagedList'
 import { listAdminActivity } from '../../lib/api'
@@ -26,7 +27,7 @@ export default function PlatformActivityPage() {
   return (
     <div>
       <DashboardPageHeader title="Aktivitas platform" description="Catatan setiap perubahan yang dilakukan super admin. Catatan ini tidak bisa diubah atau dihapus." />
-      {list.error && <p role="alert" className="mb-4 text-[13px] text-red-600">{list.error}</p>}
+      <ErrorMessage message={list.error} className="mb-4" />
       <ActivityFeed
         loading={list.loading}
         empty="Belum ada aktivitas super admin."
@@ -41,7 +42,7 @@ export default function PlatformActivityPage() {
             : undefined,
         }))}
       />
-      <Pager page={list.page} totalPages={list.totalPages} total={list.total} noun="aktivitas" onPage={list.setPage} />
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} noun="aktivitas" onPage={list.setPage} />
     </div>
   )
 }

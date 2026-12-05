@@ -5,6 +5,7 @@ import { renewalState, shortDate } from '../../lib/platformRenewal'
 import GlassPanel from '../ui/GlassPanel'
 import StatusStamp, { type StampTone } from '../ui/StatusStamp'
 import { billingDate } from './format'
+import SubmitButton from '../ui/SubmitButton'
 
 const statuses: Record<Exclude<PlatformSubscription['status'], 'cancelled'>, [string, StampTone]> = {
   not_subscribed: ['Belum berlangganan', 'muted'], pending: ['Menunggu pembayaran', 'waiting'], active: ['Aktif', 'paid'],
@@ -51,8 +52,8 @@ export default function SubscriptionCard({ plan, subscription, busy, onCancel, o
       {state === 'ended' && <p className="mt-4 text-sm text-body">Periode langganan sudah berakhir. Lakukan pembayaran baru untuk berlangganan lagi.</p>}
       {state === 'none' && !subscription?.auto_renew && <p className="mt-4 text-sm text-body">Pembayaran otomatis belum aktif</p>}
       {children}
-      {state === 'not_renewing' && subscription?.can_resume_renewal && <button type="button" disabled={busy} onClick={onResumeRenewal} className="mt-6 h-10 rounded-[8px] bg-blue-700 px-5 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">Aktifkan lagi</button>}
-      {subscription?.auto_renew && <button type="button" disabled={busy} onClick={onCancel} className="mt-6 rounded-[8px] border border-red-300 px-4 py-3 text-sm font-semibold text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 disabled:opacity-50 dark:border-red-800 dark:text-red-300">Hentikan perpanjangan otomatis</button>}
+      {state === 'not_renewing' && subscription?.can_resume_renewal && <SubmitButton type="button" disabled={busy} onClick={onResumeRenewal} className="mt-6">Aktifkan lagi</SubmitButton>}
+      {subscription?.auto_renew && <SubmitButton type="button" variant="dangerOutline" disabled={busy} onClick={onCancel} className="mt-6">Hentikan perpanjangan otomatis</SubmitButton>}
     </GlassPanel>
   )
 }
