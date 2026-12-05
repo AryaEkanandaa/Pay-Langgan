@@ -54,8 +54,10 @@ const (
 // are kept, so memory and PostgreSQL connections do not grow with every
 // business that has ever visited.
 type scopeRouter struct {
-	cfg        *config.Config
-	resolver   *database.DB
+	cfg      *config.Config
+	resolver *database.DB
+	// billing is the worker pool used for PayLanggan subscription writes.
+	billing    *database.DB
 	identity   http.Handler
 	worker     http.Handler
 	platform   http.Handler
@@ -70,8 +72,8 @@ type scopeRouter struct {
 	newTenant func(businessID string) (*tenantApp, error)
 }
 
-func newScopeRouter(cfg *config.Config, resolver *database.DB, identity, worker, platform http.Handler) *scopeRouter {
-	s := &scopeRouter{cfg: cfg, resolver: resolver, identity: identity, worker: worker,
+func newScopeRouter(cfg *config.Config, resolver, billing *database.DB, identity, worker, platform http.Handler) *scopeRouter {
+	s := &scopeRouter{cfg: cfg, resolver: resolver, billing: billing, identity: identity, worker: worker,
 		platform: platform, tenants: make(map[string]*tenantApp), building: make(map[string]*tenantBuild),
 		idleTTL:    envDuration("TENANT_POOL_IDLE_TTL", defaultTenantIdleTTL),
 		maxTenants: envInt("TENANT_POOL_MAX", defaultTenantMaxPools),
@@ -110,7 +112,7 @@ func (s *scopeRouter) openTenant(businessID string) (*tenantApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	app, err := buildApp(s.cfg, db)
+	app, err := buildApp(s.cfg, db, s.billing)
 	if err != nil {
 		_ = db.Close()
 		return nil, err

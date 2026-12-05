@@ -62,7 +62,12 @@ import (
 	paymentprovider "pay-langgan/pkg/payment"
 )
 
-func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
+// buildApp builds the API for one database pool. billingDB is the worker
+// pool: PayLanggan's own subscription tables (platform_*) are written only by
+// the platform and the worker, never by a tenant role, so a business's
+// subscription checkout runs there. Every platform billing query is scoped
+// by the business ID from the verified session.
+func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error) {
 	authRepo := identityrepo.NewAuthRepository(db)
 	authService := identitysvc.NewAuthService(authRepo, cfg)
 	authHandler := identityhttp.NewAuthHandler(authService)
@@ -105,7 +110,7 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 	}
 	checkoutService.SetBusinessGatewayResolver(businessGatewayService)
 	merchantService := paymentsvc.NewMerchantIntegrationService(db, checkoutService, invoiceRepo)
-	platformService, err := platformsvc.NewService(db, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL)
+	platformService, err := platformsvc.NewService(billingDB, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("configure platform billing: %w", err)
 	}
@@ -242,19 +247,19 @@ func main() {
 		log.Fatalf("Platform database unavailable: %v", err)
 	}
 	defer platformDB.Close()
-	identityApp, err := buildApp(cfg, identityDB)
+	identityApp, err := buildApp(cfg, identityDB, workerDB)
 	if err != nil {
 		log.Fatal(err)
 	}
-	workerApp, err := buildApp(cfg, workerDB)
+	workerApp, err := buildApp(cfg, workerDB, workerDB)
 	if err != nil {
 		log.Fatal(err)
 	}
-	platformApp, err := buildApp(cfg, platformDB)
+	platformApp, err := buildApp(cfg, platformDB, workerDB)
 	if err != nil {
 		log.Fatal(err)
 	}
-	router := newScopeRouter(cfg, resolverDB, identityApp, workerApp, platformApp)
+	router := newScopeRouter(cfg, resolverDB, workerDB, identityApp, workerApp, platformApp)
 	defer router.close()
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
 	server := &http.Server{
