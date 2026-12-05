@@ -39,6 +39,14 @@ func (f *fakeProvider) GetCardSession(_ context.Context, id, reference string) (
 func (f *fakeProvider) GetHostedSession(_ context.Context, id string) (*provider.XenditSessionResponse, error) {
 	return f.sessions[id], nil
 }
+func (f *fakeProvider) CancelHostedSession(_ context.Context, id, reference string) (*provider.XenditSessionResponse, error) {
+	s := f.sessions[id]
+	if s == nil || s.ReferenceID != reference || s.Status != "ACTIVE" {
+		return nil, fmt.Errorf("session cannot be cancelled")
+	}
+	s.Status = "CANCELED"
+	return s, nil
+}
 func (f *fakeProvider) CreateRecurringCharge(_ context.Context, r provider.RecurringChargeRequest) (*provider.RecurringChargeResponse, error) {
 	f.charges++
 	return &provider.RecurringChargeResponse{PaymentRequestID: "pr-test", ReferenceID: r.ReferenceID, Currency: "IDR", Amount: r.Amount, Status: "SUCCEEDED", PaymentID: "py-renewal"}, nil

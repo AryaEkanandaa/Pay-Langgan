@@ -37,8 +37,8 @@ var Actions = map[string]bool{
 var PlatformActions = map[string]bool{
 	"suspend_business": true, "reactivate_business": true,
 	"mark_platform_invoice_paid": true, "extend_platform_subscription": true,
-	"resolve_platform_charge": true,
-	"create_super_admin":      true, "deactivate_super_admin": true,
+	"resolve_platform_charge": true, "platform_duplicate_payment": true,
+	"create_super_admin": true, "deactivate_super_admin": true,
 }
 
 type Service struct {

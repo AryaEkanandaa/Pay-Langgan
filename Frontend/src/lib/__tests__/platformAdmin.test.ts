@@ -63,6 +63,8 @@ describe('platform activity sentences', () => {
       .toBe('menandai tagihan PayLanggan Rp 300.000 milik Toko Satu lunas (Transfer BCA)')
     expect(platformActivityDescription(entry('extend_platform_subscription', { months: 2 }))).toBe('memperpanjang langganan Toko Satu 2 bulan')
     expect(platformActivityDescription(entry('resolve_platform_charge', { status: 'failed' }))).toBe('menandai autopay Toko Satu gagal')
+    expect(platformActivityDescription(entry('platform_duplicate_payment', { amount: 300000 })))
+      .toBe('mencatat pembayaran checkout ganda Rp 300.000 dari Toko Satu untuk tagihan yang sudah lunas')
     expect(platformActivityDescription(entry('create_super_admin', { name: 'Rudi' }))).toBe('menambahkan super admin Rudi')
     expect(platformActivityDescription(entry('deactivate_super_admin', {}, { name: 'Rudi' }))).toBe('menonaktifkan super admin Rudi')
     expect(platformActivityDescription(entry('unknown_thing'))).toBe('melakukan aksi unknown thing')

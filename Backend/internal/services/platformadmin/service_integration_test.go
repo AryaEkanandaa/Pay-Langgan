@@ -143,7 +143,7 @@ func TestPlatformAdminPostgres(t *testing.T) {
 	owner, db := testDBs(t)
 	seed(t, owner)
 	ctx := context.Background()
-	svc := NewService(db)
+	svc := NewService(db, nil)
 
 	t.Run("reads every business but no secrets", func(t *testing.T) {
 		rows, total, err := svc.ListBusinesses(ctx, BusinessFilter{})
@@ -380,7 +380,7 @@ func TestMarkPaidWithUnsettledChargePostgres(t *testing.T) {
 	owner, db := testDBs(t)
 	seed(t, owner)
 	ctx := context.Background()
-	svc := NewService(db)
+	svc := NewService(db, nil)
 	const stuck = "00000000-0000-4000-8000-0000000000c2"
 	set := func(q string) {
 		t.Helper()

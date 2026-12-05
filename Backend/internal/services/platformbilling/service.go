@@ -29,6 +29,7 @@ type Provider interface {
 	CreatePlatformComponentsSession(context.Context, provider.PlatformComponentsRequest) (*provider.XenditSessionResponse, error)
 	GetCardSession(context.Context, string, string) (*provider.XenditSessionResponse, error)
 	GetHostedSession(context.Context, string) (*provider.XenditSessionResponse, error)
+	CancelHostedSession(context.Context, string, string) (*provider.XenditSessionResponse, error)
 	CreateRecurringCharge(context.Context, provider.RecurringChargeRequest) (*provider.RecurringChargeResponse, error)
 	GetRecurringCharge(context.Context, string) (*provider.RecurringChargeResponse, error)
 	VerifyCallbackToken(string) bool
@@ -493,7 +494,7 @@ func (s *Service) applySessionEvent(ctx context.Context, event sessionEvent) err
 	if event.Data.Currency != "IDR" || event.Data.Amount != row.Amount {
 		return utils.ErrBadRequest
 	}
-	if row.SessionStatus == "completed" {
+	if row.SessionStatus == "completed" || row.SessionStatus == "review_required" {
 		return nil
 	}
 	if event.Event == "payment_session.completed" {
@@ -501,7 +502,21 @@ func (s *Service) applySessionEvent(ctx context.Context, event sessionEvent) err
 			return utils.ErrBadRequest
 		}
 		if row.InvoiceStatus != "pending" {
-			return utils.ErrConflict
+			// The invoice was already paid another way, so this payment is a
+			// second one. Answering with an error would only make Xendit
+			// retry; the session is kept for an operator to refund instead.
+			if _, err = tx.ExecContext(ctx, `UPDATE platform_checkout_sessions SET status='review_required',last_error='duplicate_payment',
+ provider_session_id=COALESCE(provider_session_id,$2),updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1`, row.ID, event.Data.PaymentSessionID); err != nil {
+				return err
+			}
+			if err = audit.RecordPlatform(ctx, tx, models.PlatformAuditLog{BusinessID: row.BusinessID,
+				Action: "platform_duplicate_payment", EntityType: "platform_checkout_session", EntityID: row.ID,
+				OldValue: models.JSONMap{"status": row.SessionStatus},
+				NewValue: models.JSONMap{"status": "review_required", "failure_code": "duplicate_payment", "invoice_id": row.InvoiceID,
+					"amount": row.Amount, "payment_id": event.Data.PaymentID, "payment_session_id": event.Data.PaymentSessionID}}); err != nil {
+				return err
+			}
+			return tx.Commit()
 		}
 		if err = MarkInvoicePaid(ctx, tx, row.BusinessID, row.InvoiceID, row.PeriodStart, row.PeriodEnd); err != nil {
 			return err

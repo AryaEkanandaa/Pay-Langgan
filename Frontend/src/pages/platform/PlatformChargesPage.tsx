@@ -18,7 +18,7 @@ import { chargeStamp } from '../../lib/platformAdmin'
 
 const statusOptions: Record<'autopay' | 'checkout', Array<[string, string]>> = {
   autopay: [['review_required', 'Perlu ditinjau'], ['pending', 'Diproses'], ['succeeded', 'Berhasil'], ['failed', 'Gagal']],
-  checkout: [['active', 'Link aktif'], ['creating', 'Sedang dibuat'], ['completed', 'Berhasil'], ['expired', 'Kedaluwarsa'], ['failed', 'Gagal']],
+  checkout: [['review_required', 'Perlu ditinjau'], ['active', 'Link aktif'], ['creating', 'Sedang dibuat'], ['completed', 'Berhasil'], ['expired', 'Kedaluwarsa'], ['failed', 'Gagal']],
 }
 
 const kindTabs = [{ id: 'autopay', label: 'Debit otomatis' }, { id: 'checkout', label: 'Checkout' }] as const

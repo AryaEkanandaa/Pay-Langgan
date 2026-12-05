@@ -56,6 +56,10 @@ FROM months m ORDER BY m.month`); err != nil {
  FROM platform_autopay_charges ac JOIN platform_invoices i ON i.id=ac.invoice_id JOIN businesses b ON b.id=i.business_id
  WHERE ac.status='review_required'
  UNION ALL
+ SELECT 'checkout_failed', b.id, b.name, cs.id::text, 'Pembayaran checkout perlu ditinjau: ' || COALESCE(cs.last_error,'tanpa kode'), cs.updated_at
+ FROM platform_checkout_sessions cs JOIN platform_invoices i ON i.id=cs.invoice_id JOIN businesses b ON b.id=i.business_id
+ WHERE cs.status='review_required'
+ UNION ALL
  SELECT 'checkout_failed', b.id, b.name, cs.id::text, 'Checkout gagal dibuat' || COALESCE(': ' || cs.last_error,''), cs.updated_at
  FROM platform_checkout_sessions cs JOIN platform_invoices i ON i.id=cs.invoice_id JOIN businesses b ON b.id=i.business_id
  WHERE (cs.status='failed' AND cs.updated_at >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days')
@@ -257,7 +261,7 @@ func (r *Repository) Health(ctx context.Context) (*Health, error) {
 	}
 	if err := r.db.GetContext(ctx, h, `SELECT
  (SELECT COUNT(*) FROM platform_autopay_charges WHERE status='review_required') AS review_charges,
- (SELECT COUNT(*) FROM platform_checkout_sessions WHERE status='creating' AND created_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '15 minutes') AS stuck_checkouts,
+ (SELECT COUNT(*) FROM platform_checkout_sessions WHERE status='review_required' OR (status='creating' AND created_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '15 minutes')) AS stuck_checkouts,
  (SELECT COUNT(*) FROM business_webhook_logs WHERE status='failed' AND received_at >= NOW() - INTERVAL '7 days') AS webhook_failures_7d,
  (SELECT COUNT(*) FROM invoice_email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days')
  + (SELECT COUNT(*) FROM checkout_email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days') AS email_failures_7d`); err != nil {

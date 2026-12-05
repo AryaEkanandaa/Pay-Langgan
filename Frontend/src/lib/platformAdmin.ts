@@ -123,6 +123,10 @@ export function platformActivityDescription(entry: AdminActivityEntry) {
     }
     case 'resolve_platform_charge':
       return withNote(`menandai autopay${business} ${next.status === 'succeeded' ? 'berhasil' : 'gagal'}`)
+    case 'platform_duplicate_payment': {
+      const amount = typeof next.amount === 'number' ? ` ${formatCurrency(next.amount)}` : ''
+      return `mencatat pembayaran checkout ganda${amount} dari${business || ' sebuah bisnis'} untuk tagihan yang sudah lunas`
+    }
     case 'create_super_admin':
       return `menambahkan super admin ${text(next.name) || text(next.email)}`.trim()
     case 'deactivate_super_admin':

@@ -15,6 +15,7 @@ const icons: Record<string, LucideIcon> = {
   mark_platform_invoice_paid: Receipt,
   extend_platform_subscription: CalendarPlus,
   resolve_platform_charge: CreditCard,
+  platform_duplicate_payment: CreditCard,
   create_super_admin: UserCog,
   deactivate_super_admin: UserCog,
 }

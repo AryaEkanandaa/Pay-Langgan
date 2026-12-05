@@ -21,6 +21,7 @@ import (
 	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/services/platformbilling"
 	"pay-langgan/internal/utils"
+	provider "pay-langgan/pkg/payment"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
@@ -44,15 +45,26 @@ var (
 	ErrDeactivateSelf    = fmt.Errorf("%w: Anda tidak bisa menonaktifkan akun Anda sendiri.", utils.ErrConflict)
 	ErrLastSuperAdmin    = fmt.Errorf("%w: Super admin aktif terakhir tidak bisa dinonaktifkan.", utils.ErrConflict)
 	ErrAlreadyInactive   = fmt.Errorf("%w: Akun ini sudah nonaktif.", utils.ErrConflict)
+	ErrCheckoutPaid      = fmt.Errorf("%w: Bisnis ini sudah membayar tagihan ini lewat checkout Xendit. Tunggu konfirmasinya; jangan tandai lunas manual.", utils.ErrConflict)
+	ErrCheckoutCancel    = fmt.Errorf("%w: Checkout Xendit untuk tagihan ini masih aktif dan gagal dibatalkan. Coba lagi beberapa saat lagi.", utils.ErrConflict)
+	ErrCheckoutStarting  = fmt.Errorf("%w: Bisnis ini sedang membuka checkout untuk tagihan ini. Coba lagi beberapa menit lagi.", utils.ErrConflict)
 )
 
-type Service struct {
-	db   *database.DB
-	repo *Repository
+// SessionProvider closes a platform checkout at Xendit before a Super Admin
+// marks its invoice paid, so the business cannot pay it a second time.
+type SessionProvider interface {
+	GetCardSession(ctx context.Context, sessionID, referenceID string) (*provider.XenditSessionResponse, error)
+	CancelHostedSession(ctx context.Context, sessionID, referenceID string) (*provider.XenditSessionResponse, error)
 }
 
-func NewService(db *database.DB) *Service {
-	return &Service{db: db, repo: NewRepository(db)}
+type Service struct {
+	db       *database.DB
+	repo     *Repository
+	sessions SessionProvider
+}
+
+func NewService(db *database.DB, sessions SessionProvider) *Service {
+	return &Service{db: db, repo: NewRepository(db), sessions: sessions}
 }
 
 func (s *Service) Repo() *Repository { return s.repo }
@@ -265,6 +277,12 @@ func (s *Service) MarkInvoicePaid(ctx context.Context, invoiceID, note, actorID 
 	if err != nil {
 		return nil, err
 	}
+	// Xendit calls stay outside the transaction. The transaction then checks
+	// that no other checkout was opened in the meantime.
+	cancelled, err := s.closeCheckouts(ctx, invoiceID)
+	if err != nil {
+		return nil, err
+	}
 	var businessID string
 	err = s.withTx(ctx, func(tx *sqlx.Tx) error {
 		var inv lockedInvoice
@@ -303,6 +321,16 @@ func (s *Service) MarkInvoicePaid(ctx context.Context, invoiceID, note, actorID 
 				return err
 			}
 		}
+		var open []string
+		if err := tx.SelectContext(ctx, &open, `SELECT id FROM platform_checkout_sessions WHERE invoice_id=$1 AND
+ (status='active' OR (status='creating' AND created_at >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '2 minutes'))`, invoiceID); err != nil {
+			return err
+		}
+		for _, id := range open {
+			if !cancelled[id] {
+				return ErrCheckoutStarting
+			}
+		}
 		if err := platformbilling.MarkInvoicePaid(ctx, tx, inv.BusinessID, inv.ID, inv.PeriodStart, inv.PeriodEnd); err != nil {
 			return err
 		}
@@ -311,6 +339,9 @@ func (s *Service) MarkInvoicePaid(ctx context.Context, invoiceID, note, actorID 
 			return err
 		}
 		next := models.JSONMap{"status": "paid", "amount": inv.Amount, "period_start": inv.PeriodStart.Format("2006-01-02"), "method": "manual"}
+		if len(cancelled) > 0 {
+			next["checkouts_cancelled"] = len(cancelled)
+		}
 		if note != "" {
 			next["note"] = note
 		}
@@ -322,6 +353,59 @@ func (s *Service) MarkInvoicePaid(ctx context.Context, invoiceID, note, actorID 
 		return nil, err
 	}
 	return s.platformInvoice(ctx, businessID, invoiceID)
+}
+
+// closeCheckouts makes every open checkout of the invoice unpayable at Xendit
+// and returns the sessions it closed. A session that is already paid, or that
+// cannot be cancelled, stops the manual payment. A session still being
+// created is too young to know about, unless the worker's sweep age (two
+// minutes) has passed: then it was never handed to the payer.
+func (s *Service) closeCheckouts(ctx context.Context, invoiceID string) (map[string]bool, error) {
+	var rows []struct {
+		ID        string  `db:"id"`
+		Reference string  `db:"reference_id"`
+		SessionID *string `db:"provider_session_id"`
+		Status    string  `db:"status"`
+		Fresh     bool    `db:"fresh"`
+	}
+	if err := s.db.SelectContext(ctx, &rows, `SELECT id, reference_id, provider_session_id, status,
+ created_at >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '2 minutes' AS fresh
+ FROM platform_checkout_sessions WHERE invoice_id=$1 AND status IN ('creating','active')`, invoiceID); err != nil {
+		return nil, err
+	}
+	cancelled := map[string]bool{}
+	for _, row := range rows {
+		if row.Status == "creating" && row.SessionID == nil {
+			if row.Fresh {
+				return nil, ErrCheckoutStarting
+			}
+			continue
+		}
+		if row.SessionID == nil || s.sessions == nil {
+			return nil, ErrCheckoutCancel
+		}
+		session, err := s.sessions.GetCardSession(ctx, *row.SessionID, row.Reference)
+		if err != nil {
+			return nil, ErrCheckoutCancel
+		}
+		switch session.Status {
+		case "COMPLETED":
+			return nil, ErrCheckoutPaid
+		case "EXPIRED", "CANCELED":
+		case "ACTIVE":
+			if _, err = s.sessions.CancelHostedSession(ctx, *row.SessionID, row.Reference); err != nil {
+				// The payer may have finished paying a moment ago.
+				if again, getErr := s.sessions.GetCardSession(ctx, *row.SessionID, row.Reference); getErr == nil && again.Status == "COMPLETED" {
+					return nil, ErrCheckoutPaid
+				}
+				return nil, ErrCheckoutCancel
+			}
+		default:
+			return nil, ErrCheckoutCancel
+		}
+		cancelled[row.ID] = true
+	}
+	return cancelled, nil
 }
 
 func (s *Service) platformInvoice(ctx context.Context, businessID, invoiceID string) (*PlatformInvoice, error) {
