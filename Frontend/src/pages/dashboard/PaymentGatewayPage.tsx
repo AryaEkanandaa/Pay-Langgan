@@ -17,6 +17,7 @@ import SubmitButton from '../../components/ui/SubmitButton'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, getBusinessPaymentGateway, saveBusinessPaymentGateway, type BusinessPaymentGatewayDTO, type BusinessPaymentGatewayInput } from '../../lib/api'
 import ErrorMessage from '../../components/ui/ErrorMessage'
+import { gatewaySaveError, gatewaySavedNotice, gatewayStatusLabel } from '../../lib/paymentGateway'
 
 type Provider = BusinessPaymentGatewayInput['provider']
 const emptyValues = { xenditSecret: '', xenditCallback: '', midtransMID: '', midtransClient: '', midtransServer: '' }
@@ -89,14 +90,15 @@ export default function PaymentGatewayPage() {
       payload.midtrans_server_key = values.midtransServer
     }
     try {
-      setSaved(await saveBusinessPaymentGateway(token, payload))
+      const result = await saveBusinessPaymentGateway(token, payload)
+      setSaved(result)
       setValues(emptyValues)
       setEditing(false)
       setShowSecrets(false)
       setRadioFocus(provider === 'midtrans' ? 1 : 0)
-      setNotice('Konfigurasi gateway disimpan. Daftarkan URL webhook di dashboard gateway untuk menerima status pembayaran.')
+      setNotice(gatewaySavedNotice(result))
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Gagal menyimpan konfigurasi gateway.')
+      setFormError(gatewaySaveError(err))
     } finally { setSaving(false) }
   }
   const replacing = saved && saved.provider !== provider
@@ -114,11 +116,11 @@ export default function PaymentGatewayPage() {
           <SettingsRow title="Gateway">{loading ? 'Memuat...' : saved ? gatewayInfo[saved.provider].name : 'Belum terhubung'}</SettingsRow>
           <SettingsRow title="Mode akun">{saved ? saved.environment === 'sandbox' ? 'Sandbox' : 'Live' : '—'}</SettingsRow>
           <SettingsRow title="Metode pembayaran">Kartu kredit</SettingsRow>
-          <SettingsRow title="Status" stacked><StatusStamp tone={saved ? 'paid' : 'muted'}>{saved ? saved.status === 'verified' ? 'Pembayaran telah terverifikasi' : 'Konfigurasi tersimpan' : 'Belum aktif'}</StatusStamp></SettingsRow>
+          <SettingsRow title="Status" stacked><StatusStamp tone={saved ? saved.status === 'verified' ? 'paid' : 'info' : 'muted'}>{saved ? gatewayStatusLabel(saved) : 'Belum aktif'}</StatusStamp></SettingsRow>
         </GlassPanel>}>
           <GlassPanel className="flex min-w-0 flex-col">
             {loading ? <p role="status" className="text-sm text-body">Memuat pengaturan pembayaran...</p> : saved ? <>
-              <div className="grid grid-cols-[80px_minmax(0,1fr)] items-start gap-4 sm:flex sm:flex-wrap sm:items-center"><GatewayMark provider={saved.provider} /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-semibold text-ink">{gatewayInfo[saved.provider].name}</h3><StatusStamp tone={saved.environment === 'sandbox' ? 'waiting' : 'paid'}>{saved.environment === 'sandbox' ? 'Sandbox' : 'Live'}</StatusStamp></div><p className="mt-2 flex items-start gap-2 text-sm text-body"><CheckCircle2 size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300" /><span>{saved.status === 'verified' ? 'Pembayaran telah terverifikasi' : 'Konfigurasi tersimpan'}{saved.account_label ? ` - ${saved.account_label}` : ''}</span></p></div><SubmitButton type="button" variant="secondary" onClick={() => openGateway(saved.provider)} className="col-span-2 justify-self-end select-none text-sm">Kelola</SubmitButton></div>
+              <div className="grid grid-cols-[80px_minmax(0,1fr)] items-start gap-4 sm:flex sm:flex-wrap sm:items-center"><GatewayMark provider={saved.provider} /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-semibold text-ink">{gatewayInfo[saved.provider].name}</h3><StatusStamp tone={saved.environment === 'sandbox' ? 'waiting' : 'paid'}>{saved.environment === 'sandbox' ? 'Sandbox' : 'Live'}</StatusStamp></div><p className="mt-2 flex items-start gap-2 text-sm text-body"><CheckCircle2 size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300" /><span>{gatewayStatusLabel(saved)}{saved.account_label ? ` - ${saved.account_label}` : ''}</span></p></div><SubmitButton type="button" variant="secondary" onClick={() => openGateway(saved.provider)} className="col-span-2 justify-self-end select-none text-sm">Kelola</SubmitButton></div>
               <div className="mt-6 border-t border-slate-200 pt-6 dark:border-slate-700"><h3 className="text-sm font-semibold text-ink">URL webhook pembayaran</h3><div className="mt-4 flex min-w-0 flex-wrap items-center gap-3"><pre tabIndex={0} aria-label="URL webhook pembayaran" className="min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-xl bg-paper p-4 font-mono text-xs leading-6 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:bg-white/5"><code>{saved.webhook_url}</code></pre><CopyButton text={saved.webhook_url} label="Salin URL" buttonText="Salin URL" /></div><p className="mt-3 text-sm leading-6 text-body">{saved.provider === 'midtrans' ? 'Daftarkan di Midtrans sebagai Payment Notification URL pada mode akun yang sama.' : 'Daftarkan di Xendit untuk event Payment Session Completed dan Expired pada mode akun yang sama.'}</p></div>
             </> : <div className="flex flex-1 flex-col justify-center py-6"><CreditCard size={24} aria-hidden="true" className="text-body" /><h3 className="mt-4 text-base font-semibold text-ink">Belum ada gateway aktif</h3><p className="mt-2 text-sm leading-6 text-body">Pilih Xendit atau Midtrans di bawah untuk menghubungkan akun bisnis Anda.</p><a href="#pilih-gateway" className="mt-4 w-fit select-none rounded-lg text-sm font-semibold text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:text-blue-300">Pilih gateway <ArrowRight size={16} aria-hidden="true" className="inline" /></a></div>}
           </GlassPanel>
@@ -145,13 +147,13 @@ export default function PaymentGatewayPage() {
         </div>
       </div>
 
-      <ConfirmDialog open={switchTarget !== null} onClose={() => setSwitchTarget(null)} onConfirm={() => { if (switchTarget) { const next = switchTarget; setSwitchTarget(null); openGateway(next) } }} title={`Ganti ke ${switchTarget ? gatewayInfo[switchTarget].name : 'gateway baru'}?`} confirmLabel="Lanjutkan ganti gateway" description={<div><p>Perubahan berlaku setelah konfigurasi baru berhasil disimpan.</p><ul className="mt-4 list-disc space-y-2 pl-5"><li>{saved ? gatewayInfo[saved.provider].name : 'Gateway saat ini'} akan dinonaktifkan sebagai gateway aktif bisnis.</li><li>Daftarkan URL webhook pembayaran di {switchTarget ? gatewayInfo[switchTarget].name : 'gateway baru'} pada mode akun yang sama. Alamat webhook saat ini tetap digunakan.</li><li>Pembayaran yang sedang berjalan di {saved ? gatewayInfo[saved.provider].name : 'gateway lama'} dapat terdampak.</li><li>Kredensial gateway lama akan ditimpa oleh kredensial baru.</li></ul></div>} />
+      <ConfirmDialog open={switchTarget !== null} onClose={() => setSwitchTarget(null)} onConfirm={() => { if (switchTarget) { const next = switchTarget; setSwitchTarget(null); openGateway(next) } }} title={`Ganti ke ${switchTarget ? gatewayInfo[switchTarget].name : 'gateway baru'}?`} confirmLabel="Lanjutkan ganti gateway" description={<div><p>Perubahan berlaku setelah konfigurasi baru berhasil disimpan.</p><ul className="mt-4 list-disc space-y-2 pl-5"><li>{saved ? gatewayInfo[saved.provider].name : 'Gateway saat ini'} akan dinonaktifkan sebagai gateway aktif bisnis.</li><li>Daftarkan URL webhook pembayaran di {switchTarget ? gatewayInfo[switchTarget].name : 'gateway baru'} pada mode akun yang sama. Alamat webhook saat ini tetap digunakan.</li><li>Gateway tidak bisa diganti selama masih ada pembayaran yang berjalan di {saved ? gatewayInfo[saved.provider].name : 'gateway lama'}: checkout pelanggan, pendaftaran kartu trial, atau debit otomatis yang belum selesai.</li><li>Kredensial gateway lama akan ditimpa oleh kredensial baru.</li></ul></div>} />
 
       <Modal open={editing} onClose={closeGateway} title={`${saved?.provider === provider ? 'Kelola' : 'Hubungkan'} ${gatewayInfo[provider].name}`} size="wide" trapFocus>
         <div className="grid gap-7 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <form onSubmit={submit} className="min-w-0 space-y-4 md:border-r md:border-border md:pr-7">
             <div className="mb-5 flex items-center gap-3"><GatewayMark provider={provider} /><p className="text-[12px] leading-relaxed text-body">Masukkan kredensial akun {gatewayInfo[provider].name} milik bisnis Anda.</p></div>
-            {replacing && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">Menyimpan {gatewayInfo[provider].name} akan menggantikan {gatewayInfo[saved.provider].name} sebagai gateway aktif bisnis.</p>}
+            {replacing && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">Menyimpan {gatewayInfo[provider].name} akan menggantikan {gatewayInfo[saved.provider].name} sebagai gateway aktif bisnis.</p>}
             <Select id="gateway-environment" label="Mode akun" value={environment} disabled={saving} onChange={(event) => setEnvironment(event.target.value as 'sandbox' | 'production')}><option value="sandbox">Sandbox (pengujian)</option><option value="production">Production (transaksi nyata)</option></Select>
             {provider === 'xendit' ? <>
               <Input id="xendit-secret" label="Secret API Key" type={fieldType} autoComplete="new-password" value={values.xenditSecret} onChange={set('xenditSecret')} disabled={saving} required />

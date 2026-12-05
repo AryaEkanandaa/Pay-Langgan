@@ -1,6 +1,7 @@
 package payment_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -101,6 +102,9 @@ func TestAuditActivityPostgres(t *testing.T) {
 	}
 
 	gateways := paymentsvc.NewBusinessGatewayService(db, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "https://api.example.invalid")
+	gateways.SetCredentialVerifier(func(context.Context, paymentsvc.BusinessGatewayInput) paymentsvc.CredentialCheck {
+		return paymentsvc.CredentialsUnchecked
+	})
 	if _, err = gateways.Save(t.Context(), auditBiz, paymentsvc.BusinessGatewayInput{Provider: "xendit", Environment: "sandbox", XenditSecretKey: "xnd_secret_value", XenditCallbackToken: "callback-value"}, auditAdmin); err != nil {
 		t.Fatal(err)
 	}
