@@ -2,7 +2,6 @@ package middlewares
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"time"
 
@@ -17,15 +16,8 @@ type CheckoutLimiter interface {
 func CheckoutRateLimit(store CheckoutLimiter, write bool) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			ip, _, err := net.SplitHostPort(c.Request().RemoteAddr)
-			if err != nil {
-				ip = c.Request().RemoteAddr
-			}
-			// Do not trust client-supplied forwarding headers. Reverse proxies must
-			// apply an additional per-client limit at the edge.
-			if net.ParseIP(ip) == nil {
-				ip = "unknown-peer"
-			}
+			// Forwarding headers count only from TRUSTED_PROXIES.
+			ip := utils.ClientIP(c.Request())
 			kind, ipLimit, tokenLimit := "read", 60, 30
 			if write {
 				kind, ipLimit, tokenLimit = "session", 10, 5

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"pay-langgan/internal/utils"
 )
 
 // IsProduction reports whether APP_ENV is production. Only production turns
@@ -50,6 +52,9 @@ func (c *Config) Validate() (warnings []string, err error) {
 		if parsed.Scheme != "https" || host == "localhost" || host == "127.0.0.1" {
 			warnings = append(warnings, key+" should be the public HTTPS address of the deployed site")
 		}
+	}
+	if _, proxyErr := utils.ParseTrustedProxies(c.TrustedProxies); proxyErr != nil {
+		problems = append(problems, proxyErr.Error())
 	}
 	if c.XenditMock {
 		warnings = append(warnings, "XENDIT_MOCK=true: Xendit payments are simulated")

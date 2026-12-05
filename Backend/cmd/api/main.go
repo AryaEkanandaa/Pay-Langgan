@@ -58,6 +58,7 @@ import (
 	subscriptionsvc "pay-langgan/internal/services/subscription"
 	"pay-langgan/internal/services/suppression"
 	"pay-langgan/internal/storage"
+	"pay-langgan/internal/utils"
 	paymentprovider "pay-langgan/pkg/payment"
 )
 
@@ -125,6 +126,8 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 	businessGatewayHandler := paymenthttp.NewBusinessGatewayHandler(businessGatewayService)
 
 	e := echo.New()
+	// c.RealIP() (request logs) follows the same rule as the rate limits.
+	e.IPExtractor = utils.ClientIP
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.Logger())
@@ -213,6 +216,11 @@ func main() {
 	}
 	if err != nil {
 		log.Fatal(err)
+	}
+	// Outside production an invalid list is only a warning above; then no
+	// proxy is trusted, so forwarded addresses are ignored rather than guessed.
+	if proxies, proxyErr := utils.ParseTrustedProxies(cfg.TrustedProxies); proxyErr == nil {
+		utils.SetTrustedProxies(proxies)
 	}
 	identityDB, err := database.NewIdentity(cfg.DBHost, cfg.DBPort, cfg.RLSIdentityDBUser, cfg.RLSIdentityDBPassword, cfg.DBName, cfg.DBSSLMode)
 	if err != nil {

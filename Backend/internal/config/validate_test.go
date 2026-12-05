@@ -50,3 +50,19 @@ func TestValidateOnlyWarnsOutsideProduction(t *testing.T) {
 		t.Fatalf("expected warnings only, got %v %v", warnings, err)
 	}
 }
+
+func TestValidateTrustedProxies(t *testing.T) {
+	cfg := validProductionConfig()
+	cfg.TrustedProxies = "10.0.0.0/8, 192.0.2.10"
+	if _, err := cfg.Validate(); err != nil {
+		t.Fatalf("valid TRUSTED_PROXIES refused: %v", err)
+	}
+	cfg.TrustedProxies = "10.0.0.0/8, proxy.internal"
+	if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "TRUSTED_PROXIES") {
+		t.Fatalf("invalid TRUSTED_PROXIES accepted in production: %v", err)
+	}
+	cfg.AppEnv = "development"
+	if warnings, err := cfg.Validate(); err != nil || !strings.Contains(strings.Join(warnings, ";"), "TRUSTED_PROXIES") {
+		t.Fatalf("invalid TRUSTED_PROXIES outside production: %v %v", warnings, err)
+	}
+}

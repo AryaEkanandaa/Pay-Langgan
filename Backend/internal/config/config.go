@@ -38,6 +38,9 @@ type Config struct {
 	AppPort           string
 	AppPublicURL      string
 	APIPublicURL      string
+	// TrustedProxies lists the reverse proxies (CIDR or single addresses)
+	// whose X-Forwarded-For is believed. Empty: the TCP peer is the client.
+	TrustedProxies string
 
 	DBHost                string
 	DBPort                string
@@ -111,6 +114,7 @@ func Load() *Config {
 		AppPort:           getEnv("APP_PORT", "8080"),
 		AppPublicURL:      getEnv("APP_PUBLIC_URL", "http://localhost:5173"),
 		APIPublicURL:      getEnv("API_PUBLIC_URL", "http://localhost:8080"),
+		TrustedProxies:    getEnv("TRUSTED_PROXIES", ""),
 
 		DBHost:                getEnv("DB_HOST", "localhost"),
 		DBPort:                getEnv("DB_PORT", "5432"),
