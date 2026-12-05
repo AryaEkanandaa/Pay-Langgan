@@ -15,6 +15,7 @@ import (
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/audit"
 	billing "pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 )
@@ -26,7 +27,6 @@ type trialCardRecord struct {
 	SubscriptionID string          `db:"subscription_id"`
 	CustomerID     string          `db:"customer_id"`
 	BusinessID     string          `db:"business_id"`
-	Token          string          `db:"public_token"`
 	Reference      string          `db:"reference_id"`
 	Provider       string          `db:"provider"`
 	Fingerprint    string          `db:"account_fingerprint"`
@@ -45,7 +45,7 @@ type trialCardRecord struct {
 	Cycle          string          `db:"billing_cycle"`
 }
 
-const trialCardSelect = `SELECT t.id,t.subscription_id,s.customer_id,c.business_id,t.public_token,t.reference_id,t.provider,t.account_fingerprint,t.status,COALESCE(t.provider_session_id,'') session_id,t.trial_days,t.amount,t.items,t.expires_at,s.trial_ends_at,c.name customer_name,COALESCE(c.email,'') email,COALESCE(c.contact,'') mobile,b.name business_name,p.name plan_name,s.billing_cycle FROM trial_card_sessions t JOIN subscriptions s ON s.id=t.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN plans p ON p.id=s.plan_id `
+const trialCardSelect = `SELECT t.id,t.subscription_id,s.customer_id,c.business_id,t.reference_id,t.provider,t.account_fingerprint,t.status,COALESCE(t.provider_session_id,'') session_id,t.trial_days,t.amount,t.items,t.expires_at,s.trial_ends_at,c.name customer_name,COALESCE(c.email,'') email,COALESCE(c.contact,'') mobile,b.name business_name,p.name plan_name,s.billing_cycle FROM trial_card_sessions t JOIN subscriptions s ON s.id=t.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN plans p ON p.id=s.plan_id `
 
 func trialAccount(g *BusinessGatewayRuntime) (string, string) {
 	if g == nil {
@@ -66,7 +66,11 @@ func (s *CheckoutService) prepareTrialCard(ctx context.Context, tx *sqlx.Tx, sub
 		return err
 	}
 	name, fingerprint := trialAccount(gateway)
-	token, err := secureToken(32)
+	nonce, err := publiclink.NewNonce()
+	if err != nil {
+		return err
+	}
+	token, err := publiclink.Token(s.linkSecret, publiclink.TrialCard, nonce)
 	if err != nil {
 		return err
 	}
@@ -78,16 +82,16 @@ func (s *CheckoutService) prepareTrialCard(ctx context.Context, tx *sqlx.Tx, sub
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO trial_card_sessions(subscription_id,public_token,reference_id,provider,account_fingerprint,trial_days,amount,items,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, subscriptionID, "trial_"+token, "trial_card_"+ref, name, fingerprint, days, amount, string(raw), time.Now().UTC().Add(s.ttl))
+	_, err = tx.ExecContext(ctx, `INSERT INTO trial_card_sessions(subscription_id,token_nonce,public_token_hash,reference_id,provider,account_fingerprint,trial_days,amount,items,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, subscriptionID, nonce, publiclink.Hash(token), "trial_card_"+ref, name, fingerprint, days, amount, string(raw), time.Now().UTC().Add(s.ttl))
 	return err
 }
 
 func (s *CheckoutService) trialRecord(ctx context.Context, token string) (*trialCardRecord, error) {
-	if len(token) != 49 || !strings.HasPrefix(token, "trial_") {
+	if len(token) != 49 || !strings.HasPrefix(token, publiclink.TrialPrefix) {
 		return nil, utils.ErrNotFound
 	}
 	var r trialCardRecord
-	err := s.db.GetContext(ctx, &r, trialCardSelect+` WHERE t.public_token=$1`, token)
+	err := s.db.GetContext(ctx, &r, trialCardSelect+` WHERE t.public_token_hash=$1`, publiclink.Hash(token))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, utils.ErrNotFound
 	}

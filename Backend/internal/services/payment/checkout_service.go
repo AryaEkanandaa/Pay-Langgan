@@ -43,6 +43,14 @@ type CheckoutService struct {
 	autopayEnabled      bool
 	businessGateways    businessGatewayResolver
 	midtransCardFactory func(*BusinessGatewayRuntime) MidtransCardProvider
+	// linkSecret signs trial card links (publiclink); see SetPublicLinkSecret.
+	linkSecret string
+}
+
+// SetPublicLinkSecret sets the secret trial card links are derived from
+// (JWT_SECRET). Without it, trial card checkouts cannot be created.
+func (s *CheckoutService) SetPublicLinkSecret(secret string) {
+	s.linkSecret = secret
 }
 
 type businessGatewayResolver interface {

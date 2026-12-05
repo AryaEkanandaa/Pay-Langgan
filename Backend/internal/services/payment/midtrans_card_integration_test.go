@@ -43,6 +43,7 @@ func TestMidtransCoreCheckoutPostgres(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			service.SetPublicLinkSecret("test-only-public-link-secret")
 			gateway := &paymentservice.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: paymentservice.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransMerchantID: "merchant-test", MidtransClientKey: "public-key"}}
 			service.SetBusinessGatewayResolver(midtransTestResolver{gateway})
 			stub := &coreCardStub{result: &provider.MidtransCardTransaction{StatusCode: "201", TransactionID: "card-transaction", GrossAmount: "150000.00", Currency: "IDR", PaymentType: "credit_card", MerchantID: "merchant-test", TransactionStatus: "pending", RedirectURL: "https://api.sandbox.midtrans.com/v2/token/authentication"}}

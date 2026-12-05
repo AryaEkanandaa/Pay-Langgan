@@ -85,6 +85,7 @@ func TestBusinessGatewayGuardPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkouts.SetPublicLinkSecret("test-only-public-link-secret")
 	if _, err = checkouts.CreateLink(ctx, invoice, business); err != nil {
 		t.Fatal(err)
 	}
@@ -93,8 +94,8 @@ func TestBusinessGatewayGuardPostgres(t *testing.T) {
 	exec(`UPDATE checkout_sessions SET status='expired' WHERE invoice_id=$1`, invoice)
 
 	// A trial card registration being created.
-	exec(`INSERT INTO trial_card_sessions(subscription_id,business_id,public_token,reference_id,provider,account_fingerprint,status,
- trial_days,amount,items,expires_at) VALUES ($1,$2,'trial_token','trial_card_ref','xendit','fp','creating',7,150000,'[]',NOW()+INTERVAL '1 hour')`, sub, business)
+	exec(`INSERT INTO trial_card_sessions(subscription_id,business_id,public_token,public_token_hash,reference_id,provider,account_fingerprint,status,
+ trial_days,amount,items,expires_at) VALUES ($1,$2,'trial_token',repeat('a',64),'trial_card_ref','xendit','fp','creating',7,150000,'[]',NOW()+INTERVAL '1 hour')`, sub, business)
 	busy("1 pendaftaran kartu")
 	exec(`UPDATE trial_card_sessions SET status='completed' WHERE subscription_id=$1`, sub)
 

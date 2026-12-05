@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"pay-langgan/internal/models"
 	audit "pay-langgan/internal/repositories/audit"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 	"strings"
 	"time"
@@ -67,12 +68,17 @@ func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, sourc
 	if err != nil {
 		return err
 	}
+	nonce, err := publiclink.NewNonce()
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `UPDATE `+table+` SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW(),expires_at=NOW()+INTERVAL '90 days',rendered_subject=NULL,rendered_html=NULL WHERE id=$1 AND business_id=$2 AND (status='failed' OR (status='cancelled' AND last_error='recipient_suppressed'))`, id, business)
+	// The link keeps working across a retry while it is valid.
+	result, err := tx.ExecContext(ctx, `UPDATE `+table+` SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW(),`+keepLinkSQL(table, "TRUE", "$3::bytea")+`,expires_at=NOW()+INTERVAL '90 days',rendered_subject=NULL,rendered_html=NULL WHERE id=$1 AND business_id=$2 AND (status='failed' OR (status='cancelled' AND last_error='recipient_suppressed'))`, id, business, nonce)
 	if err != nil {
 		return err
 	}
@@ -106,7 +112,8 @@ func (s *InvoiceService) CustomerEmailPreview(ctx context.Context, business, sou
 	if !body.Valid {
 		return "", "", fmt.Errorf("%w: preview tersedia setelah email diproses", utils.ErrConflict)
 	}
-	return subject.String, body.String, nil
+	// New rows are stored masked; this also covers rows rendered before.
+	return subject.String, publiclink.Mask(body.String), nil
 }
 
 // LiftSuppression allows email again to the recipient of one delivery after

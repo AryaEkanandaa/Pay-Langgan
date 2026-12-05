@@ -119,6 +119,7 @@ func TestCustomerPortalPostgres(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	h := &portalhttp.Handler{Service: svc, Invoice: billing.NewInvoiceService(db, billingrepo.NewInvoiceRepository(db)), Checkout: checkout}
 	server := echo.New()
 	g := server.Group("/api/v1/portal/:site", h.Headers)

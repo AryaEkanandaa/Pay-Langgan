@@ -310,14 +310,15 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 		hash := tokenDigest(parts[3])
 		id, err := s.lookup(r, `SELECT business_id FROM checkout_sessions WHERE public_token_hash=$1
  UNION ALL SELECT cs.business_id FROM portal_checkout_access pa JOIN checkout_sessions cs ON cs.id=pa.checkout_id WHERE pa.token_hash=$1 AND pa.expires_at>NOW()
- UNION ALL SELECT business_id FROM trial_card_sessions WHERE public_token=$2 LIMIT 1`, hash, parts[3])
+ UNION ALL SELECT business_id FROM trial_card_sessions WHERE public_token_hash=$1 LIMIT 1`, hash)
 		return nil, id, err
 	case "invoice-emails":
 		if len(parts) < 4 {
 			return nil, "", fmt.Errorf("missing invoice token")
 		}
-		id, err := s.lookup(r, `SELECT business_id FROM invoice_email_deliveries WHERE public_token=$1 AND expires_at>NOW()
- UNION ALL SELECT business_id FROM checkout_email_deliveries WHERE public_token=$1 AND expires_at>NOW() LIMIT 1`, parts[3])
+		hash := tokenDigest(parts[3])
+		id, err := s.lookup(r, `SELECT business_id FROM invoice_email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW()
+ UNION ALL SELECT business_id FROM checkout_email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW() LIMIT 1`, hash)
 		return nil, id, err
 	case "email-unsubscribe":
 		if len(parts) < 4 {

@@ -66,6 +66,7 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 			mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 			gateway := &trialSessionProvider{SessionProvider: mock}
 			checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), gateway, "http://localhost:5173", "https://paylanggan.example", time.Hour)
+			checkout.SetPublicLinkSecret("test-only-public-link-secret")
 			runtime := &payment.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: payment.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}
 			if name == "midtrans" {
 				checkout.SetBusinessGatewayResolver(midtransTestResolver{runtime})
@@ -158,6 +159,7 @@ func TestAbandonedTrialReleasesCoupon(t *testing.T) {
 	}
 	mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 	checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), mock, "http://localhost:5173", "https://paylanggan.example", time.Hour)
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	req := payment.MerchantOrderRequest{ExternalOrderID: "abandoned", PlanID: "00000000-0000-4000-8000-000000000002", CouponCode: "ONE"}
 	req.Customer.Name = "Buyer"
@@ -195,6 +197,7 @@ func TestTrialRecoversAfterCustomerClosesCheckout(t *testing.T) {
 	mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 	gateway := &trialSessionProvider{SessionProvider: mock}
 	checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), gateway, "http://localhost:5173", "https://paylanggan.example", time.Hour)
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	req := payment.MerchantOrderRequest{ExternalOrderID: "closed", PlanID: "00000000-0000-4000-8000-000000000002"}
 	req.Customer.Name = "Buyer"

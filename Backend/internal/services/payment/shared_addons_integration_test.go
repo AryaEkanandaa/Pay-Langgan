@@ -78,6 +78,7 @@ func TestSharedAddOnsAndArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	site, err := merchant.CreateEmbedSite(ctx, biz, payment.CreateEmbedSiteRequest{})

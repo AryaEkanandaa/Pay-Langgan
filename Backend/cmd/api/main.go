@@ -109,6 +109,7 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 		return nil, fmt.Errorf("configure checkout: %w", err)
 	}
 	checkoutService.SetBusinessGatewayResolver(businessGatewayService)
+	checkoutService.SetPublicLinkSecret(cfg.JWTSecret)
 	merchantService := paymentsvc.NewMerchantIntegrationService(db, checkoutService, invoiceRepo)
 	platformService, err := platformsvc.NewService(billingDB, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL)
 	if err != nil {

@@ -87,6 +87,7 @@ func TestCheckoutPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	service.SetPublicLinkSecret("test-only-public-link-secret")
 	ctx := context.Background()
 	link, err := service.CreateLink(ctx, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil || link.Token == "" {

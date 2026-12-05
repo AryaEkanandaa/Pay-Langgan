@@ -15,6 +15,7 @@ import (
 	"pay-langgan/internal/database"
 	billingrepo "pay-langgan/internal/repositories/billing"
 	billingsvc "pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 )
 
@@ -316,8 +317,15 @@ func (s *MerchantIntegrationService) GetOrder(ctx context.Context, businessID, e
 func (s *MerchantIntegrationService) checkoutLinkForOrder(ctx context.Context, businessID, externalOrderID string) (*MerchantOrderResponse, error) {
 	result, err := s.GetOrder(ctx, businessID, externalOrderID)
 	if err == nil && result.InvoiceStatus == "not_issued" && result.SubscriptionStatus == "pending" {
-		var token string
-		if err = s.db.GetContext(ctx, &token, `SELECT public_token FROM trial_card_sessions WHERE subscription_id=$1`, result.SubscriptionID); err != nil {
+		var link struct {
+			Nonce  []byte  `db:"token_nonce"`
+			Legacy *string `db:"public_token"`
+		}
+		if err = s.db.GetContext(ctx, &link, `SELECT token_nonce,public_token FROM trial_card_sessions WHERE subscription_id=$1`, result.SubscriptionID); err != nil {
+			return nil, err
+		}
+		token, err := publiclink.Resolve(s.checkout.linkSecret, publiclink.TrialCard, link.Nonce, link.Legacy)
+		if err != nil {
 			return nil, err
 		}
 		result.CheckoutURL = s.checkout.publicBaseURL + "/checkout/" + token

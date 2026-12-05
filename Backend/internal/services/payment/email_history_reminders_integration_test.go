@@ -12,6 +12,7 @@ import (
 	billingrepo "pay-langgan/internal/repositories/billing"
 	"pay-langgan/internal/services/billing"
 	"pay-langgan/internal/services/emailrender/emailrendertest"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 )
 
@@ -117,8 +118,12 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if _, _, err = svc.CustomerEmailPreview(ctx, "262acc66-6817-5440-bee6-6a5fbe4a2aba", "checkout", trialID); !errors.Is(err, utils.ErrNotFound) {
 		t.Fatal("preview leaked", err)
 	}
-	var token string
-	if err = db.Get(&token, `SELECT public_token FROM checkout_email_deliveries WHERE id=$1`, invoiceID); err != nil {
+	var nonce []byte
+	if err = db.Get(&nonce, `SELECT token_nonce FROM checkout_email_deliveries WHERE id=$1`, invoiceID); err != nil {
+		t.Fatal(err)
+	}
+	token, err := publiclink.Token(cfg.JWTSecret, publiclink.CheckoutEmail, nonce)
+	if err != nil {
 		t.Fatal(err)
 	}
 	id, business, _, err := svc.PublicEmailInvoice(ctx, token)

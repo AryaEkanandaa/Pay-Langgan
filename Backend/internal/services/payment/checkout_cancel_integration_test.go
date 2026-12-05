@@ -27,6 +27,7 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "first", PlanID: "00000000-0000-4000-8000-000000000001"}
@@ -98,6 +99,7 @@ func TestCancelTrialCardSessionBeforeVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "trial-first", PlanID: "00000000-0000-4000-8000-000000000002", CouponCode: "ONE"}
@@ -149,6 +151,7 @@ func TestCancelMidtransCheckoutBeforeCardCharge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	checkout.SetBusinessGatewayResolver(midtransTestResolver{&paymentservice.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: paymentservice.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}})
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()

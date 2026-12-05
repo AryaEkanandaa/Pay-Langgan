@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/services/delivery"
 	"pay-langgan/internal/services/mailer"
+	"pay-langgan/internal/services/publiclink"
 )
 
 type checkoutEmailJob struct {
@@ -22,8 +22,12 @@ type checkoutEmailJob struct {
 	Business     string          `db:"business_name"`
 	Recipient    string          `db:"recipient"`
 	Settings     json.RawMessage `db:"settings"`
-	Token        string          `db:"public_token"`
+	Nonce        []byte          `db:"token_nonce"`
+	LegacyToken  *string         `db:"public_token"`
+	TokenHash    *string         `db:"public_token_hash"`
 	Attempts     int             `db:"attempts"`
+	// link is the customer's invoice link, set before rendering.
+	link string
 }
 
 // reminderEvent reports whether customers may opt out of an email type.
@@ -51,7 +55,7 @@ func (s *InvoiceService) RunCheckoutEmailBatch(ctx context.Context, cfg *config.
 	}
 	for count := 0; count < 20 && ctx.Err() == nil; count++ {
 		var job checkoutEmailJob
-		ok, err := delivery.Claim(ctx, s.db, spec, "id,event_type,snapshot,invoice_id,business_id,business_name,customer_name,recipient,settings,public_token,attempts", &job)
+		ok, err := delivery.Claim(ctx, s.db, spec, "id,event_type,snapshot,invoice_id,business_id,business_name,customer_name,recipient,settings,token_nonce,public_token,public_token_hash,attempts", &job)
 		if err != nil || !ok {
 			return result, err
 		}
@@ -103,11 +107,16 @@ func (s *InvoiceService) deliverCheckoutEmail(ctx context.Context, cfg *config.C
 	if _, err = s.db.ExecContext(ctx, `UPDATE checkout_email_deliveries SET settings=$1 WHERE id=$2 AND status='sending' AND attempts=$3`, string(prepared), job.ID, job.Attempts); err != nil {
 		return retry(err)
 	}
+	if job.InvoiceID != nil {
+		if job.link, err = s.customerLink(ctx, cfg, "checkout_email_deliveries", publiclink.CheckoutEmail, job.ID, job.Attempts, job.Nonce, job.LegacyToken, job.TokenHash); err != nil {
+			return retry(err)
+		}
+	}
 	rendered, err := s.renderCheckoutEmail(ctx, cfg, job, prepared)
 	if err != nil {
 		return retry(err)
 	}
-	if _, err = s.db.ExecContext(ctx, `UPDATE checkout_email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, rendered.Subject, rendered.HTML, job.ID, job.Attempts); err != nil {
+	if _, err = s.db.ExecContext(ctx, `UPDATE checkout_email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, rendered.Subject, publiclink.Mask(rendered.HTML), job.ID, job.Attempts); err != nil {
 		return retry(err)
 	}
 	if ctx.Err() != nil {
@@ -155,7 +164,7 @@ func (s *InvoiceService) renderCheckoutEmail(ctx context.Context, cfg *config.Co
 		return RenderedEmail{}, err
 	}
 	inv.CustomerName = job.CustomerName
-	link := strings.TrimRight(cfg.APIPublicURL, "/") + "/api/v1/invoice-emails/" + job.Token
+	link := job.link
 	switch job.Event {
 	case "invoice_due":
 		return RenderInvoiceEmail(ctx, cfg, KindInvoiceDue, inv, job.Business, job.Recipient, prepared, link, InvoiceRenderOptions{})

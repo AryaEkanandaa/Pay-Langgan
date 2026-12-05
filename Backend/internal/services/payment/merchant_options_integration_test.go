@@ -20,6 +20,7 @@ import (
 	paymentrepo "pay-langgan/internal/repositories/payment"
 	billing "pay-langgan/internal/services/billing"
 	payment "pay-langgan/internal/services/payment"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 )
@@ -46,6 +47,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	svc := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	site, err := svc.CreateEmbedSite(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", payment.CreateEmbedSiteRequest{})
@@ -248,7 +250,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	}
 	invoiceService := billing.NewInvoiceService(db, billingrepo.NewInvoiceRepository(db))
 	previewDir := t.TempDir()
-	emailCfg := &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir, EmailRendererURL: emailrendertest.New(t).URL}
+	emailCfg := &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir, EmailRendererURL: emailrendertest.New(t).URL, JWTSecret: "test-only-public-link-secret"}
 	if _, err = invoiceService.RunCheckoutEmailBatch(ctx, emailCfg); err != nil {
 		t.Fatal(err)
 	}
@@ -258,9 +260,9 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	var jobs []struct {
 		ID    string `db:"id"`
 		Event string `db:"event_type"`
-		Token string `db:"public_token"`
+		Nonce []byte `db:"token_nonce"`
 	}
-	if err = db.Select(&jobs, `SELECT id,event_type,public_token FROM checkout_email_deliveries`); err != nil {
+	if err = db.Select(&jobs, `SELECT id,event_type,token_nonce FROM checkout_email_deliveries`); err != nil {
 		t.Fatal(err)
 	}
 	for _, job := range jobs {
@@ -273,7 +275,11 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 				t.Fatal("trial preview missing snapshot")
 			}
 		} else {
-			id, biz, _, err := invoiceService.PublicEmailInvoice(ctx, job.Token)
+			token, err := publiclink.Token(emailCfg.JWTSecret, publiclink.CheckoutEmail, job.Nonce)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, biz, _, err := invoiceService.PublicEmailInvoice(ctx, token)
 			if err != nil || id != freeOrder.InvoiceID || biz != "b4e3c702-c7fa-595f-a950-3a764254372b" {
 				t.Fatalf("receipt link %s %s %v", id, biz, err)
 			}

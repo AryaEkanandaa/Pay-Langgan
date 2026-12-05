@@ -40,6 +40,7 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	service.SetPublicLinkSecret("test-only-public-link-secret")
 	service.SetBusinessGatewayResolver(midtransTestResolver{&paymentservice.BusinessGatewayRuntime{
 		BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: paymentservice.BusinessGatewayInput{
 			Provider: "midtrans", Environment: "sandbox", MidtransMerchantID: "merchant-test", MidtransServerKey: "server-test",

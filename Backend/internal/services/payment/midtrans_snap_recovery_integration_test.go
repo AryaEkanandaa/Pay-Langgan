@@ -51,6 +51,7 @@ func TestMidtransSnapRecoveryPostgres(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			service.SetPublicLinkSecret("test-only-public-link-secret")
 			gateway := &paymentservice.BusinessGatewayRuntime{BusinessID: business, Config: paymentservice.BusinessGatewayInput{
 				Provider: "midtrans", Environment: "sandbox", MidtransMerchantID: "merchant-test", MidtransServerKey: "server-test"}}
 			service.SetBusinessGatewayResolver(midtransTestResolver{gateway})

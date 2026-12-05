@@ -51,6 +51,7 @@ func recoveryFixture(t *testing.T) (*database.DB, *service.CheckoutService, *rec
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.SetPublicLinkSecret("test-only-public-link-secret")
 	link, err := s.CreateLink(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil {
 		t.Fatal(err)
