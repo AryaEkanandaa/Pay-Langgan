@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AddOn, AddOnAttachment, Plan, Product, Service } from '../api'
 import {
+  billingCycles,
   isSellable,
   addOnsForPlan,
   addOnUsage,
@@ -288,5 +289,11 @@ describe('runQuickCreate', () => {
       throw new Error('Nama produk sudah dipakai')
     }
     await expect(runQuickCreate(draft, api)).rejects.toThrow('Nama produk sudah dipakai')
+  })
+})
+
+describe('billing cycles', () => {
+  it('offers only the cycles the backend accepts', () => {
+    expect([...billingCycles]).toEqual(['monthly', 'yearly'])
   })
 })

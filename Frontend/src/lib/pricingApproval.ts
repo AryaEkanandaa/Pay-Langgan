@@ -10,6 +10,7 @@ export const entityTypeLabel: Record<PricingEntityType, string> = {
   plan: 'Plan',
   add_on: 'Add-on',
   coupon: 'Kupon',
+  subscription: 'Langganan',
 }
 
 export const approvalStatusStamp: Record<ApprovalStatus, { label: string; tone: StampTone }> = {
@@ -108,15 +109,24 @@ export function describePricingChange(approval: Pick<PricingApproval, 'change'>)
   return rows
 }
 
-/** One line naming the request: "Kupon baru HEMAT10", "Plan baru Basic", "Plan Pro". */
+/**
+ * One line naming the request: "Kupon baru HEMAT10", "Plan baru Basic",
+ * "Plan Pro", "Pembatalan langganan Budi · Pro".
+ */
 export function pricingApprovalTitle(approval: Pick<PricingApproval, 'change' | 'entity_type' | 'entity_name'>): string {
   const name = approval.entity_name ?? approval.change.label
+  if (approval.change.kind === 'cancel') return `Pembatalan langganan ${name}`
   if (approval.change.kind === 'create') return `${entityTypeLabel[approval.entity_type]} baru ${name}`
   return `${entityTypeLabel[approval.entity_type]} ${name}`
 }
 
 /** What deciding a request does, for the confirmation dialog. */
 export function pricingDecisionText(approval: Pick<PricingApproval, 'change' | 'entity_type'>, approve: boolean): string {
+  if (approval.change.kind === 'cancel') {
+    return approve
+      ? 'Langganan langsung dibatalkan dan tidak ditagih lagi. Tindakan ini tidak bisa dibatalkan.'
+      : 'Langganan tetap berjalan seperti biasa.'
+  }
   const kind = entityTypeLabel[approval.entity_type].toLowerCase()
   if (approval.change.kind === 'create') {
     return approve
@@ -144,6 +154,32 @@ export function catalogApprovalBadge(item: { approval_status?: ApprovalStatus; p
     return { ...approvalStatusStamp.pending, title: 'Perubahan harga menunggu persetujuan admin; harga lama tetap berlaku.' }
   }
   return null
+}
+
+/** The reason sales gave for a cancellation request, or an empty string. */
+export function cancelReason(approval: Pick<PricingApproval, 'change'>): string {
+  if (approval.change.kind !== 'cancel') return ''
+  return approval.change.after.reason?.trim() ?? ''
+}
+
+/** The cancel button and its dialog: sales only ask, an admin cancels. */
+export function cancelSubscriptionCopy(role: string | undefined) {
+  if (role === 'sales') {
+    return {
+      button: 'Ajukan pembatalan',
+      title: 'Ajukan pembatalan langganan?',
+      description: 'Admin akan menyetujui atau menolak pengajuan ini. Sampai disetujui, langganan tetap berjalan dan tetap ditagih.',
+      confirm: 'Ajukan',
+      done: (name: string) => `Pembatalan langganan ${name} dikirim ke admin untuk disetujui.`,
+    }
+  }
+  return {
+    button: 'Batalkan',
+    title: 'Batalkan langganan?',
+    description: 'Langganan akan dibatalkan dan tidak ditagih lagi. Tindakan ini tidak bisa dibatalkan.',
+    confirm: 'Ya, batalkan',
+    done: (name: string) => `Langganan ${name} dibatalkan.`,
+  }
 }
 
 /** Whether an admin can approve the request: it is open and its item still exists. */

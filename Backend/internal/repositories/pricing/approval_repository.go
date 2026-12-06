@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -26,6 +27,9 @@ var (
 	ErrEntityGone = errors.New("pricing request item no longer exists")
 	// ErrStale means the item's money values changed after the request.
 	ErrStale = errors.New("pricing request is out of date")
+	// ErrNotCancellable means the subscription of a cancellation request was
+	// already cancelled (or can no longer be cancelled).
+	ErrNotCancellable = errors.New("subscription can no longer be cancelled")
 )
 
 type ApprovalRepository struct {
@@ -44,6 +48,9 @@ const approvalColumns = `pa.id, pa.business_id, pa.entity_type, pa.entity_id, pa
 			WHERE pl.id = pa.entity_id AND s.business_id = pa.business_id)
 		WHEN 'add_on' THEN (SELECT a.name FROM add_ons a JOIN services s ON s.id = a.service_id
 			WHERE a.id = pa.entity_id AND s.business_id = pa.business_id)
+		WHEN 'subscription' THEN (SELECT cu.name || ' · ' || pl.name FROM subscriptions sb
+			JOIN customers cu ON cu.id = sb.customer_id JOIN plans pl ON pl.id = sb.plan_id
+			WHERE sb.id = pa.entity_id AND cu.business_id = pa.business_id)
 	END AS entity_name
 	FROM pricing_approvals pa
 	LEFT JOIN users ru ON ru.id = pa.requested_by
@@ -135,9 +142,17 @@ func (r *ApprovalRepository) Decide(ctx context.Context, id, businessID string, 
 	}
 
 	status, action := models.ApprovalRejected, "reject_pricing_change"
+	if a.EntityType == models.PricingEntitySubscription {
+		action = "reject_subscription_cancel"
+	}
 	if approve {
 		status, action = models.ApprovalApproved, "approve_pricing_change"
-		if err = apply(ctx, tx, &a); err != nil {
+		if a.EntityType == models.PricingEntitySubscription {
+			action = "approve_subscription_cancel"
+			if err = cancelSubscription(ctx, tx, &a, deciderID); err != nil {
+				return err
+			}
+		} else if err = apply(ctx, tx, &a); err != nil {
 			return err
 		}
 	} else if a.Change.Kind == models.PricingChangeCreate && a.EntityID != nil {
@@ -254,6 +269,61 @@ func apply(ctx context.Context, tx *sqlx.Tx, a *models.PricingApproval) error {
 		return wrap(err, "apply coupon discount")
 	}
 	return fmt.Errorf("unknown pricing entity %q", a.EntityType)
+}
+
+// cancelSubscription carries out an approved cancellation: the subscription
+// ends now with the reason sales gave, as if the admin cancelled it.
+func cancelSubscription(ctx context.Context, tx *sqlx.Tx, a *models.PricingApproval, deciderID string) error {
+	if a.EntityID == nil {
+		return ErrEntityGone
+	}
+	var sub struct {
+		Status   string `db:"status"`
+		Customer string `db:"customer"`
+		Plan     string `db:"plan"`
+	}
+	err := tx.GetContext(ctx, &sub, `SELECT sb.status, cu.name AS customer, pl.name AS plan FROM subscriptions sb
+		JOIN customers cu ON cu.id = sb.customer_id JOIN plans pl ON pl.id = sb.plan_id
+		WHERE sb.id = $1 AND cu.business_id = $2 FOR UPDATE OF sb`, *a.EntityID, a.BusinessID)
+	if err = found(err); err != nil {
+		return err
+	}
+	if !models.SubscriptionCancellable(sub.Status) {
+		return ErrNotCancellable
+	}
+	var after models.SubscriptionCancel
+	if err = json.Unmarshal(a.Change.After, &after); err != nil {
+		return fmt.Errorf("decode cancellation: %w", err)
+	}
+	// end_date is a TIMESTAMP holding UTC, like the direct cancel.
+	if _, err = tx.ExecContext(ctx, `UPDATE subscriptions SET status = 'cancelled', end_date = $1,
+		meta = CASE WHEN $2 = '' THEN meta ELSE COALESCE(meta, '{}'::jsonb) || jsonb_build_object('cancel_reason', $2::text) END
+		WHERE id = $3`, time.Now().UTC(), after.Reason, *a.EntityID); err != nil {
+		return fmt.Errorf("cancel subscription: %w", err)
+	}
+	// The subscription's own history shows the cancellation too, written like
+	// a direct cancel.
+	label := models.JSONMap{"customer": sub.Customer, "plan": sub.Plan, "approval_id": a.ID}
+	return audit.Record(ctx, tx, audit.Entry(a.BusinessID, deciderID, "cancel_subscription", "subscription", *a.EntityID, nil, label))
+}
+
+// CloseCancelRequests marks open cancellation requests of a subscription as
+// approved by actorID, for an admin who cancels it directly in tx.
+func CloseCancelRequests(q audit.Execer, businessID, subscriptionID, actorID string) error {
+	_, err := q.Exec(`UPDATE pricing_approvals SET status = 'approved', decided_by = NULLIF($1, '')::uuid, decided_at = NOW()
+		WHERE business_id = $2 AND entity_type = 'subscription' AND entity_id = $3 AND status = 'pending'`, actorID, businessID, subscriptionID)
+	return wrap(err, "close cancellation requests")
+}
+
+// HasPendingCancel reports whether a subscription has an open cancellation request.
+func HasPendingCancel(q audit.Execer, businessID, subscriptionID string) (bool, error) {
+	var pending bool
+	err := q.Get(&pending, `SELECT EXISTS(SELECT 1 FROM pricing_approvals WHERE business_id = $1
+		AND entity_type = 'subscription' AND entity_id = $2 AND status = 'pending')`, businessID, subscriptionID)
+	if err != nil {
+		return false, fmt.Errorf("find cancellation request: %w", err)
+	}
+	return pending, nil
 }
 
 // tableOf names the table of each entity type.

@@ -85,13 +85,13 @@ function App() {
           </Route>
           <Route element={<RequireRole roles={['admin', 'finance']} fallback="/dashboard" />}>
             <Route path="pembayaran" element={page(<PembayaranPage />)} />
+            <Route path="aktivitas" element={page(<AktivitasPage />)} />
           </Route>
           <Route element={<RequireRole roles={['admin']} fallback="/dashboard" />}>
 			<Route path="tagihan-platform" element={page(<PlatformBillingRedirect />)} />
             <Route path="tagihan" element={page(<PlatformBillingRedirect />)} />
             <Route path="pengaturan" element={page(<PengaturanPage />)} />
             <Route path="pengaturan/payment-gateway" element={page(<PaymentGatewayPage />)} />
-            <Route path="aktivitas" element={page(<AktivitasPage />)} />
             <Route path="webhook-logs" element={page(<WebhookLogsPage />)} />
             <Route path="pengaturan/webhook-logs" element={<Navigate to="/dashboard/webhook-logs" replace />} />
             <Route path="integrasi" element={page(<IntegrationKeysPage />)} />

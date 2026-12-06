@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"pay-langgan/internal/models"
+	pricingrepo "pay-langgan/internal/repositories/pricing"
 )
 
 func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, businessID string) (*models.SubscriptionDetailResponse, error) {
@@ -112,6 +113,12 @@ func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, busi
 			coupResp.DiscountValue = coup.DiscountValue
 		}
 		resp.Coupons = append(resp.Coupons, coupResp)
+	}
+
+	if models.SubscriptionCancellable(sub.Status) {
+		if resp.PendingCancellation, err = pricingrepo.HasPendingCancel(s.db, businessID, sub.ID); err != nil {
+			return nil, err
+		}
 	}
 
 	return resp, nil

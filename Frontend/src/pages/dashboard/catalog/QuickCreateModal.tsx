@@ -22,6 +22,7 @@ import {
   type QuickCreateResult,
 } from '../../../lib/catalog'
 import { billingCycleLabel } from '../../../lib/format'
+import { billingCycles } from '../../../lib/catalog'
 import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 const NEW_SERVICE = '__new'
@@ -40,7 +41,7 @@ interface QuickCreateModalProps {
   onServicesChanged: () => Promise<void>
 }
 
-function CycleSelect({ id, value, onChange, cycles }: { id: string; value: string; onChange: (value: string) => void; cycles: string[] }) {
+function CycleSelect({ id, value, onChange, cycles }: { id: string; value: string; onChange: (value: string) => void; cycles: readonly string[] }) {
   return (
     <Select id={id} label="Siklus tagihan" hideLabel value={value} onChange={(event) => onChange(event.target.value)}>
       {cycles.map((cycle) => (
@@ -85,7 +86,7 @@ export default function QuickCreateModal({ open, onClose, services, defaultServi
   function addPlan() {
     // Offer the cycle not used yet: after "Bulanan" usually comes "Tahunan".
     const used = new Set(draft.plans.map((plan) => plan.billing_cycle))
-    const next = ['monthly', 'yearly', 'weekly', 'daily'].find((cycle) => !used.has(cycle)) ?? 'monthly'
+    const next = billingCycles.find((cycle) => !used.has(cycle)) ?? 'monthly'
     update({ plans: [...draft.plans, emptyPlanDraft(next)] })
   }
 
@@ -225,7 +226,7 @@ export default function QuickCreateModal({ open, onClose, services, defaultServi
                     id={`quick_plan_cycle_${index}`}
                     value={plan.billing_cycle}
                     onChange={(value) => updatePlan(index, { billing_cycle: value })}
-                    cycles={['monthly', 'yearly', 'weekly', 'daily']}
+                    cycles={billingCycles}
                   />
                   <label className="block sm:contents">
                     <span className="mb-1 block text-[12px] text-body sm:hidden">Trial (hari)</span>
@@ -295,7 +296,7 @@ export default function QuickCreateModal({ open, onClose, services, defaultServi
                         id={`quick_addon_cycle_${index}`}
                         value={addOn.billing_cycle}
                         onChange={(value) => updateAddOn(index, { billing_cycle: value })}
-                        cycles={['monthly', 'yearly']}
+                        cycles={billingCycles}
                       />
                       <Select
                         id={`quick_addon_attachment_${index}`}

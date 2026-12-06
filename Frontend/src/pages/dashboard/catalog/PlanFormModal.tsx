@@ -5,6 +5,8 @@ import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import type { Plan, Product } from '../../../lib/api'
 import { priceError } from '../../../lib/money'
+import { billingCycles } from '../../../lib/catalog'
+import { billingCycleLabel } from '../../../lib/format'
 import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 interface PlanFormValues {
@@ -96,10 +98,7 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, product }
           value={values.billing_cycle}
           onChange={(event) => setValues((v) => ({ ...v, billing_cycle: event.target.value }))}
         >
-          <option value="monthly">Bulanan</option>
-          <option value="yearly">Tahunan</option>
-          <option value="weekly">Mingguan</option>
-          <option value="daily">Harian</option>
+          {billingCycles.map((cycle) => <option key={cycle} value={cycle}>{billingCycleLabel[cycle]}</option>)}
         </Select>
         <Input
           id="plan_trial_days"

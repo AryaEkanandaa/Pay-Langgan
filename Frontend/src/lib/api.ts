@@ -1013,7 +1013,8 @@ export async function deleteCoupon(token: string, id: string) {
 }
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
-export type PricingEntityType = 'coupon' | 'plan' | 'add_on'
+/** subscription: a cancellation by sales (change kind cancel). */
+export type PricingEntityType = 'coupon' | 'plan' | 'add_on' | 'subscription'
 
 /** Money fields of a plan, add-on or coupon in a pricing request. */
 export interface PricingValues {
@@ -1028,17 +1029,26 @@ export interface PricingValues {
   duration_cycles?: number | null
 }
 
-/** A money change made by sales, applied only when an admin approves it. */
+/** Before and after of a cancellation request: the status, and the reason sales gave. */
+export interface CancelValues {
+  status?: string
+  reason?: string
+}
+
+/** A money change or a cancellation made by sales, applied only when an admin approves it. */
 export interface PricingApproval {
   id: string
   entity_type: PricingEntityType
   entity_id: string | null
   change: {
-    /** create: a new coupon waiting to be usable; update: new values for an existing item. */
-    kind: 'create' | 'update'
+    /**
+     * create: a new coupon waiting to be usable; update: new values for an
+     * existing item; cancel: a subscription cancelled by sales.
+     */
+    kind: 'create' | 'update' | 'cancel'
     label: string
-    before?: PricingValues
-    after: PricingValues
+    before?: PricingValues & CancelValues
+    after: PricingValues & CancelValues
   }
   status: ApprovalStatus
   requested_by: string | null
@@ -1098,6 +1108,8 @@ export interface Subscription {
   customer_name?: string
   plan_name?: string
   plan_price?: number
+  /** A cancellation by sales waits for an admin. */
+  pending_cancellation?: boolean
 }
 
 export interface SubscriptionListParams extends ListParams {

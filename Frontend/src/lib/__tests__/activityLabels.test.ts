@@ -62,6 +62,13 @@ describe('activity sentences', () => {
     expect(activityGroupOf('reject_pricing_change')).toBe('pricing')
   })
 
+  it('describes subscription cancellation requests', () => {
+    expect(activityDescription(entry('request_subscription_cancel', { customer: 'Budi', plan: 'Pro' }))).toBe('mengajukan pembatalan langganan Pro milik Budi')
+    expect(activityDescription(entry('approve_subscription_cancel', { label: 'Budi · Pro', kind: 'cancel' }))).toBe('menyetujui pembatalan langganan Budi · Pro')
+    expect(activityDescription(entry('reject_subscription_cancel', { label: 'Budi · Pro', kind: 'cancel' }))).toBe('menolak pembatalan langganan Budi · Pro')
+    expect(activityGroupOf('approve_subscription_cancel')).toBe('pricing')
+  })
+
   it('formats relative times and day headings', () => {
     const now = new Date('2026-12-03T12:00:00')
     expect(relativeTime(new Date('2026-12-03T11:55:00').toISOString(), now)).toBe('5 menit yang lalu')

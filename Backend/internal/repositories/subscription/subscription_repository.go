@@ -48,7 +48,9 @@ func (r *SubscriptionRepository) FindAllByBusinessID(businessID string, page, li
 	offset := (page - 1) * limit
 	checkoutStatus := "CASE WHEN s.status='pending' THEN " + checkoutstate.InvoiceSQL("(SELECT i.id FROM invoices i WHERE i.subscription_id=s.id ORDER BY i.created_at DESC, i.id DESC LIMIT 1)") + " ELSE '' END AS checkout_status, "
 	withPlan := strings.Replace(baseWhere, " WHERE ", " LEFT JOIN plans pl ON pl.id = s.plan_id WHERE ", 1)
-	dataQuery := fmt.Sprintf("SELECT %ss.id, s.customer_id, s.plan_id, s.status, s.start_date, s.billing_anchor, s.billing_cycle, s.next_billing_date, s.end_date, s.trial_ends_at, s.meta, s.created_at, c.name AS customer_name, COALESCE(pl.name, '') AS plan_name, pl.price AS plan_price %s ORDER BY s.created_at DESC, s.id DESC LIMIT $%d OFFSET $%d", checkoutStatus, withPlan, argIdx, argIdx+1)
+	dataQuery := fmt.Sprintf("SELECT %ss.id, s.customer_id, s.plan_id, s.status, s.start_date, s.billing_anchor, s.billing_cycle, s.next_billing_date, s.end_date, s.trial_ends_at, s.meta, s.created_at, c.name AS customer_name, COALESCE(pl.name, '') AS plan_name, pl.price AS plan_price, "+
+		"EXISTS(SELECT 1 FROM pricing_approvals pa WHERE pa.business_id = c.business_id AND pa.entity_type = 'subscription' AND pa.entity_id = s.id AND pa.status = 'pending') AS pending_cancellation "+
+		"%s ORDER BY s.created_at DESC, s.id DESC LIMIT $%d OFFSET $%d", checkoutStatus, withPlan, argIdx, argIdx+1)
 	dataArgs := append(args, limit, offset)
 
 	var subscriptions []models.Subscription

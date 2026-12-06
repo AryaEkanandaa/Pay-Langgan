@@ -72,7 +72,7 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
     items: [
       { label: 'Katalog', to: '/dashboard/katalog', icon: LayoutGrid, allowedRoles: ['admin', 'sales'] },
       { label: 'Kupon', to: '/dashboard/kupon', icon: Ticket, allowedRoles: ['admin', 'sales'] },
-      { label: 'Persetujuan harga', to: '/dashboard/persetujuan-harga', icon: BadgeCheck, allowedRoles: ['admin', 'sales'] },
+      { label: 'Persetujuan', to: '/dashboard/persetujuan-harga', icon: BadgeCheck, allowedRoles: ['admin', 'sales'] },
     ],
   },
   {
@@ -82,7 +82,7 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
       { label: 'Payment gateway', to: '/dashboard/pengaturan/payment-gateway', icon: Wallet, allowedRoles: ['admin'] },
       { label: 'Tampilan invoice', to: '/dashboard/pengaturan/invoice', icon: Palette, allowedRoles: ['admin'] },
       { label: 'Integrasi website', to: '/dashboard/integrasi', icon: Plug, allowedRoles: ['admin'] },
-      { label: 'Aktivitas', to: '/dashboard/aktivitas', icon: History, allowedRoles: ['admin'] },
+      { label: 'Aktivitas', to: '/dashboard/aktivitas', icon: History, allowedRoles: ['admin', 'finance'] },
       { label: 'Webhook logs', to: '/dashboard/webhook-logs', icon: Webhook, allowedRoles: ['admin'] },
     ],
   },

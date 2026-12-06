@@ -162,7 +162,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	platform.POST("/subscription/cancel", h.PlatformBilling.Cancel)
 	platform.POST("/subscription/resume-renewal", h.PlatformBilling.ResumeRenewal)
 	if h.Audit != nil {
-		protected.GET("/audit-logs", h.Audit.List, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin))
+		protected.GET("/audit-logs", h.Audit.List, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleFinance))
 	}
 	protected.GET("/dashboard/summary", h.Dashboard.Summary,
 		middlewares.RequireTenantUser,

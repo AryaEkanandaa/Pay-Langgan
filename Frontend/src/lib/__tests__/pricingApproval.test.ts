@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Coupon, PricingApproval } from '../api'
 import {
   canApprove,
+  cancelReason,
+  cancelSubscriptionCopy,
   catalogApprovalBadge,
   pricingDecisionText,
   couponHasPendingChange,
@@ -129,5 +131,28 @@ describe('pricing approval actions', () => {
     expect(savedPricingNotice({ pending_pricing: true })).toMatch(/Harga lama tetap berlaku/)
     expect(savedPricingNotice({ pending_pricing: false, approval_status: 'approved' })).toBeNull()
     expect(savedPricingNotice(null)).toBeNull()
+  })
+})
+
+describe('subscription cancellation requests', () => {
+  const cancel = approval({
+    entity_type: 'subscription', entity_name: 'Budi · Pro',
+    change: { kind: 'cancel', label: 'Budi · Pro', before: { status: 'active' }, after: { status: 'cancelled', reason: ' pindah vendor ' } },
+  })
+
+  it('names the request and its effect', () => {
+    expect(pricingApprovalTitle(cancel)).toBe('Pembatalan langganan Budi · Pro')
+    expect(describePricingChange(cancel)).toEqual([])
+    expect(cancelReason(cancel)).toBe('pindah vendor')
+    expect(cancelReason(approval())).toBe('')
+    expect(pricingDecisionText(cancel, true)).toContain('dibatalkan')
+    expect(pricingDecisionText(cancel, false)).toBe('Langganan tetap berjalan seperti biasa.')
+  })
+
+  it('lets sales ask and admins cancel', () => {
+    expect(cancelSubscriptionCopy('sales').button).toBe('Ajukan pembatalan')
+    expect(cancelSubscriptionCopy('sales').done('Budi')).toContain('dikirim ke admin')
+    expect(cancelSubscriptionCopy('admin').button).toBe('Batalkan')
+    expect(cancelSubscriptionCopy('admin').done('Budi')).toBe('Langganan Budi dibatalkan.')
   })
 })

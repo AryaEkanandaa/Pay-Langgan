@@ -27,6 +27,7 @@ import {
   type SubscriptionStatus,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { cancelSubscriptionCopy } from '../../lib/pricingApproval'
 
 const PAGE_SIZE = 10
 
@@ -96,6 +97,9 @@ export default function LanggananPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const statusConfirm = useConfirmAction<{ subscription: Subscription; action: 'pause' | 'cancel' }>()
   const [reason, setReason] = useState('')
+  // Sales ask for a cancellation; an admin cancels right away.
+  const cancelCopy = cancelSubscriptionCopy(auth?.user.role)
+  const isSales = auth?.user.role === 'sales'
 
   async function handleAction(subscription: Subscription, action: 'pause' | 'resume' | 'cancel') {
     if (!token) return
@@ -121,8 +125,10 @@ export default function LanggananPage() {
       if (!token) return
       setActionID(subscription.id)
       try {
-        if (action === 'cancel') await cancelSubscription(token, subscription.id, reason.trim())
-        else await pauseSubscription(token, subscription.id, reason.trim())
+        if (action === 'cancel') {
+          await cancelSubscription(token, subscription.id, reason.trim())
+          setNotice(cancelCopy.done(customerName(subscription)))
+        } else await pauseSubscription(token, subscription.id, reason.trim())
         await loadSubscriptions()
       } finally {
         setActionID(null)
@@ -195,7 +201,12 @@ export default function LanggananPage() {
               )}
             </td>
             <td className={tableCell}>
-              <StatusStamp tone={subscriptionStamp[subscription.status]?.tone ?? 'info'}>{subscriptionStamp[subscription.status]?.label ?? subscription.status}</StatusStamp>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusStamp tone={subscriptionStamp[subscription.status]?.tone ?? 'info'}>{subscriptionStamp[subscription.status]?.label ?? subscription.status}</StatusStamp>
+                {subscription.pending_cancellation && (
+                  <StatusStamp tone="waiting">Menunggu pembatalan</StatusStamp>
+                )}
+              </div>
               {subscription.status === 'pending' && subscription.checkout_status === 'expired' && (
                 <p className="mt-2 text-xs font-medium text-body">Checkout kedaluwarsa. Pembayaran dapat dilanjutkan dari invoice atau portal.</p>
               )}
@@ -211,8 +222,9 @@ export default function LanggananPage() {
                 {(subscription.status === 'active' || subscription.status === 'trial') && (
                   <TextButton tone="warning" onClick={() => handleAction(subscription, 'pause')} disabled={actionID === subscription.id}>Jeda</TextButton>
                 )}
-                {(subscription.status === 'pending' || subscription.status === 'active' || subscription.status === 'trial' || subscription.status === 'paused') && (
-                  <TextButton tone="danger" onClick={() => handleAction(subscription, 'cancel')} disabled={actionID === subscription.id}>Batalkan</TextButton>
+                {(subscription.status === 'pending' || subscription.status === 'active' || subscription.status === 'trial' || subscription.status === 'paused')
+                  && !(isSales && subscription.pending_cancellation) && (
+                  <TextButton tone="danger" onClick={() => handleAction(subscription, 'cancel')} disabled={actionID === subscription.id}>{cancelCopy.button}</TextButton>
                 )}
                 {actionID === subscription.id && <span className="text-muted">Memproses...</span>}
               </div>
@@ -247,12 +259,12 @@ export default function LanggananPage() {
         open={statusConfirm.open}
         onClose={statusConfirm.close}
         onConfirm={() => { void confirmStatusChange() }}
-        title={statusConfirm.target?.action === 'cancel' ? 'Batalkan langganan?' : 'Jeda langganan?'}
+        title={statusConfirm.target?.action === 'cancel' ? cancelCopy.title : 'Jeda langganan?'}
         description={statusConfirm.target?.action === 'cancel'
-          ? <>Langganan <strong className="text-ink">{statusConfirm.target?.subscription.customer_name}</strong> akan dibatalkan dan tidak ditagih lagi. Tindakan ini tidak bisa dibatalkan.</>
+          ? <>Langganan <strong className="text-ink">{statusConfirm.target?.subscription.customer_name}</strong>. {cancelCopy.description}</>
           : <>Langganan <strong className="text-ink">{statusConfirm.target?.subscription.customer_name}</strong> akan dijeda. Penagihan berhenti sampai langganan dilanjutkan.</>}
-        confirmLabel={statusConfirm.target?.action === 'cancel' ? 'Ya, batalkan' : 'Ya, jeda'}
-        tone={statusConfirm.target?.action === 'cancel' ? 'danger' : 'primary'}
+        confirmLabel={statusConfirm.target?.action === 'cancel' ? cancelCopy.confirm : 'Ya, jeda'}
+        tone={statusConfirm.target?.action === 'cancel' && !isSales ? 'danger' : 'primary'}
         busy={statusConfirm.busy}
         error={statusConfirm.error}
       >

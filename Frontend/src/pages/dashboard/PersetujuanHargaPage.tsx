@@ -19,7 +19,7 @@ import {
   type PricingApproval,
 } from '../../lib/api'
 import { formatDate } from '../../lib/format'
-import { approvalStatusStamp, canApprove, describePricingChange, pricingApprovalTitle, pricingDecisionText } from '../../lib/pricingApproval'
+import { approvalStatusStamp, canApprove, cancelReason, describePricingChange, pricingApprovalTitle, pricingDecisionText } from '../../lib/pricingApproval'
 
 const PAGE_SIZE = 20
 
@@ -35,6 +35,10 @@ const filters: ReadonlyArray<{ id: Filter; label: string }> = [
 type Decision = { approval: PricingApproval; approve: boolean }
 
 function ChangeTable({ approval }: { approval: PricingApproval }) {
+  if (approval.change.kind === 'cancel') {
+    const reason = cancelReason(approval)
+    return <p className="mt-3 max-w-xl text-[13px] text-body">{reason ? `Alasan: ${reason}` : 'Tanpa alasan.'}</p>
+  }
   const rows = describePricingChange(approval)
   const isNew = approval.change.kind === 'create'
   if (rows.length === 0) return null
@@ -61,8 +65,8 @@ function ChangeTable({ approval }: { approval: PricingApproval }) {
 }
 
 /**
- * Money changes made by sales. Admins approve or reject them; sales follow
- * their requests here.
+ * Money changes and subscription cancellations made by sales. Admins approve
+ * or reject them; sales follow their requests here.
  */
 export default function PersetujuanHargaPage() {
   const { auth } = useAuth()
@@ -91,7 +95,7 @@ export default function PersetujuanHargaPage() {
       setItems(result.items)
       setTotal(result.total)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Gagal memuat pengajuan harga.')
+      setError(err instanceof ApiError ? err.message : 'Gagal memuat pengajuan.')
     } finally {
       setIsLoading(false)
     }
@@ -118,10 +122,10 @@ export default function PersetujuanHargaPage() {
   return (
     <div>
       <DashboardPageHeader
-        title="Persetujuan harga"
+        title="Persetujuan"
         description={isAdmin
-          ? 'Perubahan harga, diskon, dan kupon baru dari tim sales. Harga baru berlaku setelah Anda setujui.'
-          : 'Pengajuan harga dan kupon Anda. Admin yang menyetujui atau menolaknya.'}
+          ? 'Perubahan harga, diskon, kupon baru, dan pembatalan langganan dari tim sales. Semuanya berlaku setelah Anda setujui.'
+          : 'Pengajuan harga, kupon, dan pembatalan langganan Anda. Admin yang menyetujui atau menolaknya.'}
       />
 
       <Tabs
@@ -146,10 +150,10 @@ export default function PersetujuanHargaPage() {
         <EmptyState
           icon={BadgeCheck}
           title={filter === 'pending' ? 'Tidak ada pengajuan yang menunggu' : 'Belum ada pengajuan'}
-          description={filter === 'pending' ? 'Perubahan harga dari sales akan muncul di sini.' : undefined}
+          description={filter === 'pending' ? 'Perubahan harga dan pembatalan langganan dari sales akan muncul di sini.' : undefined}
         />
       ) : (
-        <ul className="space-y-3" aria-label="Pengajuan harga">
+        <ul className="space-y-3" aria-label="Pengajuan">
           {items.map((approval) => {
             const stamp = approvalStatusStamp[approval.status]
             const gone = approval.entity_name === null
@@ -189,9 +193,10 @@ export default function PersetujuanHargaPage() {
         open={decision.open}
         onClose={decision.close}
         onConfirm={() => { void confirmDecision() }}
-        tone={target?.approve ? 'primary' : 'danger'}
+        tone={target?.approve && target.approval.change.kind !== 'cancel' ? 'primary' : 'danger'}
         title={target?.approve
-          ? target.approval.change.kind === 'create' ? 'Setujui item baru?' : 'Setujui perubahan harga?'
+          ? target.approval.change.kind === 'cancel' ? 'Setujui pembatalan langganan?'
+            : target.approval.change.kind === 'create' ? 'Setujui item baru?' : 'Setujui perubahan harga?'
           : 'Tolak pengajuan?'}
         description={target && (
           <><strong className="text-ink">{pricingApprovalTitle(target.approval)}</strong>. {pricingDecisionText(target.approval, target.approve)}</>

@@ -104,5 +104,11 @@ func (h *Handler) decide(c echo.Context, approve bool) error {
 	if err != nil {
 		return RespondError(c, err, "pricing approval not found", "failed to decide pricing approval")
 	}
+	if approval.EntityType == models.PricingEntitySubscription {
+		message = "Pembatalan langganan ditolak; langganan tetap berjalan."
+		if approve {
+			message = "Pembatalan langganan disetujui."
+		}
+	}
 	return utils.Success(c, message, approval)
 }

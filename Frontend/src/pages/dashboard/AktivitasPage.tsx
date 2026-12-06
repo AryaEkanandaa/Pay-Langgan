@@ -25,10 +25,12 @@ const groupIcons: Record<string, LucideIcon> = {
   other: History,
 }
 
-/** Chronological log of what the team did, for admins. */
+/** Chronological log of what the team did, for admins; finance can read it too. */
 export default function AktivitasPage() {
   const { auth } = useAuth()
   const token = auth?.token
+  // Only admins can list the team; finance filters by action only.
+  const canFilterMember = auth?.user.role === 'admin'
   const [items, setItems] = useState<AuditLogEntry[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -42,9 +44,9 @@ export default function AktivitasPage() {
   const latestRequest = useRef(0)
 
   useEffect(() => {
-    if (!token) return
+    if (!token || !canFilterMember) return
     listBusinessUsers(token).then(setMembers).catch(() => setMembers([]))
-  }, [token])
+  }, [token, canFilterMember])
 
   // Keeps "5 menit lalu" current while the page stays open.
   useEffect(() => {
@@ -85,12 +87,14 @@ export default function AktivitasPage() {
       <DashboardPageHeader title="Aktivitas" description="Catatan perubahan yang dilakukan anggota tim di bisnis ini." />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="w-full sm:w-[240px]">
-          <Select label="Filter anggota" hideLabel value={member} onChange={event => { setMember(event.target.value); setPage(1) }}>
-            <option value="">Semua anggota</option>
-            {members.map(item => <option key={item.id} value={item.id}>{`${item.name} (${roleNames[item.role]})${item.active === false ? ' · nonaktif' : ''}`}</option>)}
-          </Select>
-        </div>
+        {canFilterMember && (
+          <div className="w-full sm:w-[240px]">
+            <Select label="Filter anggota" hideLabel value={member} onChange={event => { setMember(event.target.value); setPage(1) }}>
+              <option value="">Semua anggota</option>
+              {members.map(item => <option key={item.id} value={item.id}>{`${item.name} (${roleNames[item.role]})${item.active === false ? ' · nonaktif' : ''}`}</option>)}
+            </Select>
+          </div>
+        )}
         <div className="w-full sm:w-[220px]">
           <Select label="Filter jenis aksi" hideLabel value={group} onChange={event => { setGroup(event.target.value); setPage(1) }}>
             <option value="">Semua aksi</option>

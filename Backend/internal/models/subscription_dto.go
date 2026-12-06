@@ -72,6 +72,8 @@ type SubscriptionDetailResponse struct {
 	Service         *SubscriptionServiceInfo     `json:"service,omitempty"`
 	AddOns          []SubscriptionAddOnResponse  `json:"add_ons,omitempty"`
 	Coupons         []SubscriptionCouponResponse `json:"coupons,omitempty"`
+	// PendingCancellation reports a cancellation by sales waiting for an admin.
+	PendingCancellation bool `json:"pending_cancellation"`
 }
 
 type SubscriptionCustomerInfo struct {

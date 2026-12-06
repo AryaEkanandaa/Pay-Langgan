@@ -227,6 +227,12 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
               <div className="text-[14px] text-body">
                 {detail.customer?.email && <p>{detail.customer.email}</p>}
                 {detail.plan && <p className="mt-1 text-ink">{detail.plan.name}, <span className="tabular">{formatCurrency(detail.plan.price)}</span> per {period}</p>}
+                {detail.pending_cancellation && (
+                  <p className="mt-2 flex flex-wrap items-center gap-2">
+                    <StatusStamp tone="waiting">Menunggu persetujuan pembatalan</StatusStamp>
+                    <span className="text-[12px] text-muted">Langganan tetap berjalan sampai admin memutuskan.</span>
+                  </p>
+                )}
               </div>
               {stamp && <div className="shrink-0 pr-1 pt-1"><StatusStamp tone={stamp.tone} size="large">{stamp.label}</StatusStamp></div>}
             </div>

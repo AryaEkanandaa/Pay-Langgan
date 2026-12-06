@@ -61,7 +61,9 @@ var (
 	errDecided = userError(utils.ErrConflict, "Pengajuan ini sudah diputuskan.")
 	errStale   = userError(utils.ErrConflict, "Harga item sudah berubah sejak pengajuan dibuat. Tolak pengajuan ini lalu ajukan ulang.")
 	errGone    = userError(utils.ErrConflict, "Item pengajuan ini sudah dihapus. Tolak pengajuan ini.")
-	errNoDiff  = userError(utils.ErrBadRequest, "Tidak ada perubahan harga yang diajukan.")
+	// The subscription was cancelled (or ended) another way meanwhile.
+	errNotCancellable = userError(utils.ErrConflict, "Langganan ini sudah tidak bisa dibatalkan. Tolak pengajuan ini.")
+	errNoDiff         = userError(utils.ErrBadRequest, "Tidak ada perubahan harga yang diajukan.")
 	// The item itself still waits for approval (or was rejected): edit it directly.
 	errNotApproved = userError(utils.ErrConflict, "Item ini belum disetujui; ubah itemnya langsung.")
 )
@@ -76,6 +78,8 @@ func translate(err error) error {
 		return errStale
 	case errors.Is(err, pricingrepo.ErrEntityGone):
 		return errGone
+	case errors.Is(err, pricingrepo.ErrNotCancellable):
+		return errNotCancellable
 	case errors.Is(err, sql.ErrNoRows):
 		return utils.ErrNotFound
 	}

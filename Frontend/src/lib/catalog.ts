@@ -26,6 +26,12 @@ export interface CatalogGroup {
   addOns: AddOn[]
 }
 
+/**
+ * The billing cycles plans and add-ons can have; the backend and the database
+ * accept only these. The first is the default.
+ */
+export const billingCycles = ['monthly', 'yearly'] as const
+
 export const attachmentLabels: Record<AddOnAttachmentKind, string> = {
   mandatory: 'Wajib',
   recommended: 'Disarankan',

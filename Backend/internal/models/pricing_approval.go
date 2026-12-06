@@ -19,6 +19,9 @@ const (
 	PricingEntityCoupon = "coupon"
 	PricingEntityPlan   = "plan"
 	PricingEntityAddOn  = "add_on"
+	// PricingEntitySubscription is a cancellation by sales (kind cancel); it
+	// shares the approval flow with price changes.
+	PricingEntitySubscription = "subscription"
 )
 
 // Kinds of pricing request: a new coupon waiting to be usable, or new money
@@ -26,7 +29,25 @@ const (
 const (
 	PricingChangeCreate = "create"
 	PricingChangeUpdate = "update"
+	PricingChangeCancel = "cancel"
 )
+
+// SubscriptionCancel is Before and After of a cancellation request: the
+// status when it was filed, and cancelled with the reason given by sales.
+type SubscriptionCancel struct {
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// SubscriptionCancellable reports whether a subscription with this status
+// can still be cancelled.
+func SubscriptionCancellable(status string) bool {
+	switch status {
+	case "pending", "trial", "active", "paused":
+		return true
+	}
+	return false
+}
 
 // PricingChange is the stored change of a pricing request. Before and After
 // hold the money fields of the item (PlanPricing, AddOnPricing or

@@ -9,7 +9,7 @@ export const activityGroups: Array<{ value: string; label: string; actions: stri
   { value: 'invoice', label: 'Invoice lunas', actions: ['mark_invoice_paid'] },
   { value: 'catalog', label: 'Katalog', actions: ['create_service', 'update_service', 'delete_service', 'create_product', 'update_product', 'delete_product', 'create_plan', 'update_plan', 'delete_plan', 'create_add_on', 'update_add_on', 'delete_add_on', 'archive_product', 'restore_product', 'archive_plan', 'restore_plan', 'archive_add_on', 'restore_add_on', 'attach_add_on', 'detach_add_on'] },
   { value: 'coupon', label: 'Kupon', actions: ['create_coupon', 'update_coupon', 'delete_coupon'] },
-  { value: 'pricing', label: 'Persetujuan harga', actions: ['request_pricing_change', 'approve_pricing_change', 'reject_pricing_change'] },
+  { value: 'pricing', label: 'Persetujuan', actions: ['request_pricing_change', 'approve_pricing_change', 'reject_pricing_change', 'request_subscription_cancel', 'approve_subscription_cancel', 'reject_subscription_cancel'] },
   { value: 'team', label: 'Tim', actions: ['change_user_role', 'deactivate_user'] },
   { value: 'email', label: 'Email pelanggan', actions: ['queue_invoice_email', 'retry_customer_email', 'update_email_reminders', 'customer_unsubscribed_reminders', 'remove_email_suppression'] },
   { value: 'branding', label: 'Logo bisnis', actions: ['update_business_logo', 'remove_business_logo'] },
@@ -91,6 +91,9 @@ export function activityDescription(entry: AuditLogEntry) {
       return plan && customer ? `membuat langganan ${plan} untuk ${customer}` : 'membuat langganan baru'
     }
     case 'cancel_subscription': return `membatalkan ${subscription}`
+    case 'request_subscription_cancel': return `mengajukan pembatalan ${subscription}`
+    case 'approve_subscription_cancel': return `menyetujui pembatalan langganan${quoted(text(next.label))}`
+    case 'reject_subscription_cancel': return `menolak pembatalan langganan${quoted(text(next.label))}`
     case 'pause_subscription': return `menjeda ${subscription}`
     case 'resume_subscription': return `melanjutkan ${subscription}`
     case 'add_subscription_add_on': return `menambahkan add-on ke ${subscription}`

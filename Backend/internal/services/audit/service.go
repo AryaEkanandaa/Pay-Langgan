@@ -17,6 +17,7 @@ var Actions = map[string]bool{
 	"create_subscription": true, "cancel_subscription": true, "pause_subscription": true, "resume_subscription": true,
 	"add_subscription_add_on": true, "remove_subscription_add_on": true,
 	"apply_subscription_coupon": true, "remove_subscription_coupon": true,
+	"request_subscription_cancel": true, "approve_subscription_cancel": true, "reject_subscription_cancel": true,
 	"mark_invoice_paid": true,
 	"create_service":    true, "update_service": true, "delete_service": true,
 	"create_product": true, "update_product": true, "delete_product": true,
