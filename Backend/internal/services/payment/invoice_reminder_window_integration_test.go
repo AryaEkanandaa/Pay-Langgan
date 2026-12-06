@@ -32,7 +32,7 @@ func TestInvoiceReminderWindowPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec(`UPDATE email_reminder_preferences SET enabled_at=NOW()-INTERVAL '2 days'`)
+	exec(`UPDATE businesses SET email_reminders_enabled_at=NOW()-INTERVAL '2 days' WHERE email_reminders_enabled_at IS NOT NULL`)
 	cases := []struct {
 		number string
 		due    time.Duration // relative to at

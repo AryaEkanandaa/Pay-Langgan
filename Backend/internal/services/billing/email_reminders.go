@@ -17,7 +17,7 @@ type EmailReminderPreferences struct {
 
 func (s *InvoiceService) ReminderPreferences(ctx context.Context, business string) (EmailReminderPreferences, error) {
 	var p EmailReminderPreferences
-	err := s.db.GetContext(ctx, &p, `SELECT COALESCE(p.enabled,FALSE) enabled,p.enabled_at FROM businesses b LEFT JOIN email_reminder_preferences p ON p.business_id=b.id WHERE b.id=$1`, business)
+	err := s.db.GetContext(ctx, &p, `SELECT email_reminders_enabled enabled,email_reminders_enabled_at enabled_at FROM businesses WHERE id=$1`, business)
 	return p, err
 }
 
@@ -33,7 +33,9 @@ func (s *InvoiceService) SetReminderPreferences(ctx context.Context, business st
 		return EmailReminderPreferences{}, err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO email_reminder_preferences(business_id,enabled) VALUES($1,$2) ON CONFLICT(business_id) DO UPDATE SET enabled=EXCLUDED.enabled,enabled_at=CASE WHEN EXCLUDED.enabled AND NOT email_reminder_preferences.enabled THEN NOW() ELSE email_reminder_preferences.enabled_at END`, business, enabled); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE businesses SET email_reminders_enabled=$2,
+ email_reminders_enabled_at=CASE WHEN email_reminders_enabled_at IS NULL OR ($2 AND NOT email_reminders_enabled) THEN NOW() ELSE email_reminders_enabled_at END
+ WHERE id=$1`, business, enabled); err != nil {
 		return EmailReminderPreferences{}, err
 	}
 	if before.Enabled != enabled {
@@ -79,8 +81,8 @@ func (s *InvoiceService) QueueDueReminders(ctx context.Context, at time.Time) er
 // invoiceReminderFrom is the eligibility of an invoice_due reminder except
 // the due date window: the business opted in, the customer did not opt out,
 // and the invoice was created after opt-in and is still unpaid.
-const invoiceReminderFrom = ` FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN email_reminder_preferences p ON p.business_id=b.id
- WHERE p.enabled AND b.status='active' AND NOT b.deleted AND c.reminder_opt_out_at IS NULL AND s.status IN ('pending','active') AND i.status='pending' AND i.amount>0 AND i.created_at>=(p.enabled_at AT TIME ZONE 'UTC')
+const invoiceReminderFrom = ` FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id
+ WHERE b.email_reminders_enabled AND b.status='active' AND NOT b.deleted AND c.reminder_opt_out_at IS NULL AND s.status IN ('pending','active') AND i.status='pending' AND i.amount>0 AND i.created_at>=(b.email_reminders_enabled_at AT TIME ZONE 'UTC')
  AND NOT EXISTS(SELECT 1 FROM checkout_email_deliveries e WHERE e.invoice_id=i.id AND e.event_type='invoice_due')`
 
 // QueueReminders queues trial-ending and invoice reminders that are due at
@@ -98,7 +100,7 @@ func (s *InvoiceService) QueueReminders(ctx context.Context, at, since time.Time
 	}
 	defer tx.Rollback()
 	var trials []string
-	err = tx.SelectContext(ctx, &trials, `SELECT s.id FROM subscriptions s JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN email_reminder_preferences p ON p.business_id=b.id WHERE p.enabled AND b.status='active' AND NOT b.deleted AND c.reminder_opt_out_at IS NULL AND s.status='trial' AND s.created_at>=(p.enabled_at AT TIME ZONE 'UTC') AND s.trial_ends_at>$1 AND s.trial_ends_at<=$2 AND NOT EXISTS(SELECT 1 FROM checkout_email_deliveries e WHERE e.subscription_id=s.id AND e.event_type='trial_ending') ORDER BY s.trial_ends_at LIMIT 100`, at, at.Add(72*time.Hour))
+	err = tx.SelectContext(ctx, &trials, `SELECT s.id FROM subscriptions s JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id WHERE b.email_reminders_enabled AND b.status='active' AND NOT b.deleted AND c.reminder_opt_out_at IS NULL AND s.status='trial' AND s.created_at>=(b.email_reminders_enabled_at AT TIME ZONE 'UTC') AND s.trial_ends_at>$1 AND s.trial_ends_at<=$2 AND NOT EXISTS(SELECT 1 FROM checkout_email_deliveries e WHERE e.subscription_id=s.id AND e.event_type='trial_ending') ORDER BY s.trial_ends_at LIMIT 100`, at, at.Add(72*time.Hour))
 	if err != nil {
 		return result, err
 	}
@@ -141,9 +143,9 @@ func queueTrialReminder(ctx context.Context, tx *sqlx.Tx, id string) error {
 
 func (s *InvoiceService) reminderEligible(ctx context.Context, id string) (bool, error) {
 	var eligible bool
-	err := s.db.GetContext(ctx, &eligible, `SELECT COALESCE(COALESCE(p.enabled,FALSE) AND b.status='active' AND NOT b.deleted AND c.reminder_opt_out_at IS NULL AND
- CASE WHEN e.event_type='trial_ending' THEN s.status='trial' AND s.created_at>=(p.enabled_at AT TIME ZONE 'UTC') AND s.trial_ends_at>(NOW() AT TIME ZONE 'UTC')
- WHEN e.event_type='invoice_due' THEN s.status IN ('pending','active') AND i.status='pending' AND i.due_date>(NOW() AT TIME ZONE 'UTC')-INTERVAL '6 hours' /* InvoiceDueGrace */ AND i.created_at>=(p.enabled_at AT TIME ZONE 'UTC') ELSE TRUE END,FALSE)
- FROM checkout_email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=e.business_id LEFT JOIN invoices i ON i.id=e.invoice_id LEFT JOIN email_reminder_preferences p ON p.business_id=b.id WHERE e.id=$1`, id)
+	err := s.db.GetContext(ctx, &eligible, `SELECT COALESCE(b.email_reminders_enabled AND b.status='active' AND NOT b.deleted AND c.reminder_opt_out_at IS NULL AND
+ CASE WHEN e.event_type='trial_ending' THEN s.status='trial' AND s.created_at>=(b.email_reminders_enabled_at AT TIME ZONE 'UTC') AND s.trial_ends_at>(NOW() AT TIME ZONE 'UTC')
+ WHEN e.event_type='invoice_due' THEN s.status IN ('pending','active') AND i.status='pending' AND i.due_date>(NOW() AT TIME ZONE 'UTC')-INTERVAL '6 hours' /* InvoiceDueGrace */ AND i.created_at>=(b.email_reminders_enabled_at AT TIME ZONE 'UTC') ELSE TRUE END,FALSE)
+ FROM checkout_email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=e.business_id LEFT JOIN invoices i ON i.id=e.invoice_id WHERE e.id=$1`, id)
 	return eligible, err
 }

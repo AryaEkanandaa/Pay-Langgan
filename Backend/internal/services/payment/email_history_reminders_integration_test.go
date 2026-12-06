@@ -48,7 +48,7 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if _, err = svc.SetReminderPreferences(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", true, ""); err != nil {
 		t.Fatal(err)
 	}
-	exec(`UPDATE email_reminder_preferences SET enabled_at=NOW()-INTERVAL '1 hour';
+	exec(`UPDATE businesses SET email_reminders_enabled_at=NOW()-INTERVAL '1 hour' WHERE email_reminders_enabled_at IS NOT NULL;
  UPDATE invoices SET due_date=(NOW() AT TIME ZONE 'UTC')+INTERVAL '12 hours',created_at=(NOW() AT TIME ZONE 'UTC') WHERE id='00000000-0000-4000-8000-000000000001';
  INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date,billing_cycle,billing_anchor,trial_ends_at,created_at) VALUES
  ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','trial',(NOW() AT TIME ZONE 'UTC'),'monthly',(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC')+INTERVAL '2 days',(NOW() AT TIME ZONE 'UTC')),
@@ -154,7 +154,7 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 		t.Fatal("opt-out not honored")
 	}
 	// Re-check payment and trial state immediately before dispatch.
-	exec(`UPDATE email_reminder_preferences SET enabled=TRUE,enabled_at=NOW()-INTERVAL '1 hour';
+	exec(`UPDATE businesses SET email_reminders_enabled=TRUE,email_reminders_enabled_at=NOW()-INTERVAL '1 hour' WHERE email_reminders_enabled_at IS NOT NULL;
  UPDATE checkout_email_deliveries SET status='queued',next_attempt_at=NOW(),attempts=0;
  UPDATE invoices SET status='paid' WHERE id='00000000-0000-4000-8000-000000000001';
  UPDATE subscriptions SET status='cancelled' WHERE id='00000000-0000-4000-8000-000000000002';`)
