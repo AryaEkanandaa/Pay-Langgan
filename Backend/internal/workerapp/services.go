@@ -51,8 +51,8 @@ func (s *services) Job(name string, settings Settings, opts Options) (worker.Job
 		if err := billing.ValidateInvoiceEmailConfig(s.cfg); err != nil {
 			return worker.Job{}, err
 		}
-		if s.cfg.EmailDeliveryMode == "preview" {
-			s.logger.Warn("email_preview_mode", "dir", s.cfg.EmailPreviewDir, "note", "preview files contain live links and tokens; development use only")
+		if warning := s.cfg.EmailPreviewWarning(); warning != "" {
+			s.logger.Warn("email_preview_mode", "dir", s.cfg.EmailPreviewDir, "warning", warning)
 		}
 		queues := emailqueue.Queues{
 			Config:   s.cfg,

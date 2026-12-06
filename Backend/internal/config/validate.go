@@ -9,6 +9,18 @@ import (
 	"pay-langgan/internal/utils"
 )
 
+// EmailPreviewWarning is the startup warning for EMAIL_DELIVERY_MODE=preview,
+// or "" in any other mode. Preview files hold the full email, including live
+// checkout, invoice, portal and password reset links with their public
+// tokens: anyone who can read EMAIL_PREVIEW_DIR can use them.
+func (c *Config) EmailPreviewWarning() string {
+	if !strings.EqualFold(strings.TrimSpace(c.EmailDeliveryMode), "preview") {
+		return ""
+	}
+	return "EMAIL_DELIVERY_MODE=preview: preview files in " + c.EmailPreviewDir +
+		" contain live public links and tokens (checkout, invoice, portal, password reset); development use only"
+}
+
 // IsProduction reports whether APP_ENV is production. Only production turns
 // configuration warnings into startup errors.
 func (c *Config) IsProduction() bool {
@@ -98,6 +110,9 @@ func (c *Config) Validate() (warnings []string, err error) {
 	}
 	if mode := strings.ToLower(strings.TrimSpace(c.EmailDeliveryMode)); mode != "smtp" {
 		warnings = append(warnings, fmt.Sprintf("EMAIL_DELIVERY_MODE=%s: emails are not sent to customers", mode))
+	}
+	if warning := c.EmailPreviewWarning(); warning != "" {
+		warnings = append(warnings, warning)
 	}
 	if mode := strings.ToLower(strings.TrimSpace(c.EmailDeliveryMode)); (mode == "smtp" || mode == "preview") && strings.TrimSpace(c.EmailRendererURL) == "" {
 		problems = append(problems, "EMAIL_RENDERER_URL is required when EMAIL_DELIVERY_MODE is "+mode+" (start it with npm run email:serve in Frontend)")

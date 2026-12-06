@@ -132,3 +132,37 @@ func TestValidateSecretVaultAndSuperAdminTOTP(t *testing.T) {
 		t.Fatal("optional not honoured")
 	}
 }
+
+func TestValidateWarnsThatEmailPreviewsHoldTokens(t *testing.T) {
+	for _, env := range []string{"development", "production"} {
+		cfg := validProductionConfig()
+		cfg.AppEnv = env
+		cfg.EmailDeliveryMode = "preview"
+		cfg.EmailPreviewDir = "../.tmp/email-preview"
+		warnings, err := cfg.Validate()
+		if err != nil {
+			t.Fatalf("%s: preview mode refused: %v", env, err)
+		}
+		found := false
+		for _, w := range warnings {
+			if strings.Contains(w, "EMAIL_DELIVERY_MODE=preview") && strings.Contains(w, "../.tmp/email-preview") &&
+				strings.Contains(w, "tokens") && strings.Contains(w, "development use only") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no preview token warning in %v", env, warnings)
+		}
+	}
+	for _, mode := range []string{"smtp", "disabled", ""} {
+		cfg := validProductionConfig()
+		cfg.EmailDeliveryMode = mode
+		if w := cfg.EmailPreviewWarning(); w != "" {
+			t.Fatalf("mode %q: unexpected preview warning %q", mode, w)
+		}
+	}
+	cfg := &Config{EmailDeliveryMode: " Preview "}
+	if cfg.EmailPreviewWarning() == "" {
+		t.Fatal("preview mode is matched case-insensitively, like Validate")
+	}
+}
