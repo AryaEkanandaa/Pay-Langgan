@@ -9,6 +9,7 @@ import (
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
+	customerrepo "pay-langgan/internal/repositories/customer"
 	auditsvc "pay-langgan/internal/services/audit"
 	billingsvc "pay-langgan/internal/services/billing"
 	customersvc "pay-langgan/internal/services/customer"
@@ -125,7 +126,7 @@ func (h *Handler) BusinessCustomers(c echo.Context) error {
 		return fail(c, err, "Pelanggan belum dapat dimuat.")
 	}
 	page, limit := pageParams(c)
-	rows, total, err := h.Customers.GetAll(id, page, limit, c.QueryParam("search"))
+	rows, total, err := h.Customers.GetAll(id, page, limit, customerrepo.ListFilter{Search: c.QueryParam("search"), Archived: customerrepo.ArchivedAll})
 	if err != nil {
 		return fail(c, err, "Pelanggan belum dapat dimuat.")
 	}

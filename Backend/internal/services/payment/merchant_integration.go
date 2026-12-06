@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"pay-langgan/internal/database"
+	"pay-langgan/internal/models"
+	auditrepo "pay-langgan/internal/repositories/audit"
 	billingrepo "pay-langgan/internal/repositories/billing"
 	billingsvc "pay-langgan/internal/services/billing"
 	"pay-langgan/internal/services/publiclink"
@@ -224,10 +226,20 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext(lower($2)))`, businessID, req.Customer.Email); err != nil {
 		return nil, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT c.id FROM customers c
+	var customerName string
+	var customerArchived bool
+	err = tx.QueryRowContext(ctx, `SELECT c.id,c.name,c.archived_at IS NOT NULL FROM customers c
  WHERE c.business_id=$1 AND lower(btrim(c.email))=lower($2)
- ORDER BY EXISTS (SELECT 1 FROM payment_methods pm WHERE pm.customer_id=c.id AND pm.is_default=true) DESC, c.created_at, c.id
- LIMIT 1`, businessID, req.Customer.Email).Scan(&customerID)
+ ORDER BY c.archived_at IS NULL DESC, EXISTS (SELECT 1 FROM payment_methods pm WHERE pm.customer_id=c.id AND pm.is_default=true) DESC, c.created_at, c.id
+ LIMIT 1 FOR UPDATE OF c`, businessID, req.Customer.Email).Scan(&customerID, &customerName, &customerArchived)
+	if err == nil && customerArchived {
+		// An archived customer who buys again is a customer again: restore the
+		// record (logged) rather than refuse the sale or create a duplicate.
+		if _, err = tx.ExecContext(ctx, `UPDATE customers SET archived_at=NULL WHERE id=$1`, customerID); err == nil {
+			err = auditrepo.Record(ctx, tx, auditrepo.Entry(businessID, "", "restore_customer", "customer", customerID, nil,
+				models.JSONMap{"name": customerName, "source": "checkout"}))
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		err = tx.QueryRowContext(ctx, `INSERT INTO customers (business_id,name,email,contact,meta)
  VALUES ($1,$2,$3,$4,'{}'::jsonb) RETURNING id`, businessID, req.Customer.Name, req.Customer.Email, req.Customer.Mobile).Scan(&customerID)

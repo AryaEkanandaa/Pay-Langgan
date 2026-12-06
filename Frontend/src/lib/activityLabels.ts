@@ -4,7 +4,7 @@ export const roleNames: Record<UserRole, string> = { super_admin: 'Super Admin',
 
 /** Groups shown in the "Jenis aksi" filter; each sends its actions to the API. */
 export const activityGroups: Array<{ value: string; label: string; actions: string[] }> = [
-  { value: 'customer', label: 'Pelanggan', actions: ['create_customer', 'update_customer', 'delete_customer'] },
+  { value: 'customer', label: 'Pelanggan', actions: ['create_customer', 'update_customer', 'delete_customer', 'archive_customer', 'restore_customer'] },
   { value: 'subscription', label: 'Langganan', actions: ['create_subscription', 'cancel_subscription', 'pause_subscription', 'resume_subscription', 'add_subscription_add_on', 'remove_subscription_add_on', 'apply_subscription_coupon', 'remove_subscription_coupon', 'renew_subscription', 'set_autopay', 'customer_consented_autopay', 'autopay_outside_consent'] },
   { value: 'invoice', label: 'Invoice lunas', actions: ['mark_invoice_paid'] },
   { value: 'catalog', label: 'Katalog', actions: ['create_service', 'update_service', 'delete_service', 'create_product', 'update_product', 'delete_product', 'create_plan', 'update_plan', 'delete_plan', 'create_add_on', 'update_add_on', 'delete_add_on', 'archive_product', 'restore_product', 'archive_plan', 'restore_plan', 'archive_add_on', 'restore_add_on', 'attach_add_on', 'detach_add_on'] },
@@ -81,6 +81,10 @@ export function activityDescription(entry: AuditLogEntry) {
       return before && after && before !== after ? `mengganti nama pelanggan ${before} menjadi ${after}` : `mengubah data pelanggan${quoted(after || before)}`
     }
     case 'delete_customer': return `menghapus pelanggan${quoted(text(prev.name))}`
+    case 'archive_customer': return `mengarsipkan pelanggan${quoted(text(next.name))}`
+    case 'restore_customer': return text(next.source) === 'checkout'
+      ? `memulihkan pelanggan${quoted(text(next.name))} dari arsip karena membeli lagi lewat checkout`
+      : `memulihkan pelanggan${quoted(text(next.name))} dari arsip`
     case 'create_subscription': {
       const plan = text(next.plan)
       const customer = text(next.customer)

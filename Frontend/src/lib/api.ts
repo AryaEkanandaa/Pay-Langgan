@@ -374,10 +374,16 @@ export interface Customer {
   email: string | null
   contact: string | null
   created_at: string
+  /** Set while the customer is archived: hidden from lists and pickers, no new subscriptions. */
+  archived_at?: string | null
 }
+
+/** '' = not archived (default), 'only' = archived only, 'all' = both. */
+export type CustomerArchiveFilter = '' | 'only' | 'all'
 
 export interface CustomerListParams {
   status?: CustomerStatus
+  archived?: CustomerArchiveFilter
   page?: number
   limit?: number
   search?: string
@@ -402,7 +408,7 @@ export async function listCustomers(
 ): Promise<CustomerListResult> {
   const { data, meta } = await request<Customer[] | null>('/api/v1/customers', {
     token,
-    query: { page: params.page, limit: params.limit, search: params.search, status: params.status },
+    query: { page: params.page, limit: params.limit, search: params.search, status: params.status, archived: params.archived || undefined },
   })
   const items = data ?? []
 
@@ -436,8 +442,20 @@ export async function updateCustomer(
   return data
 }
 
+/** Deletes a customer without history. A customer with subscriptions is refused (409): archive it instead. */
 export async function deleteCustomer(token: string, id: string) {
   await request<null>(`/api/v1/customers/${id}`, { method: 'DELETE', token })
+}
+
+/** Archives a customer whose subscriptions are all cancelled; history stays intact. */
+export async function archiveCustomer(token: string, id: string) {
+  const { data } = await request<Customer>(`/api/v1/customers/${id}/archive`, { method: 'POST', token })
+  return data
+}
+
+export async function restoreCustomer(token: string, id: string) {
+  const { data } = await request<Customer>(`/api/v1/customers/${id}/restore`, { method: 'POST', token })
+  return data
 }
 
 export interface JSONMap {

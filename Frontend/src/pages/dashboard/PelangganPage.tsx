@@ -18,8 +18,11 @@ import {
   createCustomer,
   updateCustomer,
   deleteCustomer,
+  archiveCustomer,
+  restoreCustomer,
   ApiError,
   type Customer,
+  type CustomerArchiveFilter,
   type CustomerStatus,
 } from '../../lib/api'
 import CustomerFormModal from './CustomerFormModal'
@@ -41,6 +44,7 @@ export default function PelangganPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<CustomerStatus | ''>('')
+  const [archived, setArchived] = useState<CustomerArchiveFilter>('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const loadVersion = useRef(0)
@@ -59,6 +63,7 @@ export default function PelangganPage() {
         limit: PAGE_SIZE,
         search: search || undefined,
         status: status || undefined,
+        archived,
       })
       if (version === loadVersion.current) {
         // Deleting the last item of a page leaves it empty: go back to the last page that has items.
@@ -74,7 +79,7 @@ export default function PelangganPage() {
     } finally {
       if (version === loadVersion.current) setIsLoading(false)
     }
-  }, [token, page, search, status])
+  }, [token, page, search, status, archived])
 
   useEffect(() => {
     loadCustomers()
@@ -121,7 +126,19 @@ export default function PelangganPage() {
     }, 'Gagal menghapus pelanggan.')
   }
 
+  const archiveConfirm = useConfirmAction<Customer>()
+
+  async function confirmArchive() {
+    await archiveConfirm.run(async (customer) => {
+      if (!token) return
+      if (customer.archived_at) await restoreCustomer(token, customer.id)
+      else await archiveCustomer(token, customer.id)
+      await loadCustomers()
+    }, archiveConfirm.target?.archived_at ? 'Gagal memulihkan pelanggan.' : 'Gagal mengarsipkan pelanggan.')
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const archiving = archiveConfirm.target && !archiveConfirm.target.archived_at
 
   if (!auth) return null
 
@@ -152,8 +169,18 @@ export default function PelangganPage() {
             <option value="inactive">Tidak aktif</option>
           </Select>
         </div>
+        <div className="w-full sm:w-48">
+          <Select label="Tampilkan arsip" hideLabel value={archived} onChange={(event) => { setArchived(event.target.value as CustomerArchiveFilter); setPage(1) }}>
+            <option value="">Tidak diarsipkan</option>
+            <option value="only">Diarsipkan</option>
+          </Select>
+        </div>
       </div>
-      <p className="mb-4 text-[13px] text-body">Calon pelanggan belum memiliki langganan aktif. Trial ditampilkan terpisah dan belum termasuk MRR.</p>
+      <p className="mb-4 text-[13px] text-body">
+        {archived === 'only'
+          ? 'Pelanggan arsip tidak muncul di daftar dan pilihan pelanggan, dan tidak bisa dibuatkan langganan baru. Riwayat invoice dan pembayarannya tetap tersimpan.'
+          : 'Calon pelanggan belum memiliki langganan aktif. Trial ditampilkan terpisah dan belum termasuk MRR.'}
+      </p>
 
       <ErrorMessage message={error} className="mb-4" />
 
@@ -162,8 +189,10 @@ export default function PelangganPage() {
         rowCount={customers.length}
         minWidth={640}
         columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Kontak' }, { label: 'Status' }, { label: 'Terdaftar' }, { label: 'Aksi', hidden: true }]}
-        empty={search || status
-          ? <EmptyState title="Tidak ada pelanggan yang cocok" description="Ubah kata kunci pencarian atau filter status." />
+        empty={archived === 'only' && !search && !status
+          ? <EmptyState title="Belum ada pelanggan yang diarsipkan" />
+          : search || status || archived
+          ? <EmptyState title="Tidak ada pelanggan yang cocok" description="Ubah kata kunci pencarian atau filter." />
           : <EmptyState icon={Users} title="Belum ada pelanggan" action={<TextButton onClick={openCreateModal}>Tambah pelanggan pertama</TextButton>} />}
       >
         {customers.map((customer) => {
@@ -173,10 +202,15 @@ export default function PelangganPage() {
               <td className={`${tableCell} font-medium text-ink`}>{customer.name}</td>
               <td className={`${tableCell} text-body`}>{customer.email || '—'}</td>
               <td className={`${tableCell} text-body`}>{customer.contact || '—'}</td>
-              <td className={tableCell}><StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp></td>
+              <td className={tableCell}>
+                {customer.archived_at
+                  ? <StatusStamp tone="muted">Diarsipkan</StatusStamp>
+                  : <StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp>}
+              </td>
               <td className={`${tableCell} text-body`}>{new Date(customer.created_at).toLocaleDateString('id-ID')}</td>
               <td className={`${tableCell} whitespace-nowrap text-right`}>
                 <TextButton onClick={() => openEditModal(customer)} className="mr-3">Edit</TextButton>
+                <TextButton onClick={() => archiveConfirm.ask(customer)} className="mr-3">{customer.archived_at ? 'Pulihkan' : 'Arsipkan'}</TextButton>
                 <TextButton tone="danger" onClick={() => handleDelete(customer)}>Hapus</TextButton>
               </td>
             </tr>
@@ -197,10 +231,23 @@ export default function PelangganPage() {
         onClose={deleteConfirm.close}
         onConfirm={() => { void confirmDelete() }}
         title="Hapus pelanggan?"
-        description={<>Pelanggan <strong className="text-ink">{deleteConfirm.target?.name}</strong> akan dihapus. Semua langganan dan metode pembayaran tersimpan milik pelanggan ini ikut terhapus. Tindakan ini tidak bisa dibatalkan.</>}
+        description={<>Pelanggan <strong className="text-ink">{deleteConfirm.target?.name}</strong> akan dihapus permanen, termasuk metode pembayaran tersimpannya. Hanya pelanggan tanpa riwayat langganan yang bisa dihapus; pelanggan yang punya riwayat cukup diarsipkan. Tindakan ini tidak bisa dibatalkan.</>}
         confirmLabel="Hapus"
         busy={deleteConfirm.busy}
         error={deleteConfirm.error}
+      />
+      <ConfirmDialog
+        open={archiveConfirm.open}
+        onClose={archiveConfirm.close}
+        onConfirm={() => { void confirmArchive() }}
+        tone="primary"
+        title={archiving ? 'Arsipkan pelanggan?' : 'Pulihkan pelanggan?'}
+        description={archiving
+          ? <>Pelanggan <strong className="text-ink">{archiveConfirm.target?.name}</strong> akan disembunyikan dari daftar dan pilihan pelanggan, dan tidak bisa dibuatkan langganan baru. Riwayat langganan, invoice, dan pembayarannya tetap tersimpan. Anda bisa memulihkannya kapan saja.</>
+          : <>Pelanggan <strong className="text-ink">{archiveConfirm.target?.name}</strong> akan muncul lagi di daftar dan bisa dibuatkan langganan baru.</>}
+        confirmLabel={archiving ? 'Arsipkan' : 'Pulihkan'}
+        busy={archiveConfirm.busy}
+        error={archiveConfirm.error}
       />
     </div>
   )

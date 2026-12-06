@@ -6,6 +6,7 @@ import (
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
+	customerrepo "pay-langgan/internal/repositories/customer"
 	"pay-langgan/internal/services/subscription"
 	"pay-langgan/internal/utils"
 
@@ -75,6 +76,9 @@ func (h *SubscriptionHandler) Create(c echo.Context) error {
 	if err != nil {
 		if errors.Is(err, models.ErrCouponUnusable) {
 			return utils.BadRequest(c, err.Error())
+		}
+		if errors.Is(err, customerrepo.ErrArchived) {
+			return utils.Conflict(c, "Pelanggan ini diarsipkan. Pulihkan pelanggan dulu sebelum membuat langganan baru.")
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, "customer_id and plan_id are required")

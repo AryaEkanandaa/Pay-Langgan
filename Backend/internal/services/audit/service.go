@@ -13,6 +13,7 @@ import (
 // Actions lists every action the activity page can filter on.
 var Actions = map[string]bool{
 	"create_customer": true, "update_customer": true, "delete_customer": true,
+	"archive_customer": true, "restore_customer": true,
 	"create_subscription": true, "cancel_subscription": true, "pause_subscription": true, "resume_subscription": true,
 	"add_subscription_add_on": true, "remove_subscription_add_on": true,
 	"apply_subscription_coupon": true, "remove_subscription_coupon": true,

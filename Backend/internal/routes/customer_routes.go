@@ -16,4 +16,6 @@ func registerCustomerRoutes(g *echo.Group, h *AllHandlers) {
 	g.POST("/customers", h.Customer.Create, write...)
 	g.PUT("/customers/:id", h.Customer.Update, write...)
 	g.DELETE("/customers/:id", h.Customer.Delete, write...)
+	g.POST("/customers/:id/archive", h.Customer.Archive, write...)
+	g.POST("/customers/:id/restore", h.Customer.Restore, write...)
 }

@@ -175,7 +175,7 @@ func TestPlatformAdminPostgres(t *testing.T) {
 			}
 		}
 		// The business dashboard services run unchanged on this pool.
-		if _, _, err = customersvc.NewCustomerService(customerrepo.NewCustomerRepository(db)).GetAll(bizOne, 1, 20, ""); err != nil {
+		if _, _, err = customersvc.NewCustomerService(customerrepo.NewCustomerRepository(db)).GetAll(bizOne, 1, 20, customerrepo.ListFilter{Archived: customerrepo.ArchivedAll}); err != nil {
 			t.Fatal("customers:", err)
 		}
 		if _, _, err = subscriptionrepo.NewSubscriptionRepository(db).FindAllByBusinessID(bizOne, 1, 20, "", ""); err != nil {

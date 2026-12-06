@@ -21,6 +21,11 @@ describe('activity sentences', () => {
     expect(activityDescription(entry('update_payment_gateway', { provider: 'xendit', environment: 'sandbox' }))).toBe('menghubungkan payment gateway Xendit (Sandbox)')
     expect(activityActor(entry('create_customer', {}, {}, null))).toBe('Sistem')
     expect(activityGroupOf('delete_plan')).toBe('catalog')
+    expect(activityDescription(entry('archive_customer', { name: 'Budi' }))).toBe('mengarsipkan pelanggan Budi')
+    expect(activityDescription(entry('restore_customer', { name: 'Budi' }))).toBe('memulihkan pelanggan Budi dari arsip')
+    const restored = entry('restore_customer', { name: 'Budi', source: 'checkout' }, {}, null)
+    expect(`${activityActor(restored)} ${activityDescription(restored)}`).toBe('Sistem memulihkan pelanggan Budi dari arsip karena membeli lagi lewat checkout')
+    expect(activityGroupOf('archive_customer')).toBe('customer')
   })
 
   it('describes email, autopay, renewal and logo actions', () => {

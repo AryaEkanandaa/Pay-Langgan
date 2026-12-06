@@ -31,7 +31,7 @@ func TestCustomerLifecyclePostgres(t *testing.T) {
 	repo := customerrepo.NewCustomerRepository(db)
 	svc := customer.NewCustomerService(repo)
 	for status, count := range map[string]int{"": 5, "active": 1, "trial": 1, "prospect": 2, "inactive": 1} {
-		items, total, err := svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 10, "", status)
+		items, total, err := svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 10, customerrepo.ListFilter{Search: "", Status: status})
 		if err != nil || total != count || len(items) != count {
 			t.Fatalf("filter %q: total=%d items=%d err=%v", status, total, len(items), err)
 		}
@@ -41,11 +41,11 @@ func TestCustomerLifecyclePostgres(t *testing.T) {
 			}
 		}
 	}
-	items, total, err := svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 1, "example.com", "prospect")
+	items, total, err := svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 1, customerrepo.ListFilter{Search: "example.com", Status: "prospect"})
 	if err != nil || total != 2 || len(items) != 1 {
 		t.Fatal("filtered pagination", total, len(items), err)
 	}
-	if _, _, err := svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 10, "", "invalid"); !errors.Is(err, utils.ErrBadRequest) {
+	if _, _, err := svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 10, customerrepo.ListFilter{Search: "", Status: "invalid"}); !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatal("invalid filter accepted", err)
 	}
 	invoiceRepo := billingrepo.NewInvoiceRepository(db)
@@ -86,7 +86,7 @@ func TestCustomerLifecyclePostgres(t *testing.T) {
 	if _, err := db.Exec(`UPDATE subscriptions SET status='active' WHERE id='00000000-0000-4000-8000-000000000002'; UPDATE invoices SET status='paid' WHERE id='00000000-0000-4000-8000-000000000002'`); err != nil {
 		t.Fatal(err)
 	}
-	items, total, err = svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 10, "pending@example.com", "active")
+	items, total, err = svc.GetAll("b4e3c702-c7fa-595f-a950-3a764254372b", 1, 10, customerrepo.ListFilter{Search: "pending@example.com", Status: "active"})
 	if err != nil || total != 1 || len(items) != 1 {
 		t.Fatal("paid customer did not become active", total, err)
 	}

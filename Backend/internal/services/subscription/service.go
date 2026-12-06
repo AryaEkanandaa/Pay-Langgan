@@ -106,6 +106,9 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 	if cust == nil {
 		return nil, utils.ErrNotFound
 	}
+	if cust.ArchivedAt != nil {
+		return nil, customer.ErrArchived
+	}
 
 	plan, err := s.planRepo.FindByIDAndBusinessID(req.PlanID, businessID)
 	if err != nil {
@@ -147,6 +150,16 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 		return nil, fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback()
+
+	// The share lock makes a concurrent archive wait for this subscription and
+	// then refuse, and catches an archive that committed after the check above.
+	var archived bool
+	if err := tx.Get(&archived, `SELECT archived_at IS NOT NULL FROM customers WHERE id = $1 AND business_id = $2 FOR SHARE`, req.CustomerID, businessID); err != nil {
+		return nil, fmt.Errorf("lock customer: %w", err)
+	}
+	if archived {
+		return nil, customer.ErrArchived
+	}
 
 	if err := s.subRepo.Create(tx, sub); err != nil {
 		return nil, fmt.Errorf("create subscription: %w", err)
