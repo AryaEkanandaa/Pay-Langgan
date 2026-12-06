@@ -110,3 +110,23 @@ func TestSchedulerStopsWhileWaiting(t *testing.T) {
 		}
 	})
 }
+
+func TestSchedulerFixedCutoff(t *testing.T) {
+	cutoff := time.Date(2026, 3, 1, 0, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	var got time.Time
+	runner := runnerFunc(func(_ context.Context, at time.Time, _ int) (RenewalResult, error) {
+		got = at
+		return RenewalResult{}, nil
+	})
+	scheduler, err := NewScheduler(runner, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), time.Minute, time.Minute, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduler.SetCutoff(cutoff)
+	if _, err := scheduler.Job().Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(cutoff) || got.Location() != time.UTC {
+		t.Fatalf("cutoff = %v, want %v in UTC", got, cutoff)
+	}
+}

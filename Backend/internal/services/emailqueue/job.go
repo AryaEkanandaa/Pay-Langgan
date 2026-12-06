@@ -28,6 +28,10 @@ type Queues struct {
 	// Locker, when set, lets only one replica queue reminders at a time. The
 	// queues themselves are claimed with SKIP LOCKED and need no lock.
 	Locker worker.Locker
+	// Interval and Timeout override the polling delay and the bound on one
+	// pass over all queues; zero keeps the defaults below.
+	Interval time.Duration
+	Timeout  time.Duration
 }
 
 const (
@@ -47,9 +51,16 @@ func (q Queues) Job() worker.Job {
 	if now == nil {
 		now = time.Now
 	}
+	interval, timeout := pollInterval, runTimeout
+	if q.Interval > 0 {
+		interval = q.Interval
+	}
+	if q.Timeout > 0 {
+		timeout = q.Timeout
+	}
 	var mu sync.Mutex
 	var lastReminders time.Time
-	return worker.Job{Name: "email", Interval: pollInterval, Timeout: runTimeout, Quiet: true, Jitter: true,
+	return worker.Job{Name: "email", Interval: interval, Timeout: timeout, Quiet: true, Jitter: true,
 		Run: func(ctx context.Context) ([]any, error) {
 			if q.Config.EmailDeliveryMode == "disabled" {
 				return nil, worker.ErrIdle

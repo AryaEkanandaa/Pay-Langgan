@@ -2,6 +2,8 @@
 # Build:  docker build -t paylanggan-backend .        (from the Backend folder)
 # Run:    docker run --env-file .env -p 8080:8080 paylanggan-backend
 # Worker: docker run --env-file .env paylanggan-backend /app/worker
+#         (all jobs; split with e.g. /app/worker -jobs=email and /app/worker -jobs=renewal,payments,platform)
+# payments, platform-worker, billing and email-worker are deprecated wrappers kept for one release.
 # Migrations are applied separately with `make migrate-up` (goose, ../Migrations).
 
 FROM golang:1.25-alpine AS build

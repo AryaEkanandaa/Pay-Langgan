@@ -30,3 +30,13 @@ func LoadBillingWorker() (BillingWorker, error) {
 	}
 	return cfg, nil
 }
+
+// LoadWorkerMaxOpenConns reads the size of the worker process's single
+// database pool (WORKER_DB_MAX_OPEN_CONNS, default 10).
+func LoadWorkerMaxOpenConns() (int, error) {
+	n, err := strconv.Atoi(getEnv("WORKER_DB_MAX_OPEN_CONNS", "10"))
+	if err != nil || n < 1 || n > 100 {
+		return 0, fmt.Errorf("WORKER_DB_MAX_OPEN_CONNS must be 1..100")
+	}
+	return n, nil
+}

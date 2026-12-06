@@ -19,6 +19,9 @@ type Scheduler struct {
 	interval time.Duration
 	timeout  time.Duration
 	limit    int
+	// cutoff, when set, replaces the run's start time as the renewal cutoff
+	// (operator back-fill with -at).
+	cutoff time.Time
 }
 
 func NewScheduler(runner RenewalRunner, logger *slog.Logger, interval, timeout time.Duration, limit int) (*Scheduler, error) {
@@ -28,11 +31,18 @@ func NewScheduler(runner RenewalRunner, logger *slog.Logger, interval, timeout t
 	return &Scheduler{runner: runner, logger: logger, interval: interval, timeout: timeout, limit: limit}, nil
 }
 
+// SetCutoff makes every run use at as the renewal cutoff instead of the run's
+// start time. Used by one-off runs that bill up to a given moment.
+func (s *Scheduler) SetCutoff(at time.Time) { s.cutoff = at.UTC() }
+
 // Job describes the renewal batch for the shared worker loop. Each run uses
-// its start time as the renewal cutoff.
+// its start time as the renewal cutoff unless SetCutoff fixed one.
 func (s *Scheduler) Job() worker.Job {
 	return worker.Job{Name: "renewal", Interval: s.interval, Timeout: s.timeout, Run: func(ctx context.Context) ([]any, error) {
 		start := time.Now().UTC()
+		if !s.cutoff.IsZero() {
+			start = s.cutoff
+		}
 		result, err := s.runner.Run(ctx, start, s.limit)
 		attrs := []any{"cutoff", start, "invoices_created", result.InvoicesCreated, "legacy_skipped", result.LegacySkipped, "failure_count", len(result.Failures)}
 		for _, failure := range result.Failures {
