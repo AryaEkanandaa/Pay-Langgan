@@ -29,6 +29,26 @@ type TenantPools struct {
 // DefaultTenantPools are used for unset or (outside production) invalid values.
 var DefaultTenantPools = TenantPools{IdleTTL: 10 * time.Minute, Max: 50, HardMax: 100, MaxOpenConns: 3, MaxIdleConns: 2}
 
+// DefaultMidtransTrialAuthAmount (rupiah) is held to verify a Midtrans trial card.
+const DefaultMidtransTrialAuthAmount = 10000
+
+// The hold is cancelled right away, but some banks (BNI, Mandiri) keep it until
+// it expires after 7-8 days, so it must stay small.
+const minMidtransTrialAuthAmount, maxMidtransTrialAuthAmount = 1000, 1000000
+
+func midtransTrialAuthAmountValid(amount int) bool {
+	return amount >= minMidtransTrialAuthAmount && amount <= maxMidtransTrialAuthAmount
+}
+
+// MidtransTrialAuthAmountOrDefault returns the configured amount, or the
+// default for an invalid value (production refuses to start with one).
+func (c *Config) MidtransTrialAuthAmountOrDefault() int64 {
+	if midtransTrialAuthAmountValid(c.MidtransTrialAuthAmount) {
+		return int64(c.MidtransTrialAuthAmount)
+	}
+	return DefaultMidtransTrialAuthAmount
+}
+
 // invalidSetting marks an environment value that could not be read, so
 // Validate can report it instead of silently using the default.
 const invalidSetting = -1

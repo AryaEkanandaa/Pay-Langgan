@@ -50,22 +50,25 @@ type CheckoutLinkResponse struct {
 }
 
 type PublicCheckoutResponse struct {
-	PaymentProvider  string             `json:"payment_provider,omitempty"`
-	BillingCycle     string             `json:"billing_cycle,omitempty"`
-	TrialDays        int                `json:"trial_days,omitempty"`
-	TrialEndsAt      *time.Time         `json:"trial_ends_at,omitempty"`
-	CardRegistration bool               `json:"card_registration,omitempty"`
-	Items            []CheckoutLineItem `json:"items"`
-	InvoiceNumber    string             `json:"invoice_number"`
-	Amount           float64            `json:"amount"`
-	InvoiceStatus    string             `json:"invoice_status"`
-	CheckoutStatus   string             `json:"checkout_status"`
-	CustomerName     string             `json:"customer_name"`
-	CustomerEmail    *string            `json:"customer_email,omitempty"`
-	CustomerMobile   *string            `json:"customer_mobile,omitempty"`
-	BusinessName     string             `json:"business_name"`
-	PlanName         string             `json:"plan_name"`
-	ExpiresAt        time.Time          `json:"expires_at"`
+	PaymentProvider  string     `json:"payment_provider,omitempty"`
+	BillingCycle     string     `json:"billing_cycle,omitempty"`
+	TrialDays        int        `json:"trial_days,omitempty"`
+	TrialEndsAt      *time.Time `json:"trial_ends_at,omitempty"`
+	CardRegistration bool       `json:"card_registration,omitempty"`
+	// TrialCardAuthorization is the state of the latest Midtrans card
+	// verification of a trial: pending, verifying or failed.
+	TrialCardAuthorization string             `json:"trial_card_authorization,omitempty"`
+	Items                  []CheckoutLineItem `json:"items"`
+	InvoiceNumber          string             `json:"invoice_number"`
+	Amount                 float64            `json:"amount"`
+	InvoiceStatus          string             `json:"invoice_status"`
+	CheckoutStatus         string             `json:"checkout_status"`
+	CustomerName           string             `json:"customer_name"`
+	CustomerEmail          *string            `json:"customer_email,omitempty"`
+	CustomerMobile         *string            `json:"customer_mobile,omitempty"`
+	BusinessName           string             `json:"business_name"`
+	PlanName               string             `json:"plan_name"`
+	ExpiresAt              time.Time          `json:"expires_at"`
 }
 
 type CheckoutLineItem struct {
@@ -84,19 +87,22 @@ type StartCheckoutRequest struct {
 }
 
 type StartCheckoutResponse struct {
-	CardRegistration  bool      `json:"card_registration,omitempty"`
-	ClientKey         string    `json:"client_key,omitempty"`
-	Environment       string    `json:"environment,omitempty"`
-	AuthenticationURL string    `json:"authentication_url,omitempty"`
-	Provider          string    `json:"provider"`
-	PaymentSessionID  string    `json:"payment_session_id"`
-	Mode              string    `json:"mode"`
-	ComponentsSDKKey  string    `json:"components_sdk_key"`
-	SnapToken         string    `json:"snap_token,omitempty"`
-	SnapClientKey     string    `json:"snap_client_key,omitempty"`
-	SnapScriptURL     string    `json:"snap_script_url,omitempty"`
-	ExpiresAt         time.Time `json:"expires_at"`
-	Status            string    `json:"status"`
+	CardRegistration bool `json:"card_registration,omitempty"`
+	// VerificationAmount is held (and cancelled at once) to verify a Midtrans
+	// trial card.
+	VerificationAmount int64     `json:"verification_amount,omitempty"`
+	ClientKey          string    `json:"client_key,omitempty"`
+	Environment        string    `json:"environment,omitempty"`
+	AuthenticationURL  string    `json:"authentication_url,omitempty"`
+	Provider           string    `json:"provider"`
+	PaymentSessionID   string    `json:"payment_session_id"`
+	Mode               string    `json:"mode"`
+	ComponentsSDKKey   string    `json:"components_sdk_key"`
+	SnapToken          string    `json:"snap_token,omitempty"`
+	SnapClientKey      string    `json:"snap_client_key,omitempty"`
+	SnapScriptURL      string    `json:"snap_script_url,omitempty"`
+	ExpiresAt          time.Time `json:"expires_at"`
+	Status             string    `json:"status"`
 }
 
 // Raw card details must never be sent to this endpoint.

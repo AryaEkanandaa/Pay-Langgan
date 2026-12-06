@@ -11,7 +11,7 @@ import CheckoutOptions from '../components/payment/CheckoutOptions'
 import CheckoutScrollArea from '../components/payment/CheckoutScrollArea'
 import MidtransCardForm from '../components/payment/MidtransCardForm'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
-import { ApiError, getPublicCheckout, cancelPublicCheckout, verifyMidtransCard, startPublicCheckout, getEmbedPlan, createEmbedCheckout, type PublicCheckout, type StartedCheckout, type EmbedPlanPreview, type EmbedCheckoutOrder, type CheckoutAddOnSelection } from '../lib/api'
+import { ApiError, getPublicCheckout, cancelPublicCheckout, verifyMidtransCard, verifyMidtransTrialCard, startPublicCheckout, getEmbedPlan, createEmbedCheckout, type PublicCheckout, type StartedCheckout, type EmbedPlanPreview, type EmbedCheckoutOrder, type CheckoutAddOnSelection } from '../lib/api'
 import { formatCurrency } from '../lib/format'
 import { buttonClass } from '../components/ui/buttonStyles'
 import ErrorMessage from '../components/ui/ErrorMessage'
@@ -329,17 +329,23 @@ export default function CheckoutPage() {
   }, [token, session, isVerifying, checkout?.invoice_status, checkout?.checkout_status, trialComplete, verificationDelayed])
 
   useEffect(() => {
-    if (session?.card_registration || !isVerifying || session?.provider !== 'midtrans' || session.mode !== 'CORE' || checkout?.invoice_status === 'paid' || checkout?.checkout_status === 'expired') return
+    if (!isVerifying || session?.provider !== 'midtrans' || session.mode !== 'CORE' || checkout?.invoice_status === 'paid' || checkout?.checkout_status === 'expired' || trialComplete) return
     let active = true
     let timer: number | undefined
     let attempts = 0
     const verify = async () => {
       attempts += 1
       try {
-        const latest = await verifyMidtransCard(token)
+        // The backend asks Midtrans for the outcome; the browser never reports it.
+        const latest = session.card_registration ? await verifyMidtransTrialCard(token) : await verifyMidtransCard(token)
         if (!active) return
         setCheckout(latest)
-        if (latest.invoice_status === 'paid' || latest.checkout_status === 'expired' || latest.checkout_status === 'failed') return
+        if (latest.trial_card_authorization === 'failed') {
+          setIsVerifying(false)
+          setError('Kartu tidak dapat diverifikasi. Gunakan kartu lain. Dana yang sempat ditahan dibatalkan otomatis.')
+          return
+        }
+        if (latest.invoice_status === 'paid' || latest.checkout_status === 'expired' || latest.checkout_status === 'failed' || latest.checkout_status === 'completed') return
       } catch {
         // Keep database polling and the worker as fallback during network errors.
       }
@@ -347,7 +353,7 @@ export default function CheckoutPage() {
     }
     void verify()
     return () => { active = false; window.clearTimeout(timer) }
-  }, [token, session?.provider, session?.mode, session?.card_registration, isVerifying, checkout?.invoice_status, checkout?.checkout_status])
+  }, [token, session?.provider, session?.mode, session?.card_registration, isVerifying, checkout?.invoice_status, checkout?.checkout_status, trialComplete])
 
   async function handleStart(event: FormEvent) {
     event.preventDefault()

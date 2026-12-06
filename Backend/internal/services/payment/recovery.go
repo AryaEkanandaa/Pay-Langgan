@@ -19,6 +19,9 @@ type MaintenanceResult struct {
 	SessionsChecked   int `json:"sessions_checked"`
 	ReviewRequired    int `json:"review_required"`
 	Failures          int `json:"failures"`
+	// TrialCancelReview counts Midtrans trial card authorizations whose cancel
+	// did not go through after repeated attempts (cancel_status 'review').
+	TrialCancelReview int `json:"trial_cancel_review"`
 }
 
 // RunMaintenance reserves bounded batches. A lease makes work recoverable after
@@ -29,6 +32,9 @@ func (s *CheckoutService) RunMaintenance(ctx context.Context, limit int) (Mainte
 		return result, fmt.Errorf("payment batch limit must be 1..1000")
 	}
 	result.Failures += s.reconcileOpenTrialCards(ctx, limit)
+	if err := s.runTrialAuthorizationMaintenance(ctx, limit, &result); err != nil {
+		return result, err
+	}
 	if err := s.releaseExpiredTrialCards(ctx, s.db, limit); err != nil {
 		return result, err
 	}

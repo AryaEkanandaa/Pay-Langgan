@@ -54,6 +54,9 @@ func (c *Config) Validate() (warnings []string, err error) {
 		}
 	}
 	problems = append(problems, c.TenantPools.problems()...)
+	if !midtransTrialAuthAmountValid(c.MidtransTrialAuthAmount) {
+		problems = append(problems, fmt.Sprintf("MIDTRANS_TRIAL_AUTH_AMOUNT must be a whole number of rupiah between %d and %d", minMidtransTrialAuthAmount, maxMidtransTrialAuthAmount))
+	}
 	if _, proxyErr := utils.ParseTrustedProxies(c.TrustedProxies); proxyErr != nil {
 		problems = append(problems, proxyErr.Error())
 	}

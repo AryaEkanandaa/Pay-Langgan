@@ -131,6 +131,23 @@ func (s *CheckoutService) getTrialCard(ctx context.Context, token string) (*mode
 	if r.Status != "completed" && r.Status != "cancelled" && !r.Expires.After(time.Now()) {
 		r.Status = "expired"
 	}
+	authorization := ""
+	if r.Provider == "midtrans" && r.Status == "active" {
+		latest, e := s.latestTrialAuthorization(ctx, r)
+		if e != nil {
+			return nil, e
+		}
+		if latest != nil {
+			switch latest.Status {
+			case "charging", "pending":
+				authorization = "pending"
+			case "authorized":
+				authorization = "verifying"
+			case "failed":
+				authorization = "failed"
+			}
+		}
+	}
 	var snapshot []models.SubscriptionPreviewItem
 	if err = json.Unmarshal(r.Items, &snapshot); err != nil {
 		return nil, err
@@ -139,7 +156,7 @@ func (s *CheckoutService) getTrialCard(ctx context.Context, token string) (*mode
 	for _, item := range snapshot {
 		items = append(items, models.CheckoutLineItem{Type: item.Type, Description: item.Name, Quantity: item.Quantity, Subtotal: item.Subtotal})
 	}
-	return &models.PublicCheckoutResponse{CardRegistration: true, PaymentProvider: r.Provider, BillingCycle: r.Cycle, TrialDays: r.Days, TrialEndsAt: r.EndsAt, Items: items, Amount: r.Amount, InvoiceStatus: "not_issued", CheckoutStatus: r.Status, CustomerName: r.Name, CustomerEmail: &r.Email, CustomerMobile: &r.Mobile, BusinessName: r.Business, PlanName: r.Plan, ExpiresAt: r.Expires}, nil
+	return &models.PublicCheckoutResponse{CardRegistration: true, PaymentProvider: r.Provider, BillingCycle: r.Cycle, TrialDays: r.Days, TrialEndsAt: r.EndsAt, Items: items, Amount: r.Amount, InvoiceStatus: "not_issued", CheckoutStatus: r.Status, TrialCardAuthorization: authorization, CustomerName: r.Name, CustomerEmail: &r.Email, CustomerMobile: &r.Mobile, BusinessName: r.Business, PlanName: r.Plan, ExpiresAt: r.Expires}, nil
 }
 
 func (s *CheckoutService) startTrialCard(ctx context.Context, token string, req models.StartCheckoutRequest) (*models.StartCheckoutResponse, error) {
@@ -179,7 +196,7 @@ func (s *CheckoutService) startTrialCard(ctx context.Context, token string, req 
 		if n, _ := result.RowsAffected(); n != 1 {
 			return nil, utils.ErrConflict
 		}
-		return &models.StartCheckoutResponse{CardRegistration: true, Provider: "midtrans", Mode: "CORE", ClientKey: gateway.Config.MidtransClientKey, Environment: gateway.Config.Environment, ExpiresAt: r.Expires, Status: "active"}, nil
+		return &models.StartCheckoutResponse{CardRegistration: true, VerificationAmount: s.midtransTrialAmount(), Provider: "midtrans", Mode: "CORE", ClientKey: gateway.Config.MidtransClientKey, Environment: gateway.Config.Environment, ExpiresAt: r.Expires, Status: "active"}, nil
 	}
 	if r.Status == "creating" {
 		// Xendit's request has a 15-second client timeout. A creating row older
@@ -351,36 +368,7 @@ func (s *CheckoutService) trialCardWebhook(ctx context.Context, businessID strin
 	return false, s.reconcileTrialCard(ctx, &r, event.Data.PaymentSessionID)
 }
 
-type MidtransTrialRegistration struct {
-	SavedTokenID  string `json:"saved_token_id"`
-	TransactionID string `json:"transaction_id"`
-}
-
 var midtransSavedToken = regexp.MustCompile(`^[A-Za-z0-9_-]{16,256}$`)
-var midtransRegistrationID = regexp.MustCompile(`^[a-fA-F0-9-]{32,36}$`)
-
-func (s *CheckoutService) RegisterMidtransTrialCard(ctx context.Context, token string, req MidtransTrialRegistration) (*models.PublicCheckoutResponse, error) {
-	if !midtransSavedToken.MatchString(req.SavedTokenID) || !strings.ContainsAny(req.SavedTokenID, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-") || !midtransRegistrationID.MatchString(req.TransactionID) {
-		return nil, utils.ErrBadRequest
-	}
-	r, err := s.trialRecord(ctx, token)
-	if err != nil {
-		return nil, err
-	}
-	if r.Provider != "midtrans" {
-		return nil, utils.ErrConflict
-	}
-	if _, err = s.checkTrialAccount(ctx, r); err != nil {
-		return nil, err
-	}
-	// Register Card returns a reusable token via the browser SDK, not a signed
-	// payment/3DS proof. Store the assurance as 'registered', never 'verified'.
-	// Actual charging must use merchant-authenticated APIs and validate their result.
-	if err = s.completeTrialCard(ctx, r, req.SavedTokenID, "registered", req.TransactionID); err != nil {
-		return nil, err
-	}
-	return s.getTrialCard(ctx, token)
-}
 
 func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRecord, savedToken, level, sessionID string) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
@@ -406,8 +394,20 @@ func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRec
 	if r.Cycle != "monthly" && r.Cycle != "yearly" || r.Amount < 5000 || r.Amount > 200000000 || r.Amount != float64(int64(r.Amount)) {
 		return fmt.Errorf("trial cannot be enrolled for automatic debit")
 	}
-	if r.Provider == "xendit" && level != "provider_confirmed" || r.Provider == "midtrans" && level != "registered" {
+	if level != "provider_confirmed" {
 		return fmt.Errorf("trial card registration status is invalid for %s", r.Provider)
+	}
+	if r.Provider == "midtrans" {
+		// The token must belong to an authorization verified with the server
+		// key for this session (midtrans_trial_authorization.go).
+		var verified bool
+		if err = tx.GetContext(ctx, &verified, `SELECT EXISTS(SELECT 1 FROM trial_card_authorizations WHERE trial_card_session_id=$1
+ AND business_id=$2 AND order_id=$3 AND status='authorized' AND saved_token_id=$4)`, r.ID, r.BusinessID, sessionID, savedToken); err != nil {
+			return err
+		}
+		if !verified {
+			return fmt.Errorf("Midtrans trial card token was not verified")
+		}
 	}
 	now := time.Now().UTC()
 	end := now.AddDate(0, 0, r.Days)

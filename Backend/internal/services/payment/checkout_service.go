@@ -43,6 +43,8 @@ type CheckoutService struct {
 	autopayEnabled      bool
 	businessGateways    businessGatewayResolver
 	midtransCardFactory func(*BusinessGatewayRuntime) MidtransCardProvider
+	// trialAuthAmount is held on a Midtrans trial card to verify it.
+	trialAuthAmount int64
 	// linkSecret signs trial card links (publiclink); see SetPublicLinkSecret.
 	linkSecret string
 }
@@ -619,6 +621,9 @@ func (s *CheckoutService) processBusinessMidtransWebhook(ctx context.Context, ga
 	if event.MerchantID != gateway.Config.MidtransMerchantID || !provider.VerifyMidtransNotificationSignature(
 		event.OrderID, event.StatusCode, event.GrossAmount, gateway.Config.MidtransServerKey, event.SignatureKey) {
 		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
+	}
+	if strings.HasPrefix(event.OrderID, trialAuthPrefix) {
+		return s.trialAuthorizationNotification(ctx, gateway, event, payload)
 	}
 	return s.applyMidtransNotification(ctx, gateway, event)
 }

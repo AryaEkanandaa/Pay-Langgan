@@ -66,6 +66,9 @@ type Config struct {
 	MidtransClientKey string
 	MidtransBaseURL   string
 	MidtransMock      bool
+	// MidtransTrialAuthAmount is held on a card (and cancelled at once) to
+	// verify it for a Midtrans trial. See MidtransTrialAuthAmountOrDefault.
+	MidtransTrialAuthAmount int
 
 	PaymentCredentialEncryptionKey string
 
@@ -142,6 +145,7 @@ func Load() *Config {
 		MidtransClientKey:              getEnv("MIDTRANS_CLIENT_KEY", ""),
 		MidtransBaseURL:                getEnv("MIDTRANS_BASE_URL", "https://api.sandbox.midtrans.com"),
 		MidtransMock:                   getBool("MIDTRANS_MOCK", true),
+		MidtransTrialAuthAmount:        strictInt("MIDTRANS_TRIAL_AUTH_AMOUNT", DefaultMidtransTrialAuthAmount),
 		PaymentCredentialEncryptionKey: getEnv("PAYMENT_CREDENTIAL_ENCRYPTION_KEY", ""),
 
 		XenditSecretKey:     getEnv("XENDIT_SECRET_KEY", ""),

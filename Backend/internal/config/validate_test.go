@@ -14,8 +14,9 @@ func validProductionConfig() *Config {
 		AppPublicURL: "https://app.example.com", APIPublicURL: "https://api.example.com",
 		EmailDeliveryMode: "smtp", EmailRendererURL: "http://127.0.0.1:3101", DBHost: "localhost", DBSSLMode: "disable",
 		AssetStorage: "s3", S3Endpoint: "s3.example.com", S3Bucket: "assets", S3AccessKeyID: "a", S3SecretAccessKey: "s",
-		PublicAssetURL: "https://assets.example.com",
-		TenantPools:    DefaultTenantPools,
+		PublicAssetURL:          "https://assets.example.com",
+		TenantPools:             DefaultTenantPools,
+		MidtransTrialAuthAmount: DefaultMidtransTrialAuthAmount,
 	}
 }
 
@@ -80,5 +81,27 @@ func TestValidateRejectsPaymentMocksInProduction(t *testing.T) {
 		if warnings, err := cfg.Validate(); err != nil || !strings.Contains(strings.Join(warnings, ";"), mock) {
 			t.Fatalf("%s=true outside production: %v %v", mock, warnings, err)
 		}
+	}
+}
+
+func TestValidateMidtransTrialAuthAmount(t *testing.T) {
+	for _, amount := range []int{invalidSetting, 0, 999, 1000001} {
+		cfg := validProductionConfig()
+		cfg.MidtransTrialAuthAmount = amount
+		if _, err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "MIDTRANS_TRIAL_AUTH_AMOUNT") {
+			t.Fatalf("amount %d accepted: %v", amount, err)
+		}
+		if cfg.MidtransTrialAuthAmountOrDefault() != DefaultMidtransTrialAuthAmount {
+			t.Fatalf("amount %d did not fall back to the default", amount)
+		}
+	}
+	cfg := validProductionConfig()
+	cfg.MidtransTrialAuthAmount = 5000
+	if _, err := cfg.Validate(); err != nil || cfg.MidtransTrialAuthAmountOrDefault() != 5000 {
+		t.Fatalf("valid amount refused: %v", err)
+	}
+	t.Setenv("MIDTRANS_TRIAL_AUTH_AMOUNT", "10rb")
+	if Load().MidtransTrialAuthAmount != invalidSetting {
+		t.Fatal("unreadable amount not reported")
 	}
 }

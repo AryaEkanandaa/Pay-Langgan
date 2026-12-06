@@ -8,11 +8,11 @@ import (
 func TestRedactURIHidesTokens(t *testing.T) {
 	token := strings.Repeat("A", 43)
 	cases := map[string]string{
-		"/api/v1/checkout/" + token:                              "/api/v1/checkout/REDACTED",
-		"/api/v1/checkout/trial_" + token + "/card-registration": "/api/v1/checkout/REDACTED/card-registration",
-		"/api/v1/invoice-emails/" + token + "/download":          "/api/v1/invoice-emails/REDACTED/download",
-		"/api/v1/email-unsubscribe/short":                        "/api/v1/email-unsubscribe/REDACTED",
-		"/api/v1/webhooks/business-gateways/hook-id":             "/api/v1/webhooks/business-gateways/REDACTED",
+		"/api/v1/checkout/" + token:                               "/api/v1/checkout/REDACTED",
+		"/api/v1/checkout/trial_" + token + "/card-authorization": "/api/v1/checkout/REDACTED/card-authorization",
+		"/api/v1/invoice-emails/" + token + "/download":           "/api/v1/invoice-emails/REDACTED/download",
+		"/api/v1/email-unsubscribe/short":                         "/api/v1/email-unsubscribe/REDACTED",
+		"/api/v1/webhooks/business-gateways/hook-id":              "/api/v1/webhooks/business-gateways/REDACTED",
 		// A long generated segment on a route added later.
 		"/api/v1/new-route/" + token: "/api/v1/new-route/REDACTED",
 		"/somewhere/trial_x":         "/somewhere/REDACTED",

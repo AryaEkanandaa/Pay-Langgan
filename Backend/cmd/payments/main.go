@@ -63,6 +63,7 @@ func run() error {
 		return err
 	}
 	checkout.SetBusinessGatewayResolver(service.NewBusinessGatewayService(db, cfg.PaymentCredentialEncryptionKey, cfg.APIPublicURL))
+	checkout.SetMidtransTrialAuthAmount(cfg.MidtransTrialAuthAmountOrDefault())
 	checkout.EnableAutopay(cfg.AutopayEnabled)
 	if *once || *retryEvent != "" || *recoverCheckout != "" || *recoverAutopay != "" {
 		ctx, cancel := context.WithTimeout(ctx, *timeout)

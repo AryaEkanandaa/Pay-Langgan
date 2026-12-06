@@ -829,6 +829,8 @@ export interface PublicCheckout {
   amount: number
   invoice_status: InvoiceStatus | 'not_issued'
   checkout_status: 'created' | 'creating' | 'active' | 'completed' | 'expired' | 'failed' | 'cancelled'
+  /** Latest Midtrans trial card verification attempt. */
+  trial_card_authorization?: 'pending' | 'verifying' | 'failed'
   customer_name: string
   customer_email?: string
   customer_mobile?: string
@@ -847,6 +849,8 @@ export interface StartCheckoutPayload {
 
 export interface StartedCheckout {
 	card_registration?: boolean
+  /** Rupiah held (and cancelled at once) to verify a Midtrans trial card. */
+  verification_amount?: number
   provider: 'xendit' | 'midtrans'
   payment_session_id: string
   mode: 'COMPONENTS' | 'SNAP' | 'CORE'
@@ -879,8 +883,17 @@ export async function cancelPublicCheckout(token: string) {
   return data
 }
 
-export async function registerMidtransTrialCard(token: string, receipt: { saved_token_id: string; transaction_id: string }) {
-  const { data } = await request<PublicCheckout>(`/api/v1/checkout/${token}/card-registration`, { method: 'POST', body: receipt })
+// Trial card verification: the backend holds a small amount on the card and
+// cancels it. Only the single-use card token from getCardToken is sent.
+export async function authorizeMidtransTrialCard(token: string, cardToken: string) {
+  const { data } = await request<{ authentication_url?: string; status: 'pending' | 'verifying' | 'completed' }>(`/api/v1/checkout/${token}/card-authorization`, {
+    method: 'POST', body: { token_id: cardToken },
+  })
+  return data
+}
+
+export async function verifyMidtransTrialCard(token: string) {
+  const { data } = await request<PublicCheckout>(`/api/v1/checkout/${token}/card-authorization/verify`, { method: 'POST' })
   return data
 }
 
