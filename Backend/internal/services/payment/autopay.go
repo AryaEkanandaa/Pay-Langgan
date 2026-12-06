@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
+	"pay-langgan/internal/models"
+	audit "pay-langgan/internal/repositories/audit"
 	paymentrepo "pay-langgan/internal/repositories/payment"
 	billingsvc "pay-langgan/internal/services/billing"
 	provider "pay-langgan/pkg/payment"
@@ -94,13 +98,18 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
 		work.Request.FrequencyDays = 365
 	}
 	if float64(amount) != row.Amount || amount < 5000 || amount > 200000000 || amount > row.MaxAmount {
-		if err := s.failAutopay(ctx, chargeID, "amount_outside_consent", true); err != nil {
+		if err := s.failAutopay(ctx, chargeID, codeOutsideConsent, true); err != nil {
 			return nil, err
 		}
 		work.Request.PaymentTokenID = "" // Do not send this candidate to the provider.
 	}
 	return work, nil
 }
+
+// codeOutsideConsent marks an invoice autopay may not charge: its amount is
+// not whole rupiah, outside the gateway's limits or above what the customer
+// consented to. No charge was sent, so the card did not fail.
+const codeOutsideConsent = "amount_outside_consent"
 
 // This transaction is separate from the provider call: a process crash cannot
 // erase the fact that a charge may already have been sent.
@@ -138,13 +147,43 @@ func (s *CheckoutService) failAutopay(ctx context.Context, id string, code strin
 		if err := tx.GetContext(ctx, &pending, `SELECT status='pending' FROM invoices WHERE id=$1`, invoiceID); err != nil {
 			return err
 		}
-		if pending {
+		if pending && code == codeOutsideConsent {
+			if err := flagOutsideConsent(ctx, tx, invoiceID); err != nil {
+				return err
+			}
+		} else if pending {
 			if err := billingsvc.QueuePaymentFailure(ctx, tx, invoiceID, code); err != nil {
 				return err
 			}
 		}
 	}
 	return tx.Commit()
+}
+
+// flagOutsideConsent handles an invoice autopay may not charge. The customer
+// gets no "card payment failed" email (nothing was charged); they get the
+// usual invoice email to pay it themselves, once, if the business sends
+// invoice emails automatically and none was queued yet. The business sees the
+// skipped charge in its activity log and in payment history.
+func flagOutsideConsent(ctx context.Context, tx *sqlx.Tx, invoiceID string) error {
+	var row struct {
+		BusinessID     string  `db:"business_id"`
+		SubscriptionID string  `db:"subscription_id"`
+		InvoiceNumber  string  `db:"invoice_number"`
+		Amount         float64 `db:"amount"`
+		MaxAmount      int64   `db:"max_amount"`
+	}
+	if err := tx.GetContext(ctx, &row, `SELECT c.business_id,s.id AS subscription_id,i.invoice_number,i.amount,a.max_amount
+ FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id
+ JOIN subscription_autopay a ON a.subscription_id=s.id WHERE i.id=$1`, invoiceID); err != nil {
+		return err
+	}
+	entry := audit.Entry(row.BusinessID, "", "autopay_outside_consent", "subscription", row.SubscriptionID, nil, models.JSONMap{
+		"invoice_id": invoiceID, "invoice_number": row.InvoiceNumber, "amount": row.Amount, "max_amount": row.MaxAmount})
+	if err := audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return billingsvc.QueueDeferredInvoiceEmail(ctx, tx, invoiceID)
 }
 
 func (s *CheckoutService) applyAutopay(ctx context.Context, id string, response *provider.RecurringChargeResponse) error {

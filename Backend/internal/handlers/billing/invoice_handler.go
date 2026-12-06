@@ -2,6 +2,8 @@ package billing
 
 import (
 	"errors"
+	"log"
+	"strings"
 
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
@@ -65,7 +67,11 @@ func (h *InvoiceHandler) MarkPaid(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "invoice not found")
 		}
-		return utils.BadRequest(c, err.Error())
+		if errors.Is(err, utils.ErrConflict) {
+			return utils.Conflict(c, strings.TrimPrefix(err.Error(), utils.ErrConflict.Error()+": "))
+		}
+		log.Printf("ERROR mark invoice paid: %v", err)
+		return utils.InternalError(c, "failed to mark invoice as paid")
 	}
 	return utils.Success(c, "Invoice marked as paid", invoice)
 }

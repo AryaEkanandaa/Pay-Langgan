@@ -12,7 +12,7 @@ import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, listPayments, type PaymentHistoryItem } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
-import { paymentStatusFilters, paymentStatusLabel, providerLabel } from '../../lib/paymentLabels'
+import { failureNote, failureReasonLabel, paymentStatusFilters, paymentStatusLabel, providerLabel } from '../../lib/paymentLabels'
 import { paymentStamp } from '../../lib/statusStamps'
 
 const PAGE_SIZE = 20
@@ -120,7 +120,7 @@ export default function PembayaranPage() {
                 ['Dicoba pada', formatDateTime(selected.attempted_at)],
                 ['Dibayar pada', formatDateTime(selected.paid_at)],
                 ...(selected.session_status ? [['Status di gateway', paymentStatusLabel(selected.session_status)]] : []),
-                ...(selected.failure_code ? [['Alasan gagal', selected.failure_code]] : []),
+                ...(selected.failure_code ? [['Alasan gagal', failureReasonLabel(selected.failure_code)]] : []),
               ].map(([label, value]) => (
                 <div key={label} className="doc-line flex justify-between gap-4 border-b py-3 text-[14px] last:border-0">
                   <dt className="text-body">{label}</dt>
@@ -128,6 +128,7 @@ export default function PembayaranPage() {
                 </div>
               ))}
             </dl>
+            {failureNote(selected.failure_code) && <p className="mt-4 rounded-[8px] border border-current p-3 text-[13px] text-waiting dark:text-amber-300">{failureNote(selected.failure_code)}</p>}
             {selected.review_required && <p className="mt-4 rounded-[8px] border border-current p-3 text-[13px] text-waiting">Status transaksi ini belum pasti. Periksa di dashboard payment gateway sebelum menagih ulang pelanggan.</p>}
           </>
         )}

@@ -42,6 +42,8 @@ describe('activity sentences', () => {
     expect(activityGroupOf('retry_customer_email')).toBe('email')
     expect(activityGroupOf('update_business_logo')).toBe('branding')
     expect(activityGroupOf('set_autopay')).toBe('subscription')
+    expect(activityGroupOf('autopay_outside_consent')).toBe('subscription')
+    expect(system('autopay_outside_consent', { invoice_number: 'INV-7' })).toBe('Sistem tidak mendebit invoice INV-7 karena jumlahnya di luar batas persetujuan autopay')
   })
 
   it('describes pricing approval actions', () => {
