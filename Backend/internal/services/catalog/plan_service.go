@@ -62,8 +62,8 @@ func (s *PlanService) create(businessID string, req models.CreatePlanRequest, pe
 	if !utils.IsID(req.ProductID) {
 		return nil, nil, utils.ErrBadRequest
 	}
-	if req.Price <= 0 {
-		return nil, nil, utils.ErrBadRequest
+	if !utils.WholeRupiah(req.Price) {
+		return nil, nil, utils.ErrPrice
 	}
 	if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
 		return nil, nil, utils.ErrBadRequest
@@ -130,7 +130,12 @@ func (s *PlanService) Update(id string, businessID string, req models.UpdatePlan
 		}
 		plan.Name = req.Name
 	}
-	if req.Price > 0 {
+	// 0 leaves the price as it is. Only a new price must follow the rules: a
+	// plan saved before them (with cents) can still be renamed.
+	if req.Price != 0 && req.Price != plan.Price {
+		if !utils.WholeRupiah(req.Price) {
+			return nil, utils.ErrPrice
+		}
 		plan.Price = req.Price
 	}
 	if req.BillingCycle != "" {

@@ -145,10 +145,10 @@ func (s *CouponService) Update(id string, businessID string, req models.UpdateCo
 	if err != nil {
 		return nil, err
 	}
-	c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt = next.DiscountType, next.DiscountValue, next.MaxUsage, next.ExpiresAt
-	if err := Validate(c.Code, c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt); err != nil {
+	if err := ValidateChange(c.Code, c.PricingOf(), next); err != nil {
 		return nil, err
 	}
+	c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt = next.DiscountType, next.DiscountValue, next.MaxUsage, next.ExpiresAt
 	if len(c.Code) > 50 || (c.MaxUsage != nil && *c.MaxUsage < c.UsedCount) {
 		return nil, fmt.Errorf("%w: invalid coupon limits", utils.ErrBadRequest)
 	}
@@ -199,23 +199,47 @@ func NextPricing(cur models.CouponPricing, req models.UpdateCouponRequest) (mode
 	return cur, nil
 }
 
-// Validate checks the fields of a coupon.
+// Validate checks the fields of a new coupon.
 func Validate(code, discountType string, discountValue float64, maxUsage *int, expiresAt *time.Time) error {
+	if err := validateCode(code); err != nil {
+		return err
+	}
+	if discountType != "percentage" && discountType != "fixed" {
+		return utils.ErrBadRequest
+	}
+	if !utils.ValidDiscount(discountType, discountValue) {
+		return utils.ErrDiscount
+	}
+	return validateLimits(maxUsage, expiresAt)
+}
+
+// ValidateChange checks a coupon after an update. A discount kept as it was
+// is accepted even if it predates the current rules (a fixed discount with
+// cents), so such a coupon can still get a new code, quota or expiry.
+func ValidateChange(code string, cur, next models.CouponPricing) error {
+	if err := validateCode(code); err != nil {
+		return err
+	}
+	if next.DiscountType != "percentage" && next.DiscountType != "fixed" {
+		return utils.ErrBadRequest
+	}
+	if (next.DiscountType != cur.DiscountType || next.DiscountValue != cur.DiscountValue) && !utils.ValidDiscount(next.DiscountType, next.DiscountValue) {
+		return utils.ErrDiscount
+	}
+	return validateLimits(next.MaxUsage, next.ExpiresAt)
+}
+
+func validateCode(code string) error {
 	if code == "" {
 		return utils.ErrBadRequest
 	}
 	if len(code) > 50 {
 		return fmt.Errorf("%w: code must be at most 50 characters", utils.ErrBadRequest)
 	}
-	if discountType != "percentage" && discountType != "fixed" {
-		return utils.ErrBadRequest
-	}
-	if discountValue <= 0 {
-		return utils.ErrBadRequest
-	}
-	if discountType == "percentage" && discountValue > 100 {
-		return utils.ErrBadRequest
-	}
+	return nil
+}
+
+func validateLimits(maxUsage *int, expiresAt *time.Time) error {
 	if maxUsage != nil && *maxUsage < 1 {
 		return utils.ErrBadRequest
 	}

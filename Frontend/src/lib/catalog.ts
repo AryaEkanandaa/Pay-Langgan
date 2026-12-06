@@ -5,6 +5,7 @@
  * catalog page, the subscription form and the one-step "Buat produk" form.
  */
 import type { AddOn, AddOnAttachmentKind, Plan, Product, Service } from './api'
+import { priceError } from './money'
 
 export interface AttachedAddOn {
   addOn: AddOn
@@ -217,12 +218,6 @@ export function emptyProductDraft(serviceId = ''): ProductDraft {
 const isBlankPlan = (plan: PlanDraft) => !plan.name.trim() && !plan.price.trim()
 const isBlankAddOn = (addOn: AddOnDraft) => !addOn.name.trim() && !addOn.price.trim()
 
-function priceError(value: string): string | null {
-  const text = value.trim()
-  if (!text) return 'Isi harga.'
-  if (!/^\d+$/.test(text)) return 'Harga harus angka bulat tanpa titik.'
-  return null
-}
 
 export interface DraftErrors {
   service?: string

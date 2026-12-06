@@ -30,6 +30,8 @@ const maxInvoiceCents int64 = 999999999999 // NUMERIC(12,2)
 
 // priceCharges works in hundredths, avoiding floating-point discount rounding.
 // Discounts apply sequentially to the remaining balance in coupon ID order.
+// A percentage discount is rounded to whole rupiah (half up), so invoices of
+// whole-rupiah prices stay whole and checkout (whole rupiah only) accepts them.
 func priceCharges(charges []charge, cycle string) ([]int64, int64, error) {
 	subtotals := make([]int64, len(charges))
 	var total int64
@@ -52,7 +54,9 @@ func priceCharges(charges []charge, cycle string) ([]int64, int64, error) {
 				if c.Cents > 10000 {
 					return nil, 0, fmt.Errorf("percentage exceeds 100")
 				}
-				discount = total * c.Cents / 10000
+				// total is in hundredths of a rupiah and c.Cents in hundredths of a
+				// percent: total*c.Cents/1e6 is the discount in rupiah.
+				discount = (total*c.Cents + 500000) / 1000000 * 100
 			}
 			if discount > total {
 				discount = total

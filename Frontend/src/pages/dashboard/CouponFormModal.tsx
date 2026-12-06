@@ -4,6 +4,7 @@ import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import SubmitButton from '../../components/ui/SubmitButton'
 import type { Coupon, CouponPayload } from '../../lib/api'
+import { discountError } from '../../lib/money'
 import ErrorMessage from '../../components/ui/ErrorMessage'
 
 interface CouponFormModalProps {
@@ -61,8 +62,13 @@ export default function CouponFormModal({
 
     const discountValue = Number(values.discount_value)
     const maxUsage = values.max_usage === '' ? null : Number(values.max_usage)
-    if (!values.code.trim() || !Number.isFinite(discountValue) || discountValue <= 0) {
-      setError('Kode dan nilai diskon wajib diisi dengan benar.')
+    if (!values.code.trim()) {
+      setError('Kode kupon wajib diisi.')
+      return
+    }
+    const discountProblem = discountError(values.discount_type, values.discount_value, coupon ? { type: coupon.discount_type, value: coupon.discount_value } : undefined)
+    if (discountProblem) {
+      setError(discountProblem)
       return
     }
     if (maxUsage !== null && (!Number.isInteger(maxUsage) || maxUsage < 1)) {

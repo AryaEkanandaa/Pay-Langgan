@@ -61,8 +61,8 @@ func (s *AddOnService) create(businessID string, req models.CreateAddOnRequest, 
 	if req.Name == "" {
 		return nil, nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
 	}
-	if req.Price <= 0 {
-		return nil, nil, utils.ErrBadRequest
+	if !utils.WholeRupiah(req.Price) {
+		return nil, nil, utils.ErrPrice
 	}
 	if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
 		return nil, nil, utils.ErrBadRequest
@@ -159,7 +159,12 @@ func (s *AddOnService) Update(id string, businessID string, req models.UpdateAdd
 		}
 		addOn.Name = req.Name
 	}
-	if req.Price > 0 {
+	// 0 leaves the price as it is. Only a new price must follow the rules: an
+	// add-on saved before them (with cents) can still be renamed.
+	if req.Price != 0 && req.Price != addOn.Price {
+		if !utils.WholeRupiah(req.Price) {
+			return nil, utils.ErrPrice
+		}
 		addOn.Price = req.Price
 	}
 	if req.BillingCycle != "" {

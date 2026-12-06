@@ -4,6 +4,7 @@ import Input from '../../../components/ui/Input'
 import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import type { AddOn, AddOnAttachmentKind, Product } from '../../../lib/api'
+import { priceError } from '../../../lib/money'
 import { attachmentHints, attachmentLabels } from '../../../lib/catalog'
 import ErrorMessage from '../../../components/ui/ErrorMessage'
 
@@ -54,6 +55,11 @@ export default function AddOnFormModal({ open, onClose, onSubmit, addOn, service
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    const problem = priceError(values.price, addOn?.price)
+    if (problem) {
+      setError(problem)
+      return
+    }
 
     setIsSubmitting(true)
     try {

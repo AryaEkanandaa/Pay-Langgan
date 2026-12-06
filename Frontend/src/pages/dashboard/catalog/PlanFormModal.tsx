@@ -4,6 +4,7 @@ import Input from '../../../components/ui/Input'
 import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import type { Plan, Product } from '../../../lib/api'
+import { priceError } from '../../../lib/money'
 import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 interface PlanFormValues {
@@ -50,6 +51,11 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, product }
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    const problem = priceError(values.price, plan?.price)
+    if (problem) {
+      setError(problem)
+      return
+    }
 
     setIsSubmitting(true)
     try {

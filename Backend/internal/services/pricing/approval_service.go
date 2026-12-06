@@ -144,7 +144,7 @@ func (s *ApprovalService) Request(businessID string, req models.CreatePricingApp
 		if err = decodeStrict(req.After, &after); err != nil {
 			return nil, err
 		}
-		if err = ValidatePlanPricing(after); err != nil {
+		if err = ValidatePlanPricing(plan.PricingOf(), after); err != nil {
 			return nil, err
 		}
 		return s.file(businessID, models.PricingEntityPlan, plan.ID, plan.Name, plan.PricingOf(), after, plan.PricingOf() == after, actorID)
@@ -163,7 +163,7 @@ func (s *ApprovalService) Request(businessID string, req models.CreatePricingApp
 		if err = decodeStrict(req.After, &after); err != nil {
 			return nil, err
 		}
-		if err = ValidateAddOnPricing(after); err != nil {
+		if err = ValidateAddOnPricing(addOn.PricingOf(), after); err != nil {
 			return nil, err
 		}
 		return s.file(businessID, models.PricingEntityAddOn, addOn.ID, addOn.Name, addOn.PricingOf(), after, addOn.PricingOf() == after, actorID)
@@ -386,47 +386,62 @@ func (s *ApprovalService) file(businessID, entityType, entityID, label string, b
 // NextPlanPricing returns a plan's money values after an update request:
 // empty fields keep the current value, as in PlanService.Update.
 func NextPlanPricing(cur models.PlanPricing, req models.UpdatePlanRequest) (models.PlanPricing, error) {
-	if req.Price > 0 {
-		cur.Price = req.Price
+	next := cur
+	if req.Price != 0 {
+		next.Price = req.Price
 	}
 	if req.BillingCycle != "" {
-		cur.BillingCycle = req.BillingCycle
+		next.BillingCycle = req.BillingCycle
 	}
 	if req.TrialDays != nil {
-		cur.TrialDays = *req.TrialDays
+		next.TrialDays = *req.TrialDays
 	}
-	return cur, ValidatePlanPricing(cur)
+	return next, ValidatePlanPricing(cur, next)
 }
 
 // NextAddOnPricing returns an add-on's money values after an update request.
 func NextAddOnPricing(cur models.AddOnPricing, req models.UpdateAddOnRequest) (models.AddOnPricing, error) {
-	if req.Price > 0 {
-		cur.Price = req.Price
+	next := cur
+	if req.Price != 0 {
+		next.Price = req.Price
 	}
 	if req.BillingCycle != "" {
-		cur.BillingCycle = req.BillingCycle
+		next.BillingCycle = req.BillingCycle
 	}
-	return cur, ValidateAddOnPricing(cur)
+	return next, ValidateAddOnPricing(cur, next)
 }
 
-// ValidatePlanPricing checks requested plan money values.
-func ValidatePlanPricing(p models.PlanPricing) error {
-	if p.Price <= 0 || !validCycle(p.BillingCycle) || p.TrialDays < 0 {
-		return userError(utils.ErrBadRequest, "Harga, siklus tagihan, atau masa uji coba tidak valid.")
+// errPrice is utils.ErrPrice with its message for the dashboard user.
+var errPrice = userError(utils.ErrBadRequest, "Harga harus rupiah bulat (tanpa sen), lebih dari 0 dan paling besar Rp9.999.999.999.")
+
+// ValidatePlanPricing checks requested plan money values. A price kept as it
+// is (cur) is accepted even if it predates the whole-rupiah rule.
+func ValidatePlanPricing(cur, next models.PlanPricing) error {
+	if next.Price != cur.Price && !utils.WholeRupiah(next.Price) {
+		return errPrice
+	}
+	if !validCycle(next.BillingCycle) || next.TrialDays < 0 {
+		return userError(utils.ErrBadRequest, "Siklus tagihan atau masa uji coba tidak valid.")
 	}
 	return nil
 }
 
-// ValidateAddOnPricing checks requested add-on money values.
-func ValidateAddOnPricing(p models.AddOnPricing) error {
-	if p.Price <= 0 || !validCycle(p.BillingCycle) {
-		return userError(utils.ErrBadRequest, "Harga atau siklus tagihan tidak valid.")
+// ValidateAddOnPricing checks requested add-on money values, like ValidatePlanPricing.
+func ValidateAddOnPricing(cur, next models.AddOnPricing) error {
+	if next.Price != cur.Price && !utils.WholeRupiah(next.Price) {
+		return errPrice
+	}
+	if !validCycle(next.BillingCycle) {
+		return userError(utils.ErrBadRequest, "Siklus tagihan tidak valid.")
 	}
 	return nil
 }
 
 func validateCouponPricing(c *models.Coupon, p models.CouponPricing) error {
-	if err := couponsvc.Validate(c.Code, p.DiscountType, p.DiscountValue, p.MaxUsage, p.ExpiresAt); err != nil {
+	if err := couponsvc.ValidateChange(c.Code, c.PricingOf(), p); err != nil {
+		if errors.Is(err, utils.ErrDiscount) {
+			return userError(utils.ErrBadRequest, "Diskon nominal harus rupiah bulat; diskon persen lebih dari 0 sampai 100, paling banyak dua angka desimal.")
+		}
 		return err
 	}
 	if p.MaxUsage != nil && *p.MaxUsage < c.UsedCount {
