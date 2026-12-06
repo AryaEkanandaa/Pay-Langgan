@@ -120,4 +120,26 @@ func TestTenantRLSIsolatesReadsAndWrites(t *testing.T) {
 	if err := scoped.Get(&scopedCount, `SELECT count(*) FROM customers`); err != nil || scopedCount != 1 {
 		t.Fatalf("scoped pool saw %d customers: %v", scopedCount, err)
 	}
+	// Suppressions are platform-wide, but a business only sees addresses of
+	// its own customers and can never lift a complaint.
+	if _, err := db.Exec(`INSERT INTO email_suppressions(email,reason,source) VALUES
+ ('alya@example.com','complaint','test'),('other@example.com','bounce','test'),('stranger@example.com','manual','test')`); err != nil {
+		t.Fatal(err)
+	}
+	var visible []string
+	if err := scoped.Select(&visible, `SELECT email FROM email_suppressions ORDER BY email`); err != nil || len(visible) != 1 || visible[0] != "alya@example.com" {
+		t.Fatalf("tenant saw suppressions %v: %v", visible, err)
+	}
+	for _, email := range []string{"alya@example.com", "other@example.com", "stranger@example.com"} {
+		result, err := scoped.Exec(`DELETE FROM email_suppressions WHERE email=$1`, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := result.RowsAffected(); n != 0 {
+			t.Fatalf("tenant deleted the suppression of %s", email)
+		}
+	}
+	if _, err := scoped.Exec(`INSERT INTO email_suppressions(email,reason,source) VALUES('new@example.com','manual','tenant')`); err == nil {
+		t.Fatal("tenant inserted a suppression")
+	}
 }

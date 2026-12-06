@@ -3,7 +3,9 @@ package payment
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"pay-langgan/internal/models"
@@ -17,6 +19,9 @@ type MaintenanceResult struct {
 	SessionsChecked   int `json:"sessions_checked"`
 	ReviewRequired    int `json:"review_required"`
 	Failures          int `json:"failures"`
+	// TrialCancelReview counts Midtrans trial card authorizations whose cancel
+	// did not go through after repeated attempts (cancel_status 'review').
+	TrialCancelReview int `json:"trial_cancel_review"`
 }
 
 // RunMaintenance reserves bounded batches. A lease makes work recoverable after
@@ -27,6 +32,9 @@ func (s *CheckoutService) RunMaintenance(ctx context.Context, limit int) (Mainte
 		return result, fmt.Errorf("payment batch limit must be 1..1000")
 	}
 	result.Failures += s.reconcileOpenTrialCards(ctx, limit)
+	if err := s.runTrialAuthorizationMaintenance(ctx, limit, &result); err != nil {
+		return result, err
+	}
 	if err := s.releaseExpiredTrialCards(ctx, s.db, limit); err != nil {
 		return result, err
 	}
@@ -39,6 +47,10 @@ func (s *CheckoutService) RunMaintenance(ctx context.Context, limit int) (Mainte
  ORDER BY expires_at,id FOR UPDATE SKIP LOCKED LIMIT $1)
  UPDATE checkout_sessions cs SET status='expired',updated_at=(NOW() AT TIME ZONE 'UTC')
  FROM candidate WHERE cs.id=candidate.id`, limit); err != nil {
+		return result, err
+	}
+	// Give back coupon uses held by orders whose checkout has just expired.
+	if _, err := s.cancelExpiredCouponOrders(ctx, limit); err != nil {
 		return result, err
 	}
 	var events []string
@@ -167,9 +179,7 @@ func (s *CheckoutService) reconcileRecord(ctx context.Context, record *models.Ch
 				return err
 			}
 		}
-		// Snap payment outcomes arrive through the signed Midtrans notification.
-		// Do not poll Xendit or infer payment status from the browser's callback.
-		return nil
+		return s.reconcileMidtransSnap(ctx, record)
 	}
 	if record.ProviderSessionID != nil && *record.ProviderSessionID != sessionID {
 		return fmt.Errorf("provider session identity conflict")
@@ -238,4 +248,73 @@ func sessionEvent(session *provider.XenditSessionResponse) xenditSessionWebhook 
 	event.Data.PaymentRequestID = session.PaymentRequestID
 	event.Data.PaymentTokenID = session.PaymentTokenID
 	return event
+}
+
+// reconcileMidtransSnap asks the Core API, authenticated with the business's
+// Server Key, for the Snap order when its notification did not arrive. The
+// answer is applied through the same path as a signed notification. A Snap
+// checkout is never expired before its own expiry: the payer may still be on
+// the Snap page.
+func (s *CheckoutService) reconcileMidtransSnap(ctx context.Context, record *models.CheckoutRecord) error {
+	gateway, err := s.gatewayForBusiness(ctx, record.BusinessID)
+	if err != nil {
+		return err
+	}
+	if gateway == nil || gateway.Config.Provider != "midtrans" {
+		return fmt.Errorf("Midtrans gateway configuration changed")
+	}
+	transaction, err := s.midtransCardProvider(gateway).GetCardTransaction(ctx, record.ReferenceID)
+	expired := !record.ExpiresAt.After(time.Now())
+	if err != nil {
+		var apiErr *provider.MidtransAPIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == 404 {
+			// Midtrans has no transaction: the payer never chose a payment method.
+			if expired {
+				return s.expireMidtransSnap(ctx, record.ID)
+			}
+			return nil
+		}
+		return err
+	}
+	if transaction == nil {
+		return fmt.Errorf("missing Midtrans transaction")
+	}
+	amount, err := strconv.ParseFloat(transaction.GrossAmount, 64)
+	if err != nil || amount != record.InvoiceAmount || transaction.OrderID != record.ReferenceID || transaction.TransactionID == "" ||
+		(transaction.MerchantID != "" && transaction.MerchantID != gateway.Config.MidtransMerchantID) ||
+		(transaction.Currency != "" && transaction.Currency != "IDR") {
+		return fmt.Errorf("Midtrans transaction does not match checkout")
+	}
+	if transaction.TransactionStatus == "expire" && !expired {
+		return nil
+	}
+	_, err = s.applyMidtransNotification(ctx, gateway, midtransNotification{
+		OrderID: transaction.OrderID, TransactionID: transaction.TransactionID, MerchantID: transaction.MerchantID,
+		StatusCode: transaction.StatusCode, GrossAmount: transaction.GrossAmount,
+		TransactionStatus: transaction.TransactionStatus, FraudStatus: transaction.FraudStatus,
+	})
+	return err
+}
+
+func (s *CheckoutService) expireMidtransSnap(ctx context.Context, id string) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var paymentID *string
+	err = tx.GetContext(ctx, &paymentID, `UPDATE checkout_sessions SET status='expired',review_required=FALSE,last_error=NULL,
+ updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1 AND status IN ('creating','active') RETURNING payment_id`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if paymentID != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE payments SET status='failed' WHERE id=$1 AND status='pending'`, *paymentID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

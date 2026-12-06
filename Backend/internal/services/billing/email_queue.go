@@ -2,13 +2,15 @@ package billing
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jmoiron/sqlx"
 	"net/mail"
+	"pay-langgan/internal/models"
+	audit "pay-langgan/internal/repositories/audit"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 	"time"
 )
@@ -49,17 +51,37 @@ func queueInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string, manua
 		}
 		return nil
 	}
-	bytes := make([]byte, 32)
-	if _, err = rand.Read(bytes); err != nil {
+	nonce, err := publiclink.NewNonce()
+	if err != nil {
 		return err
 	}
-	token := base64.RawURLEncoding.EncodeToString(bytes)
-	_, err = tx.ExecContext(ctx, `INSERT INTO invoice_email_deliveries(invoice_id,business_id,business_name,customer_name,recipient,settings,public_token) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(invoice_id) DO UPDATE SET status='queued',attempts=0,last_error=NULL,rendered_subject=NULL,rendered_html=NULL,next_attempt_at=NOW(),business_name=EXCLUDED.business_name,customer_name=EXCLUDED.customer_name,recipient=EXCLUDED.recipient,settings=EXCLUDED.settings,public_token=EXCLUDED.public_token,expires_at=NOW()+INTERVAL '90 days' WHERE invoice_email_deliveries.status IN ('failed','previewed')`, invoiceID, owner.BusinessID, owner.BusinessName, owner.CustomerName, owner.Recipient, string(owner.Settings), token)
+	// A requeue keeps the link the customer may already have while it is
+	// valid and goes to the same address. Otherwise it gets a new nonce; the
+	// worker writes the new hash when it renders the email.
+	_, err = tx.ExecContext(ctx, `INSERT INTO email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,token_nonce)
+ SELECT 'invoice_issued',i.id,i.subscription_id,$2::uuid,$3::text,$4::text,$5::text,$6::jsonb,$7::bytea FROM invoices i WHERE i.id=$1::uuid
+ ON CONFLICT(event_type,invoice_id) DO UPDATE SET status='queued',attempts=0,last_error=NULL,rendered_subject=NULL,rendered_html=NULL,next_attempt_at=NOW(),
+ business_name=EXCLUDED.business_name,customer_name=EXCLUDED.customer_name,recipient=EXCLUDED.recipient,settings=EXCLUDED.settings,
+ `+keepLinkSQL("email_deliveries", "email_deliveries.recipient=EXCLUDED.recipient", "EXCLUDED.token_nonce")+`,expires_at=NOW()+INTERVAL '90 days'
+ WHERE email_deliveries.status IN ('failed','previewed','cancelled')`, invoiceID, owner.BusinessID, owner.BusinessName, owner.CustomerName, owner.Recipient, string(owner.Settings), nonce)
 	return err
 }
 
-func (s *InvoiceService) QueueEmail(ctx context.Context, id string, businessID string) (*InvoiceEmailStatus, error) {
-	if _, err := s.GetDetail(id, businessID); err != nil {
+// keepLinkSQL is the SET list that keeps a row's link (nonce and hash) when
+// it has a nonce, has not expired and same holds; otherwise it switches to
+// newNonce and clears the hash (and any legacy plaintext token).
+func keepLinkSQL(table, same, newNonce string) string {
+	keep := table + ".token_nonce IS NOT NULL AND " + table + ".expires_at>NOW() AND " + same
+	return "token_nonce=CASE WHEN " + keep + " THEN " + table + ".token_nonce ELSE " + newNonce + " END," +
+		"public_token_hash=CASE WHEN " + keep + " THEN " + table + ".public_token_hash ELSE NULL END," +
+		"public_token=NULL"
+}
+
+// QueueEmail (re)queues the invoice email of a pending invoice. actorID is
+// the user who asked for it and is recorded in the audit log.
+func (s *InvoiceService) QueueEmail(ctx context.Context, id string, businessID string, actorID string) (*InvoiceEmailStatus, error) {
+	inv, err := s.GetDetail(id, businessID)
+	if err != nil {
 		return nil, err
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
@@ -67,11 +89,22 @@ func (s *InvoiceService) QueueEmail(ctx context.Context, id string, businessID s
 		return nil, err
 	}
 	defer tx.Rollback()
-	// Serialize requests for the same invoice and protect against duplicate clicks.
-	if _, err = tx.ExecContext(ctx, `SELECT id FROM invoices WHERE id=$1 FOR UPDATE`, id); err != nil {
+	// Ownership was checked by GetDetail. Serialize requests for the same
+	// invoice and protect against duplicate clicks.
+	var status string
+	if err = tx.GetContext(ctx, &status, `SELECT status FROM invoices WHERE id=$1 FOR UPDATE`, id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, utils.ErrNotFound
+		}
 		return nil, err
 	}
+	if status != "pending" {
+		return nil, ErrInvoiceNotPending
+	}
 	if err = queueInvoiceEmail(ctx, tx, id, true); err != nil {
+		return nil, err
+	}
+	if err = audit.Record(ctx, tx, audit.Entry(businessID, actorID, "queue_invoice_email", "invoice", id, nil, models.JSONMap{"number": inv.InvoiceNumber})); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {
@@ -84,7 +117,7 @@ func (s *InvoiceService) EmailStatus(ctx context.Context, id string, businessID 
 		return nil, err
 	}
 	var result InvoiceEmailStatus
-	rows, err := s.db.QueryxContext(ctx, `SELECT status,recipient,attempts,last_error,sent_at FROM invoice_email_deliveries WHERE invoice_id=$1 AND business_id=$2`, id, businessID)
+	rows, err := s.db.QueryxContext(ctx, `SELECT status,recipient,attempts,last_error,sent_at FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1 AND business_id=$2`, id, businessID)
 	if err != nil {
 		return nil, err
 	}
@@ -102,11 +135,12 @@ func (s *InvoiceService) PublicEmailInvoice(ctx context.Context, token string) (
 	if len(token) != 43 {
 		return "", "", nil, utils.ErrNotFound
 	}
+	hash := publiclink.Hash(token)
 	var id string
 	var businessID string
 	var settings json.RawMessage
-	err := s.db.QueryRowContext(ctx, `SELECT invoice_id,business_id,settings FROM invoice_email_deliveries WHERE public_token=$1 AND expires_at>NOW()
- UNION ALL SELECT invoice_id,business_id,settings FROM checkout_email_deliveries WHERE public_token=$1 AND expires_at>NOW() AND event_type IN ('payment_succeeded','invoice_due','payment_failed') LIMIT 1`, token).Scan(&id, &businessID, &settings)
+	err := s.db.QueryRowContext(ctx, `SELECT invoice_id,business_id,settings FROM email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW()
+ AND event_type IN ('invoice_issued','payment_succeeded','invoice_due','payment_failed')`, hash).Scan(&id, &businessID, &settings)
 	if err != nil {
 		return "", "", nil, utils.ErrNotFound
 	}
@@ -119,7 +153,7 @@ func (s *InvoiceService) EmailSettings(ctx context.Context, businessID string, n
 
 // Preview the queued/sent snapshot, not a business appearance edited afterwards.
 func (s *InvoiceService) EmailPreviewSettings(ctx context.Context, id string, businessID string, name, customer *string, raw *json.RawMessage) error {
-	err := s.db.QueryRowContext(ctx, `SELECT business_name,customer_name,settings FROM invoice_email_deliveries WHERE invoice_id=$1 AND business_id=$2`, id, businessID).Scan(name, customer, raw)
+	err := s.db.QueryRowContext(ctx, `SELECT business_name,customer_name,settings FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1 AND business_id=$2`, id, businessID).Scan(name, customer, raw)
 	if err == sql.ErrNoRows {
 		return s.EmailSettings(ctx, businessID, name, raw)
 	}

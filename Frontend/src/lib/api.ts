@@ -1,3 +1,5 @@
+import type { EmailCopyKind } from './emailCopy'
+import type { CouponDuration } from './couponDuration'
 // VITE_API_URL is required for production builds (checked in vite.config.ts);
 // the localhost fallback only applies to `npm run dev`.
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')
@@ -69,6 +71,10 @@ export interface EmailReminderPreferences { enabled: boolean; enabled_at?: strin
 export async function getCustomerEmailHistory(token: string, page: number, status: string, kind: string, search: string, signal?: AbortSignal) {
   const { data } = await request<CustomerEmailPage>('/api/v1/email-history', { token, signal, query: { page, status, kind, search } }); return data
 }
+// liftEmailSuppression lets email reach a recipient blocked after a bounce (admin).
+export async function liftEmailSuppression(token: string, item: CustomerEmailLog) {
+  await request<null>(`/api/v1/email-history/${item.source}/${item.id}/suppression`, { token, method: 'DELETE' })
+}
 export async function retryCustomerEmail(token: string, item: CustomerEmailLog) {
   await request<null>(`/api/v1/email-history/${item.source}/${item.id}/retry`, { token, method: 'POST' })
 }
@@ -120,7 +126,8 @@ async function request<T>(
   }
 
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers['Authorization'] = `Bearer ${token}`
 
   const timeout = withTimeout(options.signal, REQUEST_TIMEOUT_MS)
@@ -131,7 +138,7 @@ async function request<T>(
       signal: timeout.signal,
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
     })
     json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
   } catch (err) {
@@ -178,6 +185,8 @@ export interface BusinessDTO {
 export interface LoginPayload {
   email: string
   password: string
+  /** Authenticator app code; the API asks for it (HTTP 428) for a Super Admin. */
+  totp_code?: string
 }
 
 export interface LoginResult {
@@ -224,6 +233,24 @@ export async function getMyBusiness(token: string) {
 export async function updateMyBusiness(token: string, payload: BusinessUpdatePayload) {
   await request<null>('/api/v1/businesses/me', { method: 'PUT', token, body: payload })
   return getMyBusiness(token)
+}
+
+export interface BusinessLogoDTO {
+  logo_url: string
+  logo_width: number
+  logo_height: number
+}
+
+// The logo is resized, stored and saved to the invoice settings right away.
+export async function uploadBusinessLogo(token: string, file: File) {
+  const form = new FormData()
+  form.append('logo', file)
+  const { data } = await request<BusinessLogoDTO>('/api/v1/businesses/me/logo', { method: 'POST', token, body: form })
+  return data
+}
+
+export async function removeBusinessLogo(token: string) {
+  await request<null>('/api/v1/businesses/me/logo', { method: 'DELETE', token })
 }
 
 export interface BusinessPaymentGatewayDTO {
@@ -348,10 +375,16 @@ export interface Customer {
   email: string | null
   contact: string | null
   created_at: string
+  /** Set while the customer is archived: hidden from lists and pickers, no new subscriptions. */
+  archived_at?: string | null
 }
+
+/** '' = not archived (default), 'only' = archived only, 'all' = both. */
+export type CustomerArchiveFilter = '' | 'only' | 'all'
 
 export interface CustomerListParams {
   status?: CustomerStatus
+  archived?: CustomerArchiveFilter
   page?: number
   limit?: number
   search?: string
@@ -376,7 +409,7 @@ export async function listCustomers(
 ): Promise<CustomerListResult> {
   const { data, meta } = await request<Customer[] | null>('/api/v1/customers', {
     token,
-    query: { page: params.page, limit: params.limit, search: params.search, status: params.status },
+    query: { page: params.page, limit: params.limit, search: params.search, status: params.status, archived: params.archived || undefined },
   })
   const items = data ?? []
 
@@ -410,8 +443,20 @@ export async function updateCustomer(
   return data
 }
 
+/** Deletes a customer without history. A customer with subscriptions is refused (409): archive it instead. */
 export async function deleteCustomer(token: string, id: string) {
   await request<null>(`/api/v1/customers/${id}`, { method: 'DELETE', token })
+}
+
+/** Archives a customer whose subscriptions are all cancelled; history stays intact. */
+export async function archiveCustomer(token: string, id: string) {
+  const { data } = await request<Customer>(`/api/v1/customers/${id}/archive`, { method: 'POST', token })
+  return data
+}
+
+export async function restoreCustomer(token: string, id: string) {
+  const { data } = await request<Customer>(`/api/v1/customers/${id}/restore`, { method: 'POST', token })
+  return data
 }
 
 export interface JSONMap {
@@ -476,6 +521,10 @@ export interface Product {
   description: string
   status: string
   meta: JSONMap | null
+  /** Set when archived: hidden from new sales, kept on existing subscriptions. */
+  archived_at: string | null
+  /** Subscriptions (not cancelled) on any plan of this product. */
+  subscription_count: number
   created_at: string
 }
 
@@ -519,6 +568,13 @@ export interface Plan {
   billing_cycle: string
   trial_days: number
   meta: JSONMap | null
+  archived_at: string | null
+  /** Subscriptions (not cancelled) on this plan. */
+  subscription_count: number
+  /** A plan created by sales is pending until an admin approves it; rejected ones cannot be used. */
+  approval_status?: ApprovalStatus
+  /** A price change by sales waits for an admin's approval. */
+  pending_pricing?: boolean
   created_at: string
 }
 
@@ -554,20 +610,41 @@ export async function deletePlan(token: string, id: string) {
   await request<null>(`/api/v1/plans/${id}`, { method: 'DELETE', token })
 }
 
+/** How an add-on is offered on a product: always included, suggested first, or a normal choice. */
+export type AddOnAttachmentKind = 'mandatory' | 'recommended' | 'optional'
+
+export interface AddOnAttachment {
+  product_id: string
+  attachment: AddOnAttachmentKind
+}
+
+/** An add-on belongs to a service and is attached to any of its products. */
 export interface AddOn {
   visible_in_checkout: boolean
   id: string
-  product_id: string
+  service_id: string
   name: string
   price: number
   billing_cycle: string
   meta: JSONMap | null
+  archived_at: string | null
+  /** Subscriptions (not cancelled) carrying this add-on. */
+  subscription_count: number
+  /** An add-on created by sales is pending until an admin approves it; rejected ones cannot be used. */
+  approval_status?: ApprovalStatus
+  /** A price change by sales waits for an admin's approval. */
+  pending_pricing?: boolean
+  attachments: AddOnAttachment[]
   created_at: string
 }
 
 export interface AddOnPayload {
   visible_in_checkout?: boolean
-  product_id: string
+  /** The owning service. Not needed when product_id is given. */
+  service_id?: string
+  /** Attach the new add-on to this product right away, as `attachment` (default optional). */
+  product_id?: string
+  attachment?: AddOnAttachmentKind
   name: string
   price: number
   billing_cycle: string
@@ -595,6 +672,36 @@ export async function updateAddOn(token: string, id: string, payload: Partial<Ad
 
 export async function deleteAddOn(token: string, id: string) {
   await request<null>(`/api/v1/add-ons/${id}`, { method: 'DELETE', token })
+}
+
+/** Archive (or restore) a product, plan or add-on. Archived items stay on existing subscriptions. */
+export async function setCatalogArchived(token: string, kind: 'products' | 'plans' | 'add-ons', id: string, archived: boolean) {
+  await request<unknown>(`/api/v1/${kind}/${id}/${archived ? 'archive' : 'restore'}`, { method: 'POST', token })
+}
+
+/** Attach an add-on to a product, or change how it is attached. */
+export async function attachAddOn(token: string, productId: string, addOnId: string, attachment: AddOnAttachmentKind) {
+  const { data } = await request<AddOn>(`/api/v1/products/${productId}/add-ons/${addOnId}`, { method: 'PUT', token, body: { attachment } })
+  return data
+}
+
+export async function detachAddOn(token: string, productId: string, addOnId: string) {
+  const { data } = await request<AddOn>(`/api/v1/products/${productId}/add-ons/${addOnId}`, { method: 'DELETE', token })
+  return data
+}
+
+/** Reads every page of a list endpoint (the API returns at most 100 per page). */
+export async function listAll<T>(
+  token: string,
+  list: (token: string, params: ListParams) => Promise<ListResult<T>>,
+): Promise<T[]> {
+  const items: T[] = []
+  for (let page = 1; page <= 50; page++) {
+    const result = await list(token, { page, limit: 100 })
+    items.push(...result.items)
+    if (result.items.length === 0 || items.length >= result.total) break
+  }
+  return items
 }
 
 export interface DashboardSummary {
@@ -751,6 +858,8 @@ export interface PublicCheckout {
   amount: number
   invoice_status: InvoiceStatus | 'not_issued'
   checkout_status: 'created' | 'creating' | 'active' | 'completed' | 'expired' | 'failed' | 'cancelled'
+  /** Latest Midtrans trial card verification attempt. */
+  trial_card_authorization?: 'pending' | 'verifying' | 'failed'
   customer_name: string
   customer_email?: string
   customer_mobile?: string
@@ -769,6 +878,8 @@ export interface StartCheckoutPayload {
 
 export interface StartedCheckout {
 	card_registration?: boolean
+  /** Rupiah held (and cancelled at once) to verify a Midtrans trial card. */
+  verification_amount?: number
   provider: 'xendit' | 'midtrans'
   payment_session_id: string
   mode: 'COMPONENTS' | 'SNAP' | 'CORE'
@@ -801,8 +912,17 @@ export async function cancelPublicCheckout(token: string) {
   return data
 }
 
-export async function registerMidtransTrialCard(token: string, receipt: { saved_token_id: string; transaction_id: string }) {
-  const { data } = await request<PublicCheckout>(`/api/v1/checkout/${token}/card-registration`, { method: 'POST', body: receipt })
+// Trial card verification: the backend holds a small amount on the card and
+// cancels it. Only the single-use card token from getCardToken is sent.
+export async function authorizeMidtransTrialCard(token: string, cardToken: string) {
+  const { data } = await request<{ authentication_url?: string; status: 'pending' | 'verifying' | 'completed' }>(`/api/v1/checkout/${token}/card-authorization`, {
+    method: 'POST', body: { token_id: cardToken },
+  })
+  return data
+}
+
+export async function verifyMidtransTrialCard(token: string) {
+  const { data } = await request<PublicCheckout>(`/api/v1/checkout/${token}/card-authorization/verify`, { method: 'POST' })
   return data
 }
 
@@ -835,7 +955,15 @@ export interface Coupon {
   max_usage: number | null
   used_count: number
   expires_at: string | null
+  /** How many invoices of a subscription carry the discount. */
+  duration: CouponDuration
+  /** Number of discounted invoices; only for repeating. */
+  duration_cycles: number | null
   created_at: string
+  /** A coupon created by sales is pending, and unusable, until an admin approves it. */
+  approval_status?: ApprovalStatus
+  /** A discount change by sales waits for an admin's approval. */
+  pending_pricing?: boolean
 }
 
 export interface CouponPayload {
@@ -844,6 +972,8 @@ export interface CouponPayload {
   discount_value: number
   max_usage?: number | null
   expires_at?: string | null
+  duration?: CouponDuration
+  duration_cycles?: number | null
 }
 
 export async function listCoupons(token: string, params: ListParams = {}): Promise<ListResult<Coupon>> {
@@ -882,6 +1012,84 @@ export async function deleteCoupon(token: string, id: string) {
   await request<null>(`/api/v1/coupons/${id}`, { method: 'DELETE', token })
 }
 
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
+/** subscription: a cancellation by sales (change kind cancel). */
+export type PricingEntityType = 'coupon' | 'plan' | 'add_on' | 'subscription'
+
+/** Money fields of a plan, add-on or coupon in a pricing request. */
+export interface PricingValues {
+  price?: number
+  billing_cycle?: string
+  trial_days?: number
+  discount_type?: 'percentage' | 'fixed'
+  discount_value?: number
+  max_usage?: number | null
+  expires_at?: string | null
+  duration?: CouponDuration
+  duration_cycles?: number | null
+}
+
+/** Before and after of a cancellation request: the status, and the reason sales gave. */
+export interface CancelValues {
+  status?: string
+  reason?: string
+}
+
+/** A money change or a cancellation made by sales, applied only when an admin approves it. */
+export interface PricingApproval {
+  id: string
+  entity_type: PricingEntityType
+  entity_id: string | null
+  change: {
+    /**
+     * create: a new coupon waiting to be usable; update: new values for an
+     * existing item; cancel: a subscription cancelled by sales.
+     */
+    kind: 'create' | 'update' | 'cancel'
+    label: string
+    before?: PricingValues & CancelValues
+    after: PricingValues & CancelValues
+  }
+  status: ApprovalStatus
+  requested_by: string | null
+  requested_by_name: string | null
+  decided_by: string | null
+  decided_by_name: string | null
+  decided_at: string | null
+  created_at: string
+  /** The item's current name or coupon code; null once it was deleted. */
+  entity_name: string | null
+}
+
+export async function listPricingApprovals(token: string, params: ListParams & { status?: ApprovalStatus | '' } = {}): Promise<ListResult<PricingApproval>> {
+  const { data, meta } = await request<PricingApproval[] | null>('/api/v1/pricing-approvals', {
+    token,
+    query: { page: params.page, limit: params.limit, status: params.status },
+  })
+  const items = data ?? []
+  return { items, page: meta?.page ?? params.page ?? 1, limit: meta?.limit ?? params.limit ?? 20, total: meta?.total ?? items.length }
+}
+
+/** Asks an admin to set new money values of an existing plan, add-on or coupon. */
+export async function requestPricingChange(token: string, entityType: PricingEntityType, entityId: string, after: PricingValues) {
+  const { data } = await request<PricingApproval>('/api/v1/pricing-approvals', {
+    method: 'POST',
+    token,
+    body: { entity_type: entityType, entity_id: entityId, after },
+  })
+  return data
+}
+
+export async function approvePricingApproval(token: string, id: string) {
+  const { data } = await request<PricingApproval>(`/api/v1/pricing-approvals/${id}/approve`, { method: 'POST', token })
+  return data
+}
+
+export async function rejectPricingApproval(token: string, id: string) {
+  const { data } = await request<PricingApproval>(`/api/v1/pricing-approvals/${id}/reject`, { method: 'POST', token })
+  return data
+}
+
 export type SubscriptionStatus = 'pending' | 'trial' | 'active' | 'paused' | 'cancelled'
 
 export interface Subscription {
@@ -900,6 +1108,8 @@ export interface Subscription {
   customer_name?: string
   plan_name?: string
   plan_price?: number
+  /** A cancellation by sales waits for an admin. */
+  pending_cancellation?: boolean
 }
 
 export interface SubscriptionListParams extends ListParams {
@@ -930,6 +1140,10 @@ export interface SubscriptionDetail extends Subscription {
     code: string
     discount_type: string
     discount_value: number
+    duration: CouponDuration
+    duration_cycles: number | null
+    /** Discounted invoices still left on this subscription; null = forever. */
+    remaining_cycles: number | null
   }>
 }
 
@@ -1002,7 +1216,13 @@ export interface SubscriptionPreview {
   add_on_amount: number
   discount_amount: number
   total_amount: number
-  items: Array<{ type: string; name: string; quantity: number; unit_price: number; subtotal: number }>
+  items: PreviewItem[]
+}
+
+/** A line of a price preview. A discount says how many invoices carry it. */
+export interface PreviewItem {
+  type: string; name: string; quantity: number; unit_price: number; subtotal: number
+  discount_duration?: CouponDuration; discount_cycles?: number | null
 }
 
 export async function previewSubscription(token: string, payload: SubscriptionPreviewPayload, signal?: AbortSignal) {
@@ -1235,8 +1455,9 @@ export interface CheckoutAddOnSelection { add_on_id: string; quantity: number }
 export interface EmbedPlanPreview {
   business_name: string; plan_name: string; billing_cycle: string; amount: number
   due_now: number; trial_days: number; coupon_code?: string
-  add_ons: Array<{ id: string; name: string; price: number }>
-  items: Array<{ type: string; name: string; quantity: number; subtotal: number }>
+  /** Mandatory add-ons are always charged; the checkout shows them as included. */
+  add_ons: Array<{ id: string; name: string; price: number; attachment?: AddOnAttachmentKind }>
+  items: Array<Omit<PreviewItem, 'unit_price'>>
 }
 export interface EmbedCheckoutOrder {
   checkout_url?: string; external_order_id: string; invoice_id: string; invoice_status: string
@@ -1253,9 +1474,10 @@ export async function createEmbedCheckout(site: string, plan: string, customer: 
 }
 
 
+export type EmailDeliveryStatus = 'queued' | 'sending' | 'sent' | 'previewed' | 'failed' | 'cancelled'
 export interface InvoiceEmailState {
   mode: 'disabled' | 'preview' | 'smtp'
-  delivery: { status: 'queued' | 'sending' | 'sent' | 'previewed' | 'failed'; recipient: string; attempts: number; last_error: string | null; sent_at: string | null } | null
+  delivery: { status: EmailDeliveryStatus; recipient: string; attempts: number; last_error: string | null; sent_at: string | null } | null
 }
 export async function getInvoiceEmail(token: string, id: string, signal?: AbortSignal) {
   return (await request<InvoiceEmailState>(`/api/v1/invoices/${id}/email`, { token, signal })).data
@@ -1268,6 +1490,140 @@ export async function previewInvoiceEmail(token: string, id: string) {
 }
 
 export interface InvoiceAppearancePreview { subject: string; html: string; logo_warning: string }
-export async function previewInvoiceAppearance(token: string, settings: JSONMap, kind: 'invoice_issued' | 'payment_succeeded', signal?: AbortSignal) {
+export async function previewInvoiceAppearance(token: string, settings: JSONMap, kind: EmailCopyKind, signal?: AbortSignal) {
   return (await request<InvoiceAppearancePreview>('/api/v1/invoice-appearance/preview', { token, method: 'POST', body: { settings, kind }, signal })).data
+}
+
+// ---------------------------------------------------------------------------
+// Super Admin console (/api/v1/admin). Business data here is read-only.
+
+export type PlatformSubscriptionStatus = 'not_subscribed' | 'pending' | 'active' | 'past_due' | 'cancelled'
+export type BusinessStatus = 'active' | 'suspended'
+
+export interface AdminMonthPoint { month: string; revenue: number; new_businesses: number }
+export type AdminAttentionKind = 'past_due' | 'charge_review' | 'checkout_failed' | 'invoice_stuck'
+export interface AdminAttentionItem {
+  kind: AdminAttentionKind; business_id: string; business_name: string; entity_id: string; detail: string; at: string
+}
+export interface AdminOverview {
+  businesses: number; new_businesses_this_month: number; suspended_businesses: number
+  active_subscriptions: number; past_due_subscriptions: number; cancelled_subscriptions: number
+  mrr: number; revenue_this_month: number; outstanding_amount: number; failed_autopay_this_month: number
+  series: AdminMonthPoint[]; attention: AdminAttentionItem[]; generated_at: string
+}
+
+export interface AdminBusiness {
+  id: string; name: string; status: BusinessStatus; created_at: string; suspended_at: string | null
+  owner_name: string | null; owner_email: string | null
+  platform_status: PlatformSubscriptionStatus; paid_through: string | null
+  customers: number; active_subscriptions: number; revenue_this_month: number
+}
+export interface AdminBusinessDetail extends AdminBusiness {
+  suspended_reason: string | null; timezone: string; users: number; outstanding_amount: number
+  gateway_provider: string | null; gateway_environment: string | null; gateway_verified_at: string | null
+  embed_sites: number; next_billing_date: string | null; auto_renew: boolean
+}
+export interface AdminTeamMember {
+  id: string; name: string; email: string; role: UserRole; created_at: string; deactivated_at: string | null
+}
+export interface AdminPayment {
+  id: string; invoice_id: string; invoice_number: string; customer_name: string; provider: string
+  amount: number; status: string; paid_at: string | null; created_at: string
+}
+export interface AdminPlatformInvoice {
+  id: string; business_id: string; business_name: string; period_start: string; period_end: string
+  amount: number; status: 'pending' | 'paid'; overdue: boolean; due_date: string; paid_at: string | null
+  created_at: string; charge_status: string | null; checkout_pending: boolean
+}
+export interface AdminCharge {
+  id: string; invoice_id: string; business_id: string; business_name: string; kind: 'autopay' | 'checkout'
+  reference_id: string; status: string; failure_code: string | null; amount: number; period_start: string
+  created_at: string; updated_at: string
+}
+export interface AdminBusinessCount { business_id: string; business_name: string; count: number; last_at: string | null }
+export interface AdminHealth {
+  webhook_failures: AdminBusinessCount[]; email_failures: AdminBusinessCount[]; without_gateway: AdminBusinessCount[]
+  stuck_invoices: AdminPlatformInvoice[]; review_charges: number; stuck_checkouts: number
+  webhook_failures_7d: number; email_failures_7d: number
+}
+export interface AdminActivityEntry {
+  id: string; action: string; entity_type: string; entity_id: string | null
+  old_value: Record<string, unknown> | null; new_value: Record<string, unknown> | null; created_at: string
+  actor_id: string | null; actor_name: string | null; actor_email: string | null
+  business_id: string | null; business_name: string | null
+}
+
+type AdminQuery = Record<string, string | number | undefined>
+
+async function adminList<T>(token: string, path: string, query: AdminQuery = {}, signal?: AbortSignal): Promise<ListResult<T>> {
+  const { data, meta } = await request<T[] | null>(`/api/v1/admin${path}`, { token, signal, query })
+  const items = data ?? []
+  return { items, page: meta?.page ?? Number(query.page ?? 1), limit: meta?.limit ?? 20, total: meta?.total ?? items.length }
+}
+
+export async function getAdminOverview(token: string, signal?: AbortSignal) {
+  return (await request<AdminOverview>('/api/v1/admin/overview', { token, signal })).data
+}
+export function listAdminBusinesses(token: string, query: { page?: number; search?: string; status?: string; platform_status?: string }, signal?: AbortSignal) {
+  return adminList<AdminBusiness>(token, '/businesses', query, signal)
+}
+export async function getAdminBusiness(token: string, id: string, signal?: AbortSignal) {
+  return (await request<{ business: AdminBusinessDetail; summary: DashboardSummary }>(`/api/v1/admin/businesses/${encodeURIComponent(id)}`, { token, signal })).data
+}
+export async function listAdminBusinessUsers(token: string, id: string, signal?: AbortSignal) {
+  return (await request<AdminTeamMember[] | null>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/users`, { token, signal })).data ?? []
+}
+export function listAdminBusinessCustomers(token: string, id: string, query: { page?: number; search?: string }, signal?: AbortSignal) {
+  return adminList<Customer>(token, `/businesses/${encodeURIComponent(id)}/customers`, query, signal)
+}
+export function listAdminBusinessSubscriptions(token: string, id: string, query: { page?: number; search?: string; status?: string }, signal?: AbortSignal) {
+  return adminList<Subscription>(token, `/businesses/${encodeURIComponent(id)}/subscriptions`, query, signal)
+}
+export function listAdminBusinessInvoices(token: string, id: string, query: { page?: number; search?: string; status?: string }, signal?: AbortSignal) {
+  return adminList<Invoice>(token, `/businesses/${encodeURIComponent(id)}/invoices`, query, signal)
+}
+export function listAdminBusinessPayments(token: string, id: string, query: { page?: number }, signal?: AbortSignal) {
+  return adminList<AdminPayment>(token, `/businesses/${encodeURIComponent(id)}/payments`, query, signal)
+}
+export function listAdminBusinessPlatformInvoices(token: string, id: string, query: { page?: number }, signal?: AbortSignal) {
+  return adminList<AdminPlatformInvoice>(token, `/businesses/${encodeURIComponent(id)}/platform-invoices`, query, signal)
+}
+export function listAdminBusinessActivity(token: string, id: string, query: { page?: number }, signal?: AbortSignal) {
+  return adminList<AuditLogEntry>(token, `/businesses/${encodeURIComponent(id)}/activity`, query, signal)
+}
+export async function suspendBusiness(token: string, id: string, reason: string) {
+  return (await request<AdminBusinessDetail>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/suspend`, { token, method: 'POST', body: { reason } })).data
+}
+export async function reactivateBusiness(token: string, id: string) {
+  return (await request<AdminBusinessDetail>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/reactivate`, { token, method: 'POST' })).data
+}
+export async function extendPlatformSubscription(token: string, id: string, months: number, note: string) {
+  return (await request<AdminBusinessDetail>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/platform-subscription/extend`, { token, method: 'POST', body: { months, note } })).data
+}
+export function listAdminPlatformInvoices(token: string, query: { page?: number; status?: string }, signal?: AbortSignal) {
+  return adminList<AdminPlatformInvoice>(token, '/platform-invoices', query, signal)
+}
+export async function markPlatformInvoicePaid(token: string, id: string, note: string) {
+  return (await request<AdminPlatformInvoice>(`/api/v1/admin/platform-invoices/${encodeURIComponent(id)}/mark-paid`, { token, method: 'POST', body: { note } })).data
+}
+export function listAdminPlatformCharges(token: string, query: { page?: number; kind?: 'autopay' | 'checkout'; status?: string }, signal?: AbortSignal) {
+  return adminList<AdminCharge>(token, '/platform-charges', query, signal)
+}
+export async function resolvePlatformCharge(token: string, id: string, outcome: 'succeeded' | 'failed', note: string) {
+  await request<null>(`/api/v1/admin/platform-charges/${encodeURIComponent(id)}/resolve`, { token, method: 'POST', body: { outcome, note } })
+}
+export async function getAdminHealth(token: string, signal?: AbortSignal) {
+  return (await request<AdminHealth>('/api/v1/admin/health', { token, signal })).data
+}
+export function listAdminActivity(token: string, query: { page?: number; business_id?: string }, signal?: AbortSignal) {
+  return adminList<AdminActivityEntry>(token, '/activity', query, signal)
+}
+export async function listAdminTeam(token: string, signal?: AbortSignal) {
+  return (await request<AdminTeamMember[] | null>('/api/v1/admin/team', { token, signal })).data ?? []
+}
+export async function createSuperAdmin(token: string, name: string, email: string) {
+  return (await request<AdminTeamMember & { password: string }>('/api/v1/admin/team', { token, method: 'POST', body: { name, email } })).data
+}
+export async function deactivateSuperAdmin(token: string, id: string) {
+  return (await request<AdminTeamMember>(`/api/v1/admin/team/${encodeURIComponent(id)}/deactivate`, { token, method: 'POST' })).data
 }

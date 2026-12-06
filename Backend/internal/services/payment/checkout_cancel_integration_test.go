@@ -27,6 +27,7 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "first", PlanID: "00000000-0000-4000-8000-000000000001"}
@@ -36,6 +37,12 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := strings.TrimPrefix(order.CheckoutURL, "http://localhost:5173/checkout/")
+	// The invoice email is still waiting in the queue when the order is cancelled.
+	if _, err = db.Exec(`INSERT INTO email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,public_token)
+ SELECT 'invoice_issued',id,subscription_id,'b4e3c702-c7fa-595f-a950-3a764254372b','Studio Test','Buyer','buyer@example.invalid','{}','queued-invoice-email-token-for-cancel-test' FROM invoices WHERE id=$1
+ ON CONFLICT(event_type,invoice_id) DO UPDATE SET status='queued',last_error=NULL`, order.InvoiceID); err != nil {
+		t.Fatal(err)
+	}
 	started, err := checkout.Start(ctx, token, models.StartCheckoutRequest{Name: req.Customer.Name, Email: req.Customer.Email, Mobile: req.Customer.Mobile})
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +69,16 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 	if invoiceStatus != "cancelled" || subscriptionStatus != "cancelled" {
 		t.Fatalf("invoice=%s subscription=%s", invoiceStatus, subscriptionStatus)
 	}
+	var email struct {
+		Status    string  `db:"status"`
+		LastError *string `db:"last_error"`
+	}
+	if err = db.Get(&email, `SELECT status,last_error FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, order.InvoiceID); err != nil {
+		t.Fatal(err)
+	}
+	if email.Status != "cancelled" || email.LastError == nil || *email.LastError != "invoice_not_pending" {
+		t.Fatalf("queued invoice email after cancelling the order: %+v", email)
+	}
 	req.ExternalOrderID = "second"
 	if _, err = merchant.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req); err != nil {
 		t.Fatalf("new checkout after cancellation: %v", err)
@@ -82,6 +99,7 @@ func TestCancelTrialCardSessionBeforeVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	req := paymentservice.MerchantOrderRequest{ExternalOrderID: "trial-first", PlanID: "00000000-0000-4000-8000-000000000002", CouponCode: "ONE"}
@@ -133,6 +151,7 @@ func TestCancelMidtransCheckoutBeforeCardCharge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	checkout.SetBusinessGatewayResolver(midtransTestResolver{&paymentservice.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: paymentservice.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}})
 	merchant := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()

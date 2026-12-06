@@ -111,6 +111,9 @@ func (h *ProductHandler) Delete(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "product not found")
 		}
+		if errors.Is(err, utils.ErrConflict) {
+			return catalogError(c, err, "", "")
+		}
 		return utils.InternalError(c, "failed to delete product")
 	}
 

@@ -3,6 +3,7 @@ import Modal from '../../components/ui/Modal'
 import Input from '../../components/ui/Input'
 import SubmitButton from '../../components/ui/SubmitButton'
 import type { Customer } from '../../lib/api'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 
 interface CustomerFormValues {
   name: string
@@ -77,7 +78,7 @@ export default function CustomerFormModal({
           onChange={(event) => setValues((v) => ({ ...v, contact: event.target.value }))}
         />
 
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        <ErrorMessage message={error} />
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

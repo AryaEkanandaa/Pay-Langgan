@@ -17,21 +17,25 @@ func NewCustomerService(customerRepo *customer.CustomerRepository) *CustomerServ
 	return &CustomerService{customerRepo: customerRepo}
 }
 
-func (s *CustomerService) GetAll(businessID string, page, limit int, search string, statuses ...string) ([]models.Customer, int, error) {
+// GetAll lists customers. filter.Archived is "" (not archived, the default),
+// "only" or "all".
+func (s *CustomerService) GetAll(businessID string, page, limit int, filter customer.ListFilter) ([]models.Customer, int, error) {
 	if page < 1 {
 		page = 1
 	}
 	if limit < 1 || limit > 100 {
 		limit = 10
 	}
-	status := ""
-	if len(statuses) > 0 {
-		status = statuses[0]
-	}
+	status := filter.Status
 	if status != "" && status != "active" && status != "trial" && status != "prospect" && status != "inactive" {
 		return nil, 0, fmt.Errorf("%w: status pelanggan tidak valid", utils.ErrBadRequest)
 	}
-	return s.customerRepo.FindAllByBusinessID(businessID, page, limit, search, status)
+	switch filter.Archived {
+	case customer.ArchivedExclude, customer.ArchivedOnly, customer.ArchivedAll:
+	default:
+		return nil, 0, fmt.Errorf("%w: filter arsip tidak valid", utils.ErrBadRequest)
+	}
+	return s.customerRepo.FindAllByBusinessID(businessID, page, limit, filter)
 }
 
 func (s *CustomerService) GetByID(id string, businessID string) (*models.Customer, error) {
@@ -108,6 +112,8 @@ func (s *CustomerService) Update(id string, businessID string, req models.Update
 	return c, nil
 }
 
+// Delete removes a customer without subscriptions. A customer with history
+// returns customer.ErrHasHistory (409): archive it instead.
 func (s *CustomerService) Delete(id string, businessID string, actorID string) error {
 	c, err := s.customerRepo.FindByIDAndBusinessID(id, businessID)
 	if err != nil {
@@ -118,4 +124,36 @@ func (s *CustomerService) Delete(id string, businessID string, actorID string) e
 	}
 
 	return s.customerRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_customer", "customer", id, models.JSONMap{"name": c.Name}, nil))
+}
+
+// Archive hides a customer whose subscriptions are all cancelled. Returns
+// customer.ErrHasRunningSubscriptions (409) otherwise. Archiving twice is a
+// no-op without a second audit entry.
+func (s *CustomerService) Archive(id string, businessID string, actorID string) (*models.Customer, error) {
+	return s.setArchived(id, businessID, true, actorID)
+}
+
+// Restore makes an archived customer visible and usable again.
+func (s *CustomerService) Restore(id string, businessID string, actorID string) (*models.Customer, error) {
+	return s.setArchived(id, businessID, false, actorID)
+}
+
+func (s *CustomerService) setArchived(id, businessID string, archive bool, actorID string) (*models.Customer, error) {
+	c, err := s.customerRepo.FindByIDAndBusinessID(id, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, utils.ErrNotFound
+	}
+	action := "restore_customer"
+	run := s.customerRepo.Restore
+	if archive {
+		action = "archive_customer"
+		run = s.customerRepo.Archive
+	}
+	if _, err = run(id, businessID, audit.Entry(businessID, actorID, action, "customer", id, nil, models.JSONMap{"name": c.Name})); err != nil {
+		return nil, err
+	}
+	return s.GetByID(id, businessID)
 }

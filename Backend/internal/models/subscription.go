@@ -23,6 +23,9 @@ type Subscription struct {
 	CustomerName string   `db:"customer_name" json:"customer_name,omitempty"`
 	PlanName     string   `db:"plan_name" json:"plan_name,omitempty"`
 	PlanPrice    *float64 `db:"plan_price" json:"plan_price,omitempty"`
+	// PendingCancellation reports a cancellation by sales waiting for an
+	// admin (list query only).
+	PendingCancellation bool `db:"pending_cancellation" json:"pending_cancellation,omitempty"`
 }
 
 type SubscriptionAddOn struct {

@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, Download } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import InfoPopover from '../../components/dashboard/InfoPopover'
 import SummaryChart from '../../components/dashboard/SummaryChart'
 import SummaryMetricCard from '../../components/dashboard/SummaryMetricCard'
+import KpiCard from '../../components/dashboard/KpiCard'
+import SubmitButton from '../../components/ui/SubmitButton'
+import Tabs from '../../components/ui/Tabs'
+import { buttonClass } from '../../components/ui/buttonStyles'
 import SummaryExportDialog from '../../components/dashboard/SummaryExportDialog'
 import ComparisonNote from '../../components/dashboard/ComparisonNote'
 import { changeOf, lowerIsBetter, previousSeries } from '../../lib/dashboardCompare'
-import Skeleton from '../../components/ui/Skeleton'
 import { useAuth } from '../../context/AuthContext'
 import { getDashboardSummary, getMyBusiness, type DashboardSummary, type DashboardRangePoint, type DashboardTotalKey } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
@@ -22,7 +25,6 @@ export default function DashboardHome() {
   const [timezone, setTimezone] = useState<string | null>(null), [baseLoading, setBaseLoading] = useState(true), [rangeLoading, setRangeLoading] = useState(true)
   const [baseError, setBaseError] = useState<string | null>(null), [rangeError, setRangeError] = useState<string | null>(null)
   const [retryBase, setRetryBase] = useState(0), [retryRange, setRetryRange] = useState(0), [exportOpen, setExportOpen] = useState(false)
-  const tabs = useRef<Array<HTMLButtonElement | null>>([])
   const [clock, setClock] = useState(() => new Date())
   const zone = timezone ?? 'Asia/Makassar', today = businessToday(zone, clock), period = useMemo(() => periodFor(range, today), [range, today])
   const todayLabel = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: zone }).format(clock)
@@ -96,18 +98,18 @@ export default function DashboardHome() {
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <DashboardPageHeader title={`Halo, ${auth?.user.name.split(' ')[0] ?? 'Admin'}`} description={isSales ? 'Pantau pelanggan dan langganan yang perlu ditindaklanjuti.' : 'Pantau langganan, tagihan, dan pembayaran bisnis Anda.'} />
       <div className="summary-header-actions flex flex-wrap items-center gap-3">
-        <span className="summary-date-chip inline-flex min-h-11 items-center gap-2 rounded-[8px] px-5 text-sm text-body" aria-label={`Tanggal hari ini: ${todayLabel}`}><CalendarDays size={16} aria-hidden="true" /><time dateTime={today}>{todayLabel}</time></span>
-        <Link to={isSales ? '/dashboard/pelanggan' : isFinance ? '/dashboard/invoices' : '/dashboard/katalog'} className="glass inline-flex min-h-11 items-center rounded-[8px] px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">{isSales ? 'Kelola Pelanggan' : isFinance ? 'Tinjau Invoice' : 'Kelola Katalog'}</Link>
-        <button type="button" onClick={() => setExportOpen(true)} disabled={!snapshot || !timezone} className="inline-flex min-h-11 items-center gap-2 rounded-[8px] bg-brand px-5 text-sm font-semibold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><Download size={16} aria-hidden="true" />Ekspor</button>
+        <span className="summary-date-chip inline-flex h-10 items-center gap-2 rounded-[8px] px-5 text-sm text-body" aria-label={`Tanggal hari ini: ${todayLabel}`}><CalendarDays size={16} aria-hidden="true" /><time dateTime={today}>{todayLabel}</time></span>
+        <Link to={isSales ? '/dashboard/pelanggan' : isFinance ? '/dashboard/invoices' : '/dashboard/katalog'} className={buttonClass('secondary')}>{isSales ? 'Kelola Pelanggan' : isFinance ? 'Tinjau Invoice' : 'Kelola Katalog'}</Link>
+        <SubmitButton type="button" onClick={() => setExportOpen(true)} disabled={!snapshot || !timezone}><Download size={16} aria-hidden="true" />Ekspor</SubmitButton>
       </div>
     </div>
-    {baseError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-red-600">{baseError}<button type="button" onClick={retry} className="rounded-lg border px-3 py-2 font-semibold">Coba lagi</button></div>}
+    {baseError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-red-600">{baseError}<SubmitButton type="button" variant="secondary" onClick={retry}>Coba lagi</SubmitButton></div>}
     <p className="mb-3 text-xs font-semibold text-body">Kondisi saat ini</p>
     <section aria-label="Kondisi saat ini" className={`summary-kpis grid gap-3 ${isSales ? 'summary-sales-kpis' : ''}`}>
-      {kpis.map(item => <div key={item.statistic} className="summary-kpi-card min-w-0 rounded-xl p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-xs font-semibold">{item.label}</h2><InfoPopover statistic={item.statistic} timezone={zone} /></div>{baseLoading ? <Skeleton className="mt-3 h-10 w-28" /> : <p className="summary-kpi-number mt-3 break-words text-[clamp(24px,1.7vw,40px)] font-bold leading-tight">{item.value}</p>}<p className="mt-3 text-xs leading-5 text-body">{item.caption}</p></div>)}
+      {kpis.map(item => <KpiCard key={item.statistic} label={item.label} value={item.value} caption={item.caption} loading={baseLoading} info={<InfoPopover statistic={item.statistic} timezone={zone} />} />)}
     </section>
     <div className="my-6 flex flex-wrap items-center justify-between gap-4">
-      <div role="tablist" aria-label="Rentang waktu ringkasan" className="inline-flex max-w-full gap-1 rounded-full border border-border bg-paper p-1 dark:bg-slate-900/50">{dashboardRanges.map((item, index) => <button key={item.id} ref={node => { tabs.current[index] = node }} role="tab" type="button" id={`range-${item.id}`} aria-controls="summary-charts" aria-selected={range === item.id} tabIndex={range === item.id ? 0 : -1} onClick={() => selectRange(item.id)} onKeyDown={event => { const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0; if (!direction && event.key !== 'Home' && event.key !== 'End') return; event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? 3 : (index + direction + 4) % 4; selectRange(dashboardRanges[next].id); tabs.current[next]?.focus() }} className={`min-h-10 whitespace-nowrap rounded-[8px] px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-5 ${range === item.id ? 'bg-brand text-white' : 'text-body hover:bg-brand/10'}`}>{item.label}</button>)}</div>
+      <Tabs variant="segmented" label="Rentang waktu ringkasan" items={dashboardRanges} value={range} onChange={selectRange} idPrefix="range" controls="summary-charts" />
       <p className="text-sm text-body" aria-live="polite">{label}<span className="mt-1 block text-xs">{zone} · {range === 'harian' ? 'Per hari' : range === '3b' ? 'Per minggu' : 'Per bulan'}</span></p>
     </div>
     <div id="summary-charts" role="tabpanel" aria-labelledby={`range-${range}`} aria-busy={busy} className={`summary-charts grid items-stretch gap-6 ${isSales ? 'summary-sales-charts' : ''}`}>

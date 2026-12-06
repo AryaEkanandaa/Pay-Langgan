@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { CreditCard, ShieldCheck } from 'lucide-react'
 import SubmitButton from '../ui/SubmitButton'
-import { chargeMidtransCard, registerMidtransTrialCard, type StartedCheckout } from '../../lib/api'
+import { ApiError, authorizeMidtransTrialCard, chargeMidtransCard, type StartedCheckout } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import ErrorMessage from '../ui/ErrorMessage'
 
-type SDKResult = { token_id?: string; status_code?: string; saved_token_id?: string; transaction_id?: string }
+type SDKResult = { token_id?: string; status_code?: string }
 type AuthOptions = {
   performAuthentication: (url: string) => void
   onSuccess: (result: SDKResult) => void
@@ -15,9 +16,6 @@ type AuthOptions = {
 declare global {
   interface Window {
     MidtransNew3ds?: {
-      registerCard: (card: { card_number: string; card_exp_month: string; card_exp_year: string; card_cvv: string }, callbacks: {
-        onSuccess: (result: SDKResult) => void; onFailure: (result: SDKResult) => void
-      }) => void
       getCardToken: (card: { card_number: string; card_exp_month: string; card_exp_year: string; card_cvv: string }, callbacks: {
         onSuccess: (result: SDKResult) => void; onFailure: (result: SDKResult) => void
       }) => void
@@ -54,7 +52,6 @@ export default function MidtransCardForm({ token, session, name, email, mobile, 
   const resumed = useRef(false)
   const submitting = useRef(false)
   const mounted = useRef(true)
-  const registrationReceipt = useRef<{ saved_token_id: string; transaction_id: string } | null>(null)
   const isRegistration = Boolean(session.card_registration)
 
   useEffect(() => { onBusyChange(busy) }, [busy, onBusyChange])
@@ -146,37 +143,6 @@ export default function MidtransCardForm({ token, session, name, email, mobile, 
     submitting.current = true
     setBusy(true)
     setError(null)
-    if (isRegistration) {
-      try {
-        const receipt = registrationReceipt.current ?? await new Promise<{ saved_token_id: string; transaction_id: string }>((resolve, reject) => {
-          const timeout = window.setTimeout(() => reject(new Error('registration timeout')), 45000)
-          try {
-            window.MidtransNew3ds!.registerCard({ card_number: number.replace(/\D/g, ''), card_exp_month: String(month), card_exp_year: String(year), card_cvv: cvv }, {
-              onSuccess: (result) => {
-                window.clearTimeout(timeout)
-                if (result.status_code === '200' && result.saved_token_id && result.transaction_id) resolve({ saved_token_id: result.saved_token_id, transaction_id: result.transaction_id })
-                else reject(new Error('invalid registration receipt'))
-              },
-              onFailure: () => { window.clearTimeout(timeout); reject(new Error('registration failed')) },
-            })
-          } catch (err) { window.clearTimeout(timeout); reject(err) }
-        })
-        if (!mounted.current) return
-        registrationReceipt.current = receipt
-        await registerMidtransTrialCard(token, receipt)
-        if (!mounted.current) return
-        setNumber(''); setExpiry(''); setCvv('')
-        registrationReceipt.current = null
-        setBusy(false)
-        onVerify()
-      } catch {
-        if (mounted.current) {
-          submitting.current = false; setBusy(false)
-          setError('Pendaftaran kartu belum selesai. Periksa data kartu dan coba lagi. Tidak ada biaya paket yang ditagihkan.')
-        }
-      }
-      return
-    }
     let cardToken: string
     try {
       cardToken = await new Promise<string>((resolve, reject) => {
@@ -199,6 +165,23 @@ export default function MidtransCardForm({ token, session, name, email, mobile, 
     setNumber('')
     setExpiry('')
     setCvv('')
+    if (isRegistration) {
+      try {
+        // The backend verifies the card with an authorization it cancels at
+        // once; the saved token never passes through the browser.
+        const result = await authorizeMidtransTrialCard(token, cardToken)
+        if (!mounted.current) return
+        if (result.authentication_url) authenticate(result.authentication_url)
+        else { setBusy(false); onVerify() }
+      } catch (err) {
+        if (mounted.current) {
+          submitting.current = false
+          setBusy(false)
+          setError(err instanceof ApiError && err.status === 409 ? err.message : 'Kartu belum dapat diverifikasi. Coba lagi atau gunakan kartu lain. Tidak ada biaya paket yang ditagihkan.')
+        }
+      }
+      return
+    }
     try {
       const result = await chargeMidtransCard(token, {
         token_id: cardToken, name: `${firstName} ${lastName}`.trim(), email: contactEmail, mobile: contactMobile,
@@ -257,7 +240,8 @@ export default function MidtransCardForm({ token, session, name, email, mobile, 
         <span className="flex shrink-0 items-center gap-2 border-r border-slate-200 px-3 text-[14px] text-slate-900"><span aria-label="Indonesia" className="h-3 w-4 overflow-hidden rounded-sm border border-slate-200 bg-white"><span className="block h-1/2 bg-red-600" /></span> +62</span>
         <input id="midtrans-card-mobile" className={input} type="tel" value={contactMobile.replace(/^\+62/, '')} onChange={(event) => setContactMobile(`+62${event.target.value.replace(/\D/g, '').replace(/^0/, '')}`)} placeholder="812 345 678" autoComplete="tel-national" required pattern="[0-9]{8,13}" disabled={busy} />
       </div></div>
-      {error && <p role="alert" className="text-[13px] text-red-600">{error}</p>}
+      {isRegistration && <p className="text-[13px] leading-5 text-body">Untuk memverifikasi kartu, {formatCurrency(session.verification_amount ?? 10000)} ditahan sementara lalu langsung dibatalkan. Beberapa bank baru melepas dana yang tertahan setelah 7–8 hari.</p>}
+      <ErrorMessage message={error} />
       {actionsVisible && (actionContainer ? createPortal(payButton, actionContainer) : payButton)}
     </form>
   )

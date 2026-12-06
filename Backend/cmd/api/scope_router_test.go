@@ -13,7 +13,7 @@ import (
 
 func testRouter(maxTenants int, ttl time.Duration, build func(string) (*tenantApp, error)) *scopeRouter {
 	s := &scopeRouter{tenants: map[string]*tenantApp{}, building: map[string]*tenantBuild{},
-		idleTTL: ttl, maxTenants: maxTenants, stop: make(chan struct{})}
+		idleTTL: ttl, maxTenants: maxTenants, hardMaxTenants: 100 * maxTenants, stop: make(chan struct{})}
 	s.newTenant = build
 	return s
 }
@@ -128,5 +128,80 @@ func TestRouterErrorsAreReadableByBrowsers(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), `"success":false`) {
 		t.Fatalf("unexpected body %s", recorder.Body.String())
+	}
+}
+
+func TestHardMaxRefusesWhenEveryPoolIsBusy(t *testing.T) {
+	var builds atomic.Int32
+	s := testRouter(1, time.Hour, func(string) (*tenantApp, error) {
+		builds.Add(1)
+		return &tenantApp{}, nil
+	})
+	s.hardMaxTenants = 2
+	a, err := s.acquire("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.acquire("b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.acquire("c"); !errors.Is(err, errTenantPoolsFull) {
+		t.Fatalf("third pool with two busy and a hard limit of 2: %v", err)
+	}
+	if builds.Load() != 2 || len(s.tenants) != 2 {
+		t.Fatalf("refused request opened a pool: builds=%d pools=%d", builds.Load(), len(s.tenants))
+	}
+	// A business that already has a pool is still served.
+	again, err := s.acquire("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.release(again)
+	// Once a pool is idle it is closed to make room.
+	s.release(a)
+	c, err := s.acquire("c")
+	if err != nil {
+		t.Fatalf("idle pool not evicted for a new business: %v", err)
+	}
+	if _, ok := s.tenants["a"]; ok || len(s.tenants) > s.hardMaxTenants {
+		t.Fatalf("pools after eviction: %d, a kept=%v", len(s.tenants), ok)
+	}
+	s.release(b)
+	s.release(c)
+}
+
+func TestHardMaxCountsPoolsBeingOpened(t *testing.T) {
+	started, finish := make(chan struct{}), make(chan struct{})
+	s := testRouter(1, time.Hour, func(string) (*tenantApp, error) {
+		close(started)
+		<-finish
+		return &tenantApp{}, nil
+	})
+	s.hardMaxTenants = 1
+	done := make(chan error, 1)
+	go func() {
+		tenant, err := s.acquire("slow")
+		if err == nil {
+			s.release(tenant)
+		}
+		done <- err
+	}()
+	<-started
+	if _, err := s.acquire("other"); !errors.Is(err, errTenantPoolsFull) {
+		t.Fatalf("pool opened while the limit is taken by one being opened: %v", err)
+	}
+	close(finish)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTenantPoolsFullAnswer(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	writeTenantPoolsFull(recorder)
+	if recorder.Code != http.StatusServiceUnavailable || recorder.Header().Get("Retry-After") == "" ||
+		recorder.Header().Get("Access-Control-Allow-Origin") != "*" || !strings.Contains(recorder.Body.String(), "Coba lagi") {
+		t.Fatalf("answer: %d %v %s", recorder.Code, recorder.Header(), recorder.Body.String())
 	}
 }

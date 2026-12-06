@@ -19,6 +19,11 @@ type MidtransCardRequest struct {
 	Name    string
 	Email   string
 	Phone   string
+	// Authorize holds the amount on the card (pre-authorization) instead of
+	// charging it; SaveToken asks Midtrans for a saved_token_id for later
+	// merchant-initiated charges.
+	Authorize bool
+	SaveToken bool
 }
 
 type MidtransCardTransaction struct {
@@ -32,6 +37,10 @@ type MidtransCardTransaction struct {
 	FraudStatus       string `json:"fraud_status"`
 	MerchantID        string `json:"merchant_id"`
 	RedirectURL       string `json:"redirect_url"`
+	// Card charges with save_token_id=true return the saved token. It is a
+	// credential for charging the card: never log it.
+	SavedTokenID        string `json:"saved_token_id"`
+	ChannelResponseCode string `json:"channel_response_code"`
 }
 
 // BaseURL must be the Core API origin, not the Snap application origin.
@@ -42,9 +51,16 @@ func (p *MidtransProvider) ChargeCard(ctx context.Context, request MidtransCardR
 	body := map[string]any{
 		"payment_type":        "credit_card",
 		"transaction_details": map[string]any{"order_id": request.OrderID, "gross_amount": request.Amount},
-		"credit_card":         map[string]any{"token_id": request.TokenID, "authentication": true},
 		"customer_details":    map[string]string{"first_name": request.Name, "email": request.Email, "phone": request.Phone},
 	}
+	card := map[string]any{"token_id": request.TokenID, "authentication": true}
+	if request.Authorize {
+		card["type"] = "authorize"
+	}
+	if request.SaveToken {
+		card["save_token_id"] = true
+	}
+	body["credit_card"] = card
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -54,6 +70,16 @@ func (p *MidtransProvider) ChargeCard(ctx context.Context, request MidtransCardR
 
 func (p *MidtransProvider) GetCardTransaction(ctx context.Context, orderID string) (*MidtransCardTransaction, error) {
 	return p.cardRequest(ctx, http.MethodGet, "/v2/"+url.PathEscape(orderID)+"/status", nil)
+}
+
+// CancelTransaction voids a card transaction that is not settled, such as a
+// pre-authorization. Midtrans answers 412 when the acquiring bank does not
+// allow it yet (BNI and Mandiri only after capture).
+func (p *MidtransProvider) CancelTransaction(ctx context.Context, orderID string) (*MidtransCardTransaction, error) {
+	if orderID == "" || len(orderID) > 50 || strings.ContainsAny(orderID, "/?#") {
+		return nil, fmt.Errorf("invalid Midtrans order ID")
+	}
+	return p.cardRequest(ctx, http.MethodPost, "/v2/"+url.PathEscape(orderID)+"/cancel", nil)
 }
 
 func (p *MidtransProvider) cardRequest(ctx context.Context, method, path string, body []byte) (*MidtransCardTransaction, error) {
@@ -84,7 +110,10 @@ func (p *MidtransProvider) cardRequest(ctx context.Context, method, path string,
 	if code == 0 {
 		code = response.StatusCode
 	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 || code < 200 || code >= 300 {
+	// An expired transaction is reported with status_code 407 in a successful
+	// HTTP response. It is a transaction status, not a rejected request.
+	expiredTransaction := code == 407 && result.TransactionStatus == "expire" && result.TransactionID != ""
+	if response.StatusCode < 200 || response.StatusCode >= 300 || ((code < 200 || code >= 300) && !expiredTransaction) {
 		return nil, &MidtransAPIError{StatusCode: code, Message: "card transaction request rejected"}
 	}
 	if result.RedirectURL != "" && !ValidMidtransAuthenticationURL(result.RedirectURL) {

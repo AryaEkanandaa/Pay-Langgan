@@ -4,6 +4,10 @@ import Input from '../../../components/ui/Input'
 import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
 import type { Plan, Product } from '../../../lib/api'
+import { priceError } from '../../../lib/money'
+import { billingCycles } from '../../../lib/catalog'
+import { billingCycleLabel } from '../../../lib/format'
+import ErrorMessage from '../../../components/ui/ErrorMessage'
 
 interface PlanFormValues {
   product_id: string
@@ -18,10 +22,11 @@ interface PlanFormModalProps {
   onClose: () => void
   onSubmit: (values: PlanFormValues) => Promise<void>
   plan: Plan | null
-  products: Product[]
+  /** The product the plan belongs to. */
+  product: Product
 }
 
-export default function PlanFormModal({ open, onClose, onSubmit, plan, products }: PlanFormModalProps) {
+export default function PlanFormModal({ open, onClose, onSubmit, plan, product }: PlanFormModalProps) {
   const [values, setValues] = useState<PlanFormValues>({
     product_id: '',
     name: '',
@@ -35,7 +40,7 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, products 
   useEffect(() => {
     if (open) {
       setValues({
-        product_id: plan ? String(plan.product_id) : String(products[0]?.id ?? ''),
+        product_id: product.id,
         name: plan?.name ?? '',
         price: plan ? String(plan.price) : '',
         billing_cycle: plan?.billing_cycle ?? 'monthly',
@@ -43,14 +48,14 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, products 
       })
       setError(null)
     }
-  }, [open, plan, products])
+  }, [open, plan, product])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
-
-    if (!values.product_id) {
-      setError('Pilih produk terlebih dahulu.')
+    const problem = priceError(values.price, plan?.price)
+    if (problem) {
+      setError(problem)
       return
     }
 
@@ -66,24 +71,11 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, products 
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={plan ? 'Edit Plan' : 'Tambah Plan'}>
+    <Modal open={open} onClose={onClose} title={plan ? 'Edit plan' : 'Tambah plan'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Select
-          id="plan_product"
-          label="Produk"
-          required
-          value={values.product_id}
-          onChange={(event) => setValues((v) => ({ ...v, product_id: event.target.value }))}
-        >
-          <option value="" disabled>
-            Pilih produk
-          </option>
-          {products.map((product) => (
-            <option key={product.id} value={product.id}>
-              {product.name}
-            </option>
-          ))}
-        </Select>
+        <p className="text-[13px] text-body">
+          Untuk produk <strong className="text-ink">{product.name}</strong>
+        </p>
         <Input
           id="plan_name"
           label="Nama Plan"
@@ -106,10 +98,7 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, products 
           value={values.billing_cycle}
           onChange={(event) => setValues((v) => ({ ...v, billing_cycle: event.target.value }))}
         >
-          <option value="monthly">Bulanan</option>
-          <option value="yearly">Tahunan</option>
-          <option value="weekly">Mingguan</option>
-          <option value="daily">Harian</option>
+          {billingCycles.map((cycle) => <option key={cycle} value={cycle}>{billingCycleLabel[cycle]}</option>)}
         </Select>
         <Input
           id="plan_trial_days"
@@ -120,7 +109,7 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, products 
           onChange={(event) => setValues((v) => ({ ...v, trial_days: event.target.value }))}
         />
 
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        <ErrorMessage message={error} />
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

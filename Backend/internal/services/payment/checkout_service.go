@@ -43,6 +43,16 @@ type CheckoutService struct {
 	autopayEnabled      bool
 	businessGateways    businessGatewayResolver
 	midtransCardFactory func(*BusinessGatewayRuntime) MidtransCardProvider
+	// trialAuthAmount is held on a Midtrans trial card to verify it.
+	trialAuthAmount int64
+	// linkSecret signs trial card links (publiclink); see SetPublicLinkSecret.
+	linkSecret string
+}
+
+// SetPublicLinkSecret sets the secret trial card links are derived from
+// (JWT_SECRET). Without it, trial card checkouts cannot be created.
+func (s *CheckoutService) SetPublicLinkSecret(secret string) {
+	s.linkSecret = secret
 }
 
 type businessGatewayResolver interface {
@@ -187,6 +197,15 @@ func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, busi
 	if activeSessions > 0 {
 		return nil, fmt.Errorf("%w: automatic payment is in progress or awaiting reconciliation", utils.ErrConflict)
 	}
+	// Every flow closes its pending payment when it ends. One still pending
+	// here has no open checkout or charge and must be reconciled first: a new
+	// checkout could not record its own pending payment next to it.
+	if err := tx.GetContext(ctx, &activeSessions, `SELECT count(*) FROM payments WHERE invoice_id=$1 AND status='pending'`, invoiceID); err != nil {
+		return nil, fmt.Errorf("check pending payment: %w", err)
+	}
+	if activeSessions > 0 {
+		return nil, fmt.Errorf("%w: a previous payment for this invoice is still pending reconciliation", utils.ErrConflict)
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE checkout_sessions SET status = 'expired',
  updated_at = (NOW() AT TIME ZONE 'UTC')
  WHERE invoice_id = $1 AND status IN ('created', 'failed')`, invoiceID); err != nil {
@@ -234,6 +253,9 @@ func (s *CheckoutService) Get(ctx context.Context, token string) (*models.Public
 	if time.Now().UTC().After(record.ExpiresAt) && (status == "created" || status == "failed") {
 		status = "expired"
 	}
+	if record.InvoiceStatus == "pending" && status != "expired" && status != "cancelled" {
+		s.queueEmbedInvoiceEmail(ctx, record.InvoiceID)
+	}
 	return &models.PublicCheckoutResponse{
 		Items:         items,
 		InvoiceNumber: record.InvoiceNumber, Amount: record.InvoiceAmount,
@@ -242,6 +264,38 @@ func (s *CheckoutService) Get(ctx context.Context, token string) (*models.Public
 		CustomerMobile: record.DefaultMobile, BusinessName: record.BusinessName,
 		PlanName: record.PlanName, ExpiresAt: record.ExpiresAt,
 	}, nil
+}
+
+// queueEmbedInvoiceEmail sends the invoice email of an order placed through
+// paylanggan.js once its checkout is opened (see CreateEmbedOrder). Failing
+// to queue it must not break the checkout page.
+func (s *CheckoutService) queueEmbedInvoiceEmail(ctx context.Context, invoiceID string) {
+	var pending bool
+	if err := s.db.GetContext(ctx, &pending, `SELECT EXISTS(SELECT 1 FROM merchant_orders o WHERE o.invoice_id=$1 AND o.external_order_id LIKE 'embed\_%')
+ AND NOT EXISTS(SELECT 1 FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1)`, invoiceID); err != nil {
+		slog.Error("embed invoice email check failed", "error", err)
+		return
+	}
+	if !pending {
+		return
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		slog.Error("embed invoice email could not be queued", "error", err)
+		return
+	}
+	defer tx.Rollback()
+	// Serialize with payment and cancellation, which lock the invoice too.
+	var status string
+	if err = tx.GetContext(ctx, &status, `SELECT status FROM invoices WHERE id=$1 FOR UPDATE`, invoiceID); err != nil || status != "pending" {
+		return
+	}
+	if err = billingsvc.QueueDeferredInvoiceEmail(ctx, tx, invoiceID); err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		slog.Error("embed invoice email could not be queued", "error", err)
+	}
 }
 
 func (s *CheckoutService) Start(ctx context.Context, token string, request models.StartCheckoutRequest) (*models.StartCheckoutResponse, error) {
@@ -494,15 +548,15 @@ func (s *CheckoutService) ProcessWebhook(ctx context.Context, callbackToken stri
 // business identified by the unguessable webhook path before persisting it.
 func (s *CheckoutService) ProcessBusinessXenditWebhook(ctx context.Context, webhookID, callbackToken string, payload []byte) (bool, error) {
 	if s.businessGateways == nil {
-		return false, utils.ErrNotFound
+		return false, unauthenticatedWebhook(utils.ErrNotFound)
 	}
 	config, err := s.businessGateways.LoadForWebhook(ctx, webhookID)
 	if err != nil || config.Config.Provider != "xendit" {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	accountProvider, err := provider.NewXenditProvider(config.Config.XenditSecretKey, config.Config.XenditCallbackToken, "https://api.xendit.co", false)
 	if err != nil || !accountProvider.VerifyCallbackToken(callbackToken) {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	var event xenditSessionWebhook
 	if err := json.Unmarshal(payload, &event); err != nil {
@@ -531,11 +585,11 @@ func (s *CheckoutService) ProcessBusinessGatewayWebhook(ctx context.Context, web
 	started := time.Now()
 	defer func() { s.recordBusinessWebhook(ctx, webhookID, payload, duplicate, processErr, started) }()
 	if s.businessGateways == nil {
-		return false, utils.ErrNotFound
+		return false, unauthenticatedWebhook(utils.ErrNotFound)
 	}
 	gateway, err := s.businessGateways.LoadForWebhook(ctx, webhookID)
 	if err != nil || gateway == nil {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	switch gateway.Config.Provider {
 	case "xendit":
@@ -543,7 +597,7 @@ func (s *CheckoutService) ProcessBusinessGatewayWebhook(ctx context.Context, web
 	case "midtrans":
 		return s.processBusinessMidtransWebhook(ctx, gateway, payload)
 	default:
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 }
 
@@ -561,11 +615,15 @@ type midtransNotification struct {
 func (s *CheckoutService) processBusinessMidtransWebhook(ctx context.Context, gateway *BusinessGatewayRuntime, payload []byte) (bool, error) {
 	var event midtransNotification
 	if err := json.Unmarshal(payload, &event); err != nil || event.OrderID == "" || event.TransactionID == "" {
-		return false, fmt.Errorf("%w: invalid Midtrans notification", utils.ErrBadRequest)
+		// Midtrans signs the body, so an unreadable one is not authenticated.
+		return false, unauthenticatedWebhook(fmt.Errorf("%w: invalid Midtrans notification", utils.ErrBadRequest))
 	}
 	if event.MerchantID != gateway.Config.MidtransMerchantID || !provider.VerifyMidtransNotificationSignature(
 		event.OrderID, event.StatusCode, event.GrossAmount, gateway.Config.MidtransServerKey, event.SignatureKey) {
-		return false, utils.ErrUnauthorized
+		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
+	}
+	if strings.HasPrefix(event.OrderID, trialAuthPrefix) {
+		return s.trialAuthorizationNotification(ctx, gateway, event, payload)
 	}
 	return s.applyMidtransNotification(ctx, gateway, event)
 }
@@ -639,14 +697,13 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 			return false, err
 		}
 		if checkout.PaymentID == nil {
-			var paymentID string
-			if err = tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,provider_transaction_id,amount,status,paid_at,created_at)
- VALUES($1,'midtrans',$2,$3,'success',(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC')) RETURNING id`, checkout.InvoiceID, event.TransactionID, amount).Scan(&paymentID); err != nil {
+			paymentID, err := recordMidtransSuccess(ctx, tx, checkout.InvoiceID, event.TransactionID, amount)
+			if err != nil {
 				return false, err
 			}
 			checkout.PaymentID = &paymentID
 		} else if _, err = tx.ExecContext(ctx, `UPDATE payments SET provider_transaction_id=$2,status='success',paid_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1 AND provider='midtrans'`, *checkout.PaymentID, event.TransactionID); err != nil {
-			return false, err
+			return false, paymentrepo.PaymentWriteError("complete Midtrans payment", err)
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE checkout_sessions SET status='completed',payment_id=COALESCE(payment_id,$2),review_required=FALSE,last_error=NULL,updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$1 AND status <> 'completed'`, checkout.ID, *checkout.PaymentID); err != nil {
 			return false, err
@@ -733,7 +790,7 @@ func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, ev
 			var paymentID string
 			if err := tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,provider_transaction_id,amount,status,created_at)
  VALUES($1,'xendit',$2,$3,'pending',(NOW() AT TIME ZONE 'UTC')) RETURNING id`, checkout.InvoiceID, event.Data.PaymentSessionID, checkout.Amount).Scan(&paymentID); err != nil {
-				return err
+				return paymentrepo.PaymentWriteError("create pending Xendit payment", err)
 			}
 			checkout.PaymentID = &paymentID
 		}
@@ -776,7 +833,7 @@ func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, ev
 		_, err = tx.ExecContext(ctx, `UPDATE payments SET provider_transaction_id = $2,
  status = 'success', paid_at = (NOW() AT TIME ZONE 'UTC') WHERE id = $1`, *checkout.PaymentID, event.Data.PaymentID)
 		if err != nil {
-			return fmt.Errorf("complete payment: %w", err)
+			return paymentrepo.PaymentWriteError("complete payment", err)
 		}
 		if event.Data.PaymentTokenID != "" {
 			_, err = tx.ExecContext(ctx, `INSERT INTO payment_methods (customer_id, provider, token, is_default, created_at)

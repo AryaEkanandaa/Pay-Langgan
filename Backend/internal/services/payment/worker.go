@@ -2,9 +2,12 @@ package payment
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
+
+	"pay-langgan/internal/worker"
 )
 
 type MaintenanceRunner interface {
@@ -26,22 +29,25 @@ func NewWorker(runner MaintenanceRunner, logger *slog.Logger, interval, timeout 
 	return &Worker{runner: runner, logger: logger, interval: interval, timeout: timeout, limit: limit}, nil
 }
 
-func (w *Worker) Run(ctx context.Context) {
-	for ctx.Err() == nil {
-		batchCtx, cancel := context.WithTimeout(ctx, w.timeout)
-		result, err := w.runner.RunMaintenance(batchCtx, w.limit)
-		cancel()
-		// Never include provider response bodies, tokens or SDK keys in logs.
-		w.logger.Info("payment_maintenance", "webhooks_processed", result.WebhooksProcessed,
+// errMaintenanceFailed replaces the underlying error in logs: provider errors
+// may carry response bodies, tokens or SDK keys.
+var errMaintenanceFailed = errors.New("payment maintenance batch failed")
+
+// Job describes payment maintenance for the shared worker loop.
+func (w *Worker) Job() worker.Job {
+	return worker.Job{Name: "payments", Interval: w.interval, Timeout: w.timeout, Run: func(ctx context.Context) ([]any, error) {
+		result, err := w.runner.RunMaintenance(ctx, w.limit)
+		attrs := []any{"webhooks_processed", result.WebhooksProcessed,
 			"autopay_started", result.AutopayStarted, "autopay_checked", result.AutopayChecked,
 			"sessions_checked", result.SessionsChecked, "review_required", result.ReviewRequired,
-			"failures", result.Failures, "batch_failed", err != nil)
-		timer := time.NewTimer(w.interval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+			"failures", result.Failures}
+		if err != nil {
+			return attrs, errMaintenanceFailed
 		}
-	}
+		return attrs, nil
+	}}
+}
+
+func (w *Worker) Run(ctx context.Context) {
+	worker.Loop(ctx, w.logger, w.Job())
 }

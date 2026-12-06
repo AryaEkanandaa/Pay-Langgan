@@ -92,7 +92,7 @@ func (r *ServiceRepository) Create(service *models.Service, entries ...models.Au
 			service.Meta = make(models.JSONMap)
 		}
 		query := `INSERT INTO services (business_id, name, description, meta, created_at)
-			VALUES ($1, $2, $3, $4, NOW())
+			VALUES ($1, $2, $3, $4, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
 		err := q.QueryRow(query, service.BusinessID, service.Name, service.Description, service.Meta).
 			Scan(&service.ID, &service.CreatedAt)
@@ -121,9 +121,8 @@ func (r *ServiceRepository) Update(service *models.Service, entries ...models.Au
 func (r *ServiceRepository) DeleteByIDAndBusinessID(id string, businessID string, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
 		query := `DELETE FROM services WHERE id = $1 AND business_id = $2`
-		_, err := q.Exec(query, id, businessID)
-		if err != nil {
-			return "", fmt.Errorf("delete service: %w", err)
+		if _, err := q.Exec(query, id, businessID); err != nil {
+			return "", inUse(err, "layanan")
 		}
 		return id, nil
 	})

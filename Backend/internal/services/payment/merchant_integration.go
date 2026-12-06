@@ -13,8 +13,11 @@ import (
 	"time"
 
 	"pay-langgan/internal/database"
+	"pay-langgan/internal/models"
+	auditrepo "pay-langgan/internal/repositories/audit"
 	billingrepo "pay-langgan/internal/repositories/billing"
 	billingsvc "pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 )
 
@@ -38,7 +41,23 @@ type MerchantOrderRequest struct {
 		Email  string `json:"email"`
 		Mobile string `json:"mobile"`
 	} `json:"customer"`
+	// embed marks an order placed by an anonymous visitor through
+	// paylanggan.js (CreateEmbedOrder); it is never read from JSON.
+	embed bool
 }
+
+// Limits for orders placed by anonymous website visitors.
+const (
+	// embedPendingOrderLimit is how many unpaid orders one email address may
+	// have at a business within embedPendingOrderWindow.
+	embedPendingOrderLimit  = 3
+	embedPendingOrderWindow = "24 hours"
+)
+
+// ErrEmbedOrderRefused is the one answer when a visitor's order is refused
+// because of the customer's history (a trial already used, too many unpaid
+// orders), so the embed form does not reveal who is a customer.
+var ErrEmbedOrderRefused = fmt.Errorf("%w: pesanan tidak dapat dibuat untuk email ini; hubungi penjual bila perlu bantuan", utils.ErrConflict)
 
 type MerchantOrderResponse struct {
 	ExternalOrderID    string     `db:"external_order_id" json:"external_order_id"`
@@ -159,7 +178,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	var plan checkoutCatalogPlan
 	err = tx.GetContext(ctx, &plan, `SELECT p.product_id,p.name,p.price,p.billing_cycle,p.trial_days FROM plans p
  JOIN products pr ON pr.id=p.product_id JOIN services sv ON sv.id=pr.service_id
- WHERE p.id=$1 AND sv.business_id=$2 AND pr.status='active' FOR SHARE OF p,pr`, req.PlanID, businessID)
+ WHERE p.id=$1 AND sv.business_id=$2 AND pr.status='active' AND pr.archived_at IS NULL AND p.archived_at IS NULL AND p.approval_status='approved' FOR SHARE OF p,pr`, req.PlanID, businessID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, utils.ErrNotFound
 	}
@@ -207,10 +226,20 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext(lower($2)))`, businessID, req.Customer.Email); err != nil {
 		return nil, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT c.id FROM customers c
+	var customerName string
+	var customerArchived bool
+	err = tx.QueryRowContext(ctx, `SELECT c.id,c.name,c.archived_at IS NOT NULL FROM customers c
  WHERE c.business_id=$1 AND lower(btrim(c.email))=lower($2)
- ORDER BY EXISTS (SELECT 1 FROM payment_methods pm WHERE pm.customer_id=c.id AND pm.is_default=true) DESC, c.created_at, c.id
- LIMIT 1`, businessID, req.Customer.Email).Scan(&customerID)
+ ORDER BY c.archived_at IS NULL DESC, EXISTS (SELECT 1 FROM payment_methods pm WHERE pm.customer_id=c.id AND pm.is_default=true) DESC, c.created_at, c.id
+ LIMIT 1 FOR UPDATE OF c`, businessID, req.Customer.Email).Scan(&customerID, &customerName, &customerArchived)
+	if err == nil && customerArchived {
+		// An archived customer who buys again is a customer again: restore the
+		// record (logged) rather than refuse the sale or create a duplicate.
+		if _, err = tx.ExecContext(ctx, `UPDATE customers SET archived_at=NULL WHERE id=$1`, customerID); err == nil {
+			err = auditrepo.Record(ctx, tx, auditrepo.Entry(businessID, "", "restore_customer", "customer", customerID, nil,
+				models.JSONMap{"name": customerName, "source": "checkout"}))
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		err = tx.QueryRowContext(ctx, `INSERT INTO customers (business_id,name,email,contact,meta)
  VALUES ($1,$2,$3,$4,'{}'::jsonb) RETURNING id`, businessID, req.Customer.Name, req.Customer.Email, req.Customer.Mobile).Scan(&customerID)
@@ -218,8 +247,25 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	if err != nil {
 		return nil, err
 	}
+	if req.embed {
+		// Counted under the per-email lock above, so parallel orders cannot
+		// all slip under the limit.
+		var pending int
+		if err = tx.GetContext(ctx, &pending, `SELECT COUNT(*) FROM merchant_orders o JOIN subscriptions s ON s.id=o.subscription_id
+ WHERE o.business_id=$1 AND o.id<>$2 AND o.external_order_id LIKE 'embed\_%' AND lower(o.customer_email)=lower($3)
+ AND s.status='pending' AND o.created_at>(NOW() AT TIME ZONE 'UTC')-INTERVAL '`+embedPendingOrderWindow+`'`, businessID, orderID, req.Customer.Email); err != nil {
+			return nil, err
+		}
+		if pending >= embedPendingOrderLimit {
+			return nil, ErrEmbedOrderRefused
+		}
+	}
 	// Recheck and lock coupon quota only after the idempotent retry branch.
 	if err = s.checkout.releaseExpiredTrialCards(ctx, tx, 100); err != nil {
+		return nil, err
+	}
+	// Mandatory add-ons are charged whether or not the buyer's page listed them.
+	if req.AddOns, err = withMandatoryAddOns(ctx, tx, plan.ProductID, plan.BillingCycle, req.AddOns); err != nil {
 		return nil, err
 	}
 	quoteItems, quoteAmount, couponID, err := quoteCheckout(ctx, tx, businessID, plan, req.AddOns, req.CouponCode, true)
@@ -236,6 +282,9 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 			return nil, err
 		}
 		if used {
+			if req.embed {
+				return nil, ErrEmbedOrderRefused
+			}
 			return nil, fmt.Errorf("%w: masa trial untuk pelanggan dan paket ini sudah pernah digunakan", utils.ErrConflict)
 		}
 		anchor = now.AddDate(0, 0, plan.TrialDays)
@@ -265,13 +314,22 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 		if _, err = tx.ExecContext(ctx, `INSERT INTO subscription_coupons(subscription_id,coupon_id) VALUES($1,$2)`, subscriptionID, couponID); err != nil {
 			return nil, err
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE coupons SET used_count=used_count+1 WHERE id=$1`, couponID); err != nil {
+		used, err := tx.ExecContext(ctx, `UPDATE coupons SET used_count=used_count+1 WHERE id=$1 AND approval_status='approved' AND deleted_at IS NULL`, couponID)
+		if err != nil {
 			return nil, err
+		}
+		if n, err := used.RowsAffected(); err != nil || n != 1 {
+			return nil, ErrCouponUnavailable
 		}
 	}
 	var invoiceID *string
 	if plan.TrialDays == 0 {
-		invoice, issueErr := billingsvc.IssueInvoiceContext(ctx, tx, s.invoices, subscriptionID, now, next, plan.BillingCycle, true)
+		issue := billingsvc.IssueInvoiceContext
+		if req.embed {
+			// The invoice email waits until the checkout is opened.
+			issue = billingsvc.IssueInvoiceWithoutEmail
+		}
+		invoice, issueErr := issue(ctx, tx, s.invoices, subscriptionID, now, next, plan.BillingCycle, true)
 		if issueErr != nil {
 			return nil, issueErr
 		}
@@ -312,8 +370,15 @@ func (s *MerchantIntegrationService) GetOrder(ctx context.Context, businessID, e
 func (s *MerchantIntegrationService) checkoutLinkForOrder(ctx context.Context, businessID, externalOrderID string) (*MerchantOrderResponse, error) {
 	result, err := s.GetOrder(ctx, businessID, externalOrderID)
 	if err == nil && result.InvoiceStatus == "not_issued" && result.SubscriptionStatus == "pending" {
-		var token string
-		if err = s.db.GetContext(ctx, &token, `SELECT public_token FROM trial_card_sessions WHERE subscription_id=$1`, result.SubscriptionID); err != nil {
+		var link struct {
+			Nonce  []byte  `db:"token_nonce"`
+			Legacy *string `db:"public_token"`
+		}
+		if err = s.db.GetContext(ctx, &link, `SELECT token_nonce,public_token FROM trial_card_sessions WHERE subscription_id=$1`, result.SubscriptionID); err != nil {
+			return nil, err
+		}
+		token, err := publiclink.Resolve(s.checkout.linkSecret, publiclink.TrialCard, link.Nonce, link.Legacy)
+		if err != nil {
 			return nil, err
 		}
 		result.CheckoutURL = s.checkout.publicBaseURL + "/checkout/" + token

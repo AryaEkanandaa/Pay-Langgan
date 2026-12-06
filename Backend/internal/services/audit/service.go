@@ -13,18 +13,36 @@ import (
 // Actions lists every action the activity page can filter on.
 var Actions = map[string]bool{
 	"create_customer": true, "update_customer": true, "delete_customer": true,
+	"archive_customer": true, "restore_customer": true,
 	"create_subscription": true, "cancel_subscription": true, "pause_subscription": true, "resume_subscription": true,
 	"add_subscription_add_on": true, "remove_subscription_add_on": true,
 	"apply_subscription_coupon": true, "remove_subscription_coupon": true,
+	"request_subscription_cancel": true, "approve_subscription_cancel": true, "reject_subscription_cancel": true,
 	"mark_invoice_paid": true,
 	"create_service":    true, "update_service": true, "delete_service": true,
 	"create_product": true, "update_product": true, "delete_product": true,
 	"create_plan": true, "update_plan": true, "delete_plan": true,
 	"create_add_on": true, "update_add_on": true, "delete_add_on": true,
+	"archive_product": true, "restore_product": true, "archive_plan": true, "restore_plan": true,
+	"archive_add_on": true, "restore_add_on": true, "attach_add_on": true, "detach_add_on": true,
 	"create_coupon": true, "update_coupon": true, "delete_coupon": true,
+	"request_pricing_change": true, "approve_pricing_change": true, "reject_pricing_change": true,
 	"change_user_role": true, "deactivate_user": true,
 	"update_payment_gateway": true, "delete_payment_gateway": true,
-	"resume_platform_auto_renew": true,
+	"resume_platform_auto_renew": true, "cancel_platform_auto_renew": true,
+	"renew_subscription": true, "set_autopay": true, "customer_consented_autopay": true,
+	"autopay_outside_consent": true,
+	"queue_invoice_email":     true, "retry_customer_email": true, "update_email_reminders": true,
+	"customer_unsubscribed_reminders": true, "remove_email_suppression": true,
+	"update_business_logo": true, "remove_business_logo": true,
+}
+
+// PlatformActions lists the Super Admin actions recorded in platform_audit_logs.
+var PlatformActions = map[string]bool{
+	"suspend_business": true, "reactivate_business": true,
+	"mark_platform_invoice_paid": true, "extend_platform_subscription": true,
+	"resolve_platform_charge": true, "platform_duplicate_payment": true,
+	"create_super_admin": true, "deactivate_super_admin": true,
 }
 
 type Service struct {

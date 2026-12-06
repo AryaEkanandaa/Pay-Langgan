@@ -24,6 +24,8 @@ func registerBillingRoutes(g *echo.Group, h *AllHandlers) {
 		g.GET("/email-history", h.InvoiceEmail.History, read...)
 		g.GET("/email-history/:source/:id/preview", h.InvoiceEmail.HistoryPreview, read...)
 		g.POST("/email-history/:source/:id/retry", h.InvoiceEmail.RetryHistory, write...)
+		g.DELETE("/email-history/:source/:id/suppression", h.InvoiceEmail.LiftSuppression,
+			middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin))
 		g.GET("/email-reminders", h.InvoiceEmail.ReminderSettings, read...)
 		g.PUT("/email-reminders", h.InvoiceEmail.SaveReminderSettings, write...)
 		g.GET("/invoices/:id/email", h.InvoiceEmail.Status, read...)

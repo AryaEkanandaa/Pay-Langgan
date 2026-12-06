@@ -72,6 +72,7 @@ func autopayFixture(t *testing.T) (*database.DB, *service.CheckoutService, *auto
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.SetPublicLinkSecret("test-only-public-link-secret")
 	_, err = s.SetAutopay(context.Background(), "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", "00000000-0000-4000-8000-000000000001", service.AutopayRequest{Enabled: true, PaymentMethodID: "00000000-0000-4000-8000-000000000001", ConsentReference: "consent-document-123", ConsentedAt: time.Now().Add(-time.Hour), ConsentExpiresAt: time.Now().AddDate(1, 0, 0), MaxAmount: 200000})
 	if err != nil {
 		t.Fatal(err)

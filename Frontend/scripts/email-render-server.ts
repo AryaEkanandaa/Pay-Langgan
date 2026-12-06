@@ -1,9 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { renderEmail } from '../src/emails/render'
-import type { EmailType, InvoiceIssuedProps, PaymentFailedProps, PaymentSuccessProps, TrialStartedProps } from '../src/emails/types'
+import { allowLocalAssets } from '../src/emails/lib/format'
+import type { AccessLinkProps, EmailType, InvoiceIssuedProps, PaymentFailedProps, PaymentSuccessProps, TrialEndingProps, TrialStartedProps } from '../src/emails/types'
 
 const maxRequestBytes = 256 * 1024
 const port = Number(process.env.EMAIL_RENDER_PORT ?? '3101')
+allowLocalAssets(process.env.EMAIL_ALLOW_LOCAL_ASSETS === '1')
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('EMAIL_RENDER_PORT tidak valid')
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -29,6 +31,20 @@ function validTrialProps(value: unknown): value is TrialStartedProps {
     && typeof trial.amount === 'number' && typeof trial.autoDebitEnabled === 'boolean'
     && Array.isArray(trial.items) && trial.items.every((item: unknown) => isObject(item)
       && typeof item.name === 'string' && typeof item.quantity === 'number' && typeof item.subtotal === 'number')
+}
+
+function validTrialEndingProps(value: unknown): value is TrialEndingProps {
+  if (!isObject(value) || !validBase(value) || !isObject(value.trial)) return false
+  return typeof value.trial.plan === 'string' && typeof value.trial.endsAt === 'string'
+}
+
+function validAccessLinkProps(value: unknown): value is AccessLinkProps {
+  if (!isObject(value) || !isObject(value.brand) || typeof value.brand.name !== 'string') return false
+  if (typeof value.recipient !== 'string' || typeof value.link !== 'string' || typeof value.expiresInMinutes !== 'number') return false
+  try {
+    const url = new URL(value.link)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch { return false }
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
@@ -93,6 +109,21 @@ const server = createServer(async (request, response) => {
         break
       case 'trial-started':
         if (!validTrialProps(payload.props)) {
+          respond(response, 422, { error: 'Data email tidak valid' })
+          return
+        }
+        result = await renderEmail(type, payload.props)
+        break
+      case 'trial-ending':
+        if (!validTrialEndingProps(payload.props)) {
+          respond(response, 422, { error: 'Data email tidak valid' })
+          return
+        }
+        result = await renderEmail(type, payload.props)
+        break
+      case 'portal-link':
+      case 'password-reset':
+        if (!validAccessLinkProps(payload.props)) {
           respond(response, 422, { error: 'Data email tidak valid' })
           return
         }

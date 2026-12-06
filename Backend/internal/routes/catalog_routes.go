@@ -34,4 +34,13 @@ func registerCatalogRoutes(g *echo.Group, h *AllHandlers) {
 	g.POST("/add-ons", h.AddOn.Create, write...)
 	g.PUT("/add-ons/:id", h.AddOn.Update, write...)
 	g.DELETE("/add-ons/:id", h.AddOn.Delete, write...)
+
+	g.POST("/products/:id/archive", h.Product.Archive, write...)
+	g.POST("/products/:id/restore", h.Product.Restore, write...)
+	g.POST("/plans/:id/archive", h.Plan.Archive, write...)
+	g.POST("/plans/:id/restore", h.Plan.Restore, write...)
+	g.POST("/add-ons/:id/archive", h.AddOn.Archive, write...)
+	g.POST("/add-ons/:id/restore", h.AddOn.Restore, write...)
+	g.PUT("/products/:id/add-ons/:add_on_id", h.AddOn.Attach, write...)
+	g.DELETE("/products/:id/add-ons/:add_on_id", h.AddOn.Detach, write...)
 }

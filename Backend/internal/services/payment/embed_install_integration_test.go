@@ -36,6 +36,7 @@ func TestEmbedInstallCheckPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	svc := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	site, err := svc.CreateEmbedSite(ctx, biz, paymentservice.CreateEmbedSiteRequest{})
@@ -125,6 +126,16 @@ func TestEmbedInstallCheckPostgres(t *testing.T) {
 		if rec.Code != tc.status || rec.Body.Len() != 0 {
 			t.Fatalf("ping %s from %q: %d %q", tc.site, tc.origin, rec.Code, rec.Body.String())
 		}
+	}
+	// Ten pings a minute per visitor IP; the six above count too. A refusal
+	// has no body either.
+	for i := 0; i < 4; i++ {
+		if rec := ping(site.PublicID, "https://toko.example", `{}`); rec.Code != http.StatusNoContent {
+			t.Fatalf("ping %d within the limit: %d", 7+i, rec.Code)
+		}
+	}
+	if rec := ping(site.PublicID, "https://toko.example", `{}`); rec.Code != http.StatusTooManyRequests || rec.Body.Len() != 0 || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("eleventh ping: %d %q", rec.Code, rec.Body.String())
 	}
 
 	// A new website starts the check over.

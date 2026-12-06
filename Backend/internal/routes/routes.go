@@ -9,13 +9,17 @@ import (
 
 	audithttp "pay-langgan/internal/handlers/audit"
 	"pay-langgan/internal/handlers/billing"
+	brandinghttp "pay-langgan/internal/handlers/branding"
 	"pay-langgan/internal/handlers/catalog"
 	"pay-langgan/internal/handlers/coupon"
 	"pay-langgan/internal/handlers/customer"
+	"pay-langgan/internal/handlers/emailevents"
 	"pay-langgan/internal/handlers/identity"
 	paymenthttp "pay-langgan/internal/handlers/payment"
+	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
 	portalhttp "pay-langgan/internal/handlers/portal"
+	pricinghttp "pay-langgan/internal/handlers/pricing"
 	"pay-langgan/internal/handlers/revenue"
 	"pay-langgan/internal/handlers/subscription"
 	"pay-langgan/internal/middlewares"
@@ -35,10 +39,13 @@ type AllHandlers struct {
 	Plan            *catalog.PlanHandler
 	AddOn           *catalog.AddOnHandler
 	Coupon          *coupon.CouponHandler
+	Pricing         *pricinghttp.Handler
 	Customer        *customer.CustomerHandler
 	Subscription    *subscription.SubscriptionHandler
 	Invoice         *billing.InvoiceHandler
 	InvoiceEmail    *billing.EmailHandler
+	EmailEvents     *emailevents.Handler
+	Branding        *brandinghttp.Handler
 	Portal          *portalhttp.Handler
 	Checkout        *paymenthttp.CheckoutHandler
 	Merchant        *paymenthttp.MerchantIntegrationHandler
@@ -46,6 +53,7 @@ type AllHandlers struct {
 	PlatformBilling *platformhttp.Handler
 	Dashboard       *revenue.DashboardHandler
 	Audit           *audithttp.Handler
+	PlatformAdmin   *adminhttp.Handler
 }
 
 func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
@@ -69,13 +77,16 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 		api.GET("/invoice-emails/:token", h.InvoiceEmail.Public)
 		api.GET("/invoice-emails/:token/download", h.InvoiceEmail.Download)
 		api.POST("/invoice-emails/:token/checkout", h.InvoiceEmail.Pay)
+		api.GET("/email-unsubscribe/:token", h.InvoiceEmail.UnsubscribePage)
+		api.POST("/email-unsubscribe/:token", h.InvoiceEmail.Unsubscribe)
 	}
 	api.GET("/checkout/:token", h.Checkout.Get, h.Checkout.RateLimit(false))
 	api.POST("/checkout/:token/cancel", h.Checkout.Cancel, h.Checkout.RateLimit(true))
 	api.POST("/checkout/:token/session", h.Checkout.Start, h.Checkout.RateLimit(true))
 	api.POST("/checkout/:token/card-payment", h.Checkout.ChargeMidtransCard, h.Checkout.RateLimit(true))
 	api.POST("/checkout/:token/card-payment/verify", h.Checkout.VerifyMidtransCard, h.Checkout.RateLimit(true))
-	api.POST("/checkout/:token/card-registration", h.Checkout.RegisterMidtransTrialCard, h.Checkout.RateLimit(true))
+	api.POST("/checkout/:token/card-authorization", h.Checkout.AuthorizeMidtransTrialCard, h.Checkout.RateLimit(true))
+	api.POST("/checkout/:token/card-authorization/verify", h.Checkout.VerifyMidtransTrialCard, h.Checkout.RateLimit(true))
 	api.POST("/integrations/orders", h.Merchant.CreateOrder)
 	api.GET("/integrations/orders/:reference", h.Merchant.GetOrder)
 	api.POST("/embed/sites/:site/orders", h.Merchant.CreateEmbedOrder)
@@ -103,6 +114,9 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	})
 	api.POST("/webhooks/business-gateways/:webhookID", h.Checkout.BusinessGatewayWebhook)
 	api.POST("/webhooks/xendit/platform-payment-sessions", h.PlatformBilling.Webhook)
+	if h.EmailEvents != nil {
+		api.POST("/webhooks/email/ses", h.EmailEvents.SES)
+	}
 
 	protected := api.Group("")
 	protected.Use(middlewares.JWTAuth(jwtSecret, func(c echo.Context) bool {
@@ -118,6 +132,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	registerIdentityRoutes(protected, h)
 	registerCatalogRoutes(protected, h)
 	registerCouponRoutes(protected, h)
+	registerPricingRoutes(protected, h)
 	registerCustomerRoutes(protected, h)
 	registerSubscriptionRoutes(protected, h)
 	registerBillingRoutes(protected, h)
@@ -147,7 +162,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	platform.POST("/subscription/cancel", h.PlatformBilling.Cancel)
 	platform.POST("/subscription/resume-renewal", h.PlatformBilling.ResumeRenewal)
 	if h.Audit != nil {
-		protected.GET("/audit-logs", h.Audit.List, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin))
+		protected.GET("/audit-logs", h.Audit.List, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleFinance))
 	}
 	protected.GET("/dashboard/summary", h.Dashboard.Summary,
 		middlewares.RequireTenantUser,
@@ -156,4 +171,35 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	protected.GET("/platform/dashboard/summary", h.Dashboard.PlatformSummary,
 		middlewares.RequireRoles(models.RoleSuperAdmin),
 	)
+	if h.PlatformAdmin != nil {
+		registerPlatformAdminRoutes(protected, h.PlatformAdmin)
+	}
+}
+
+// registerPlatformAdminRoutes is the Super Admin console. These requests run
+// on the platform database pool (see cmd/api/scope_router.go).
+func registerPlatformAdminRoutes(protected *echo.Group, a *adminhttp.Handler) {
+	g := protected.Group("/admin", middlewares.RequireRoles(models.RoleSuperAdmin))
+	g.GET("/overview", a.Overview)
+	g.GET("/businesses", a.ListBusinesses)
+	g.GET("/businesses/:id", a.GetBusiness)
+	g.GET("/businesses/:id/users", a.BusinessUsers)
+	g.GET("/businesses/:id/customers", a.BusinessCustomers)
+	g.GET("/businesses/:id/subscriptions", a.BusinessSubscriptions)
+	g.GET("/businesses/:id/invoices", a.BusinessInvoices)
+	g.GET("/businesses/:id/payments", a.BusinessPayments)
+	g.GET("/businesses/:id/platform-invoices", a.BusinessPlatformInvoices)
+	g.GET("/businesses/:id/activity", a.BusinessActivity)
+	g.POST("/businesses/:id/suspend", a.Suspend)
+	g.POST("/businesses/:id/reactivate", a.Reactivate)
+	g.POST("/businesses/:id/platform-subscription/extend", a.Extend)
+	g.GET("/platform-invoices", a.PlatformInvoices)
+	g.POST("/platform-invoices/:id/mark-paid", a.MarkInvoicePaid)
+	g.GET("/platform-charges", a.Charges)
+	g.POST("/platform-charges/:id/resolve", a.ResolveCharge)
+	g.GET("/health", a.Health)
+	g.GET("/activity", a.Activity)
+	g.GET("/team", a.Team)
+	g.POST("/team", a.CreateMember)
+	g.POST("/team/:id/deactivate", a.DeactivateMember)
 }

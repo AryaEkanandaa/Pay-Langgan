@@ -27,6 +27,7 @@ import (
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
 	repo "pay-langgan/internal/repositories/identity"
+	"pay-langgan/internal/services/emailrender/emailrendertest"
 	service "pay-langgan/internal/services/identity"
 	"pay-langgan/internal/utils"
 )
@@ -75,6 +76,7 @@ func resetTestService(t *testing.T) (*service.AuthService, *database.DB, *config
 		t.Fatal(err)
 	}
 	cfg.EmailDeliveryMode = "preview"
+	cfg.EmailRendererURL = emailrendertest.New(t).URL
 	cfg.EmailPreviewDir = t.TempDir()
 	cfg.AppPublicURL = "https://frontend.paylanggan.example"
 	cfg.JWTSecret = "test-only-password-reset-secret"
@@ -230,16 +232,16 @@ func TestPasswordResetWorkerRetryPostgres(t *testing.T) {
 	if err := os.WriteFile(cfg.EmailPreviewDir, []byte("block"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 4; i++ {
 		if err := svc.RunPasswordResetBatch(ctx); err != nil {
 			t.Fatal(err)
 		}
 		db.Exec(`UPDATE password_reset_requests SET next_attempt_at=NOW()`)
 	}
-	var status string
-	db.Get(&status, `SELECT status FROM password_reset_requests`)
-	if status != "failed" {
-		t.Fatal("final retry not failed", status)
+	var status, code string
+	db.QueryRow(`SELECT status,COALESCE(last_error,'') FROM password_reset_requests`).Scan(&status, &code)
+	if status != "failed" || code != "delivery_failed" {
+		t.Fatal("final retry not failed", status, code)
 	}
 	var nonce []byte
 	db.Get(&nonce, `SELECT nonce FROM password_reset_requests`)

@@ -5,9 +5,9 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"golang.org/x/time/rate"
-	"net"
 	"net/http"
 	"pay-langgan/internal/middlewares"
+	"pay-langgan/internal/services/identity"
 	"pay-langgan/internal/utils"
 	"time"
 	"unicode/utf8"
@@ -17,11 +17,7 @@ func (h *AuthHandler) PasswordResetLimit() echo.MiddlewareFunc {
 	return middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{Rate: rate.Limit(1.0 / 60), Burst: 5, ExpiresIn: 5 * time.Minute}),
 		IdentifierExtractor: func(c echo.Context) (string, error) {
-			host, _, err := net.SplitHostPort(c.Request().RemoteAddr)
-			if err != nil {
-				return c.Request().RemoteAddr, nil
-			}
-			return host, nil
+			return utils.ClientIP(c.Request()), nil
 		},
 		DenyHandler: func(c echo.Context, _ string, _ error) error {
 			return c.JSON(http.StatusTooManyRequests, map[string]interface{}{"success": false, "message": "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi."})
@@ -87,6 +83,9 @@ func (h *AuthHandler) RequireCurrentSession(next echo.HandlerFunc) echo.HandlerF
 		err := h.authService.VerifySession(c.Request().Context(), middlewares.GetUserID(c), version)
 		if errors.Is(err, utils.ErrUnauthorized) {
 			return utils.Unauthorized(c, "Sesi telah berakhir. Silakan masuk kembali.")
+		}
+		if errors.Is(err, identity.ErrBusinessSuspended) {
+			return utils.Forbidden(c, err.Error())
 		}
 		if err != nil {
 			return utils.InternalError(c, "Sesi belum dapat diperiksa.")

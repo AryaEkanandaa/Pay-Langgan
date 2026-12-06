@@ -2,6 +2,8 @@
 # Build:  docker build -t paylanggan-backend .        (from the Backend folder)
 # Run:    docker run --env-file .env -p 8080:8080 paylanggan-backend
 # Worker: docker run --env-file .env paylanggan-backend /app/worker
+#         (all jobs; split with e.g. /app/worker -jobs=email and /app/worker -jobs=renewal,payments,platform)
+# payments, platform-worker, billing and email-worker are deprecated wrappers kept for one release.
 # Migrations are applied separately with `make migrate-up` (goose, ../Migrations).
 
 FROM golang:1.25-alpine AS build
@@ -25,6 +27,12 @@ ENV APP_PORT=8080 INVOICE_ASSET_DIR=/app/storage/invoice-logos
 # Uploaded invoice logos must survive container restarts.
 VOLUME ["/app/storage"]
 EXPOSE 8080
+# The readiness probe applies to the API only. Worker containers (same image,
+# command /app/worker ...) serve no HTTP; they report healthy while running,
+# and a worker that stops ends its container, so the restart policy handles it.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-    CMD wget -qO- http://127.0.0.1:8080/health/ready >/dev/null || exit 1
+    CMD case "$(tr '\0' ' ' </proc/1/cmdline)" in \
+        /app/api*) wget -qO- http://127.0.0.1:8080/health/ready >/dev/null || exit 1 ;; \
+        *) exit 0 ;; \
+        esac
 CMD ["/app/api"]

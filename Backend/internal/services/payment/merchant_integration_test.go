@@ -30,6 +30,7 @@ func TestMerchantOrderIsScopedAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	svc := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	key, err := svc.CreateKey(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "Demo website")
@@ -127,6 +128,7 @@ func TestMerchantEmbedSiteAcceptsNewPlansAndRestrictsOriginAndRevocation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	svc := paymentservice.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	if _, err := svc.CreateEmbedSite(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", paymentservice.CreateEmbedSiteRequest{

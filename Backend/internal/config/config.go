@@ -12,6 +12,18 @@ import (
 type Config struct {
 	PublicAssetURL    string
 	InvoiceAssetDir   string
+	AssetStorage      string
+	AssetLocalDir     string
+	S3Endpoint        string
+	S3Region          string
+	S3Bucket          string
+	S3AccessKeyID     string
+	S3SecretAccessKey string
+	S3Insecure        bool
+	MailFromName      string
+	// SESTopicARN is the SNS topic that delivers SES bounce and complaint
+	// notifications; webhooks from any other topic are rejected.
+	SESTopicARN       string
 	EmailDeliveryMode string
 	EmailPreviewDir   string
 	EmailRendererURL  string
@@ -26,6 +38,9 @@ type Config struct {
 	AppPort           string
 	AppPublicURL      string
 	APIPublicURL      string
+	// TrustedProxies lists the reverse proxies (CIDR or single addresses)
+	// whose X-Forwarded-For is believed. Empty: the TCP peer is the client.
+	TrustedProxies string
 
 	DBHost                string
 	DBPort                string
@@ -51,8 +66,21 @@ type Config struct {
 	MidtransClientKey string
 	MidtransBaseURL   string
 	MidtransMock      bool
+	// MidtransTrialAuthAmount is held on a card (and cancelled at once) to
+	// verify it for a Midtrans trial. See MidtransTrialAuthAmountOrDefault.
+	MidtransTrialAuthAmount int
 
 	PaymentCredentialEncryptionKey string
+	// PaymentCredentialKeyVersion numbers the current key (1-255); it is
+	// stored with every sealed value. PaymentCredentialPreviousKeys lists
+	// earlier keys ("version:base64key,...") kept to open values they sealed
+	// until Backend/.tmp/vault-rekey-migration has sealed them again.
+	PaymentCredentialKeyVersion   int
+	PaymentCredentialPreviousKeys string
+	// SuperAdminTOTP is "required" (default): a Super Admin without an
+	// enrolled authenticator cannot sign in. "optional" lets them sign in
+	// with a password only (not allowed in production).
+	SuperAdminTOTP string
 
 	XenditSecretKey     string
 	XenditCallbackToken string
@@ -61,6 +89,10 @@ type Config struct {
 	XenditReturnBaseURL string
 	CheckoutTTL         time.Duration
 	AutopayEnabled      bool
+
+	TenantPools TenantPools
+	// Worker configures cmd/worker (see worker.go and ValidateWorker).
+	Worker Worker
 }
 
 func Load() *Config {
@@ -75,6 +107,16 @@ func Load() *Config {
 	return &Config{
 		PublicAssetURL:    getEnv("PUBLIC_ASSET_URL", ""),
 		InvoiceAssetDir:   getEnv("INVOICE_ASSET_DIR", "./storage/invoice-logos"),
+		AssetStorage:      getEnv("ASSET_STORAGE", "local"),
+		AssetLocalDir:     getEnv("ASSET_LOCAL_DIR", "./storage/assets"),
+		S3Endpoint:        getEnv("S3_ENDPOINT", ""),
+		S3Region:          getEnv("S3_REGION", ""),
+		S3Bucket:          getEnv("S3_BUCKET", ""),
+		S3AccessKeyID:     getEnv("S3_ACCESS_KEY_ID", ""),
+		S3SecretAccessKey: getEnv("S3_SECRET_ACCESS_KEY", ""),
+		S3Insecure:        getBool("S3_INSECURE", false),
+		MailFromName:      getEnv("MAIL_FROM_NAME", "PayLanggan"),
+		SESTopicARN:       getEnv("SES_SNS_TOPIC_ARN", ""),
 		EmailDeliveryMode: getEnv("EMAIL_DELIVERY_MODE", "disabled"),
 		EmailPreviewDir:   getEnv("EMAIL_PREVIEW_DIR", "../.tmp/email-preview"),
 		EmailRendererURL:  getEnv("EMAIL_RENDERER_URL", ""),
@@ -89,6 +131,7 @@ func Load() *Config {
 		AppPort:           getEnv("APP_PORT", "8080"),
 		AppPublicURL:      getEnv("APP_PUBLIC_URL", "http://localhost:5173"),
 		APIPublicURL:      getEnv("API_PUBLIC_URL", "http://localhost:8080"),
+		TrustedProxies:    getEnv("TRUSTED_PROXIES", ""),
 
 		DBHost:                getEnv("DB_HOST", "localhost"),
 		DBPort:                getEnv("DB_PORT", "5432"),
@@ -114,7 +157,11 @@ func Load() *Config {
 		MidtransClientKey:              getEnv("MIDTRANS_CLIENT_KEY", ""),
 		MidtransBaseURL:                getEnv("MIDTRANS_BASE_URL", "https://api.sandbox.midtrans.com"),
 		MidtransMock:                   getBool("MIDTRANS_MOCK", true),
+		MidtransTrialAuthAmount:        strictInt("MIDTRANS_TRIAL_AUTH_AMOUNT", DefaultMidtransTrialAuthAmount),
 		PaymentCredentialEncryptionKey: getEnv("PAYMENT_CREDENTIAL_ENCRYPTION_KEY", ""),
+		PaymentCredentialKeyVersion:    strictInt("PAYMENT_CREDENTIAL_KEY_VERSION", 1),
+		PaymentCredentialPreviousKeys:  getEnv("PAYMENT_CREDENTIAL_PREVIOUS_KEYS", ""),
+		SuperAdminTOTP:                 getEnv("SUPER_ADMIN_TOTP", "required"),
 
 		XenditSecretKey:     getEnv("XENDIT_SECRET_KEY", ""),
 		XenditCallbackToken: getEnv("XENDIT_CALLBACK_TOKEN", ""),
@@ -123,6 +170,8 @@ func Load() *Config {
 		XenditReturnBaseURL: getEnv("XENDIT_RETURN_BASE_URL", "https://paylanggan.example"),
 		CheckoutTTL:         getDuration("CHECKOUT_TTL", 24*time.Hour),
 		AutopayEnabled:      getBool("AUTOPAY_ENABLED", false),
+		TenantPools:         loadTenantPools(),
+		Worker:              loadWorker(),
 	}
 }
 

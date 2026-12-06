@@ -1,0 +1,41 @@
+export interface NavLinkItem {
+  to: string
+  allowedRoles: string[]
+}
+
+export interface NavSection<T extends NavLinkItem> {
+  /** Null for the top group, which has no heading. */
+  label: string | null
+  items: T[]
+}
+
+/** Sections with only the items the role may open; empty sections are dropped. */
+export function sectionsForRole<T extends NavLinkItem>(sections: NavSection<T>[], role: string | undefined): NavSection<T>[] {
+  if (!role) return []
+  return sections
+    .map((section) => ({ ...section, items: section.items.filter((item) => item.allowedRoles.includes(role)) }))
+    .filter((section) => section.items.length > 0)
+}
+
+/**
+ * The menu link to highlight for a path: the longest link that is the path or
+ * a parent of it, so /dashboard/pengaturan/invoice lights "Tampilan invoice"
+ * and not "Bisnis" (/dashboard/pengaturan).
+ */
+export function activeNavPath(paths: string[], pathname: string): string | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  let best: string | null = null
+  for (const to of paths) {
+    const matches = path === to || path.startsWith(`${to}/`)
+    if (matches && (best === null || to.length > best.length)) best = to
+  }
+  return best
+}
+
+/** Up to two initials for an avatar, e.g. "Arya Ekananda" -> "AE". */
+export function initials(name: string | undefined): string {
+  const words = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  const letters = words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[words.length - 1][0]
+  return letters.toUpperCase()
+}

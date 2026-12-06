@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"pay-langgan/internal/utils"
+	"sync/atomic"
 	"time"
 )
 
@@ -93,8 +94,41 @@ func (s *CheckoutService) ListWebhookLogs(ctx context.Context, businessID, provi
 	return result, err
 }
 
-// Store safe delivery metadata, never raw bodies, authorization headers or keys.
+// errWebhookUnauthenticated marks a business webhook refused before its
+// sender was authenticated (unknown webhook ID, wrong callback token, bad
+// signature). Such requests are counted, not written to the business's
+// delivery log: anyone can send them, and they would fill the log.
+var errWebhookUnauthenticated = errors.New("webhook not authenticated")
+
+type webhookAuthError struct{ err error }
+
+func (e *webhookAuthError) Error() string        { return e.err.Error() }
+func (e *webhookAuthError) Unwrap() error        { return e.err }
+func (e *webhookAuthError) Is(target error) bool { return target == errWebhookUnauthenticated }
+
+// unauthenticatedWebhook wraps err, keeping its meaning (and HTTP status)
+// for callers, and marks the request as not authenticated.
+func unauthenticatedWebhook(err error) error { return &webhookAuthError{err: err} }
+
+// rejectedBusinessWebhooks counts unauthenticated business webhook requests
+// since the process started.
+var rejectedBusinessWebhooks atomic.Int64
+
+// RejectedBusinessWebhooks is the number of business webhook requests refused
+// before authentication since the process started.
+func RejectedBusinessWebhooks() int64 { return rejectedBusinessWebhooks.Load() }
+
+// Store safe delivery metadata, never raw bodies, authorization headers or
+// keys, and only for requests whose sender was authenticated.
 func (s *CheckoutService) recordBusinessWebhook(ctx context.Context, webhookID string, payload []byte, duplicate bool, processErr error, started time.Time) {
+	if errors.Is(processErr, errWebhookUnauthenticated) {
+		// Logged at 1, 2, 4, 8, ... so a flood stays visible without
+		// a log line per request.
+		if n := rejectedBusinessWebhooks.Add(1); n&(n-1) == 0 {
+			slog.Warn("unauthenticated business webhooks refused", "total", n)
+		}
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	var owner, configuredProvider string

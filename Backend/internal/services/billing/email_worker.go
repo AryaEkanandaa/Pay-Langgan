@@ -3,26 +3,38 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/mail"
 	"net/url"
-	"os"
-	"path/filepath"
-	"pay-langgan/internal/config"
-	"pay-langgan/internal/services/mailer"
 	"strings"
+
+	"pay-langgan/internal/config"
+	"pay-langgan/internal/services/delivery"
+	"pay-langgan/internal/services/mailer"
+	"pay-langgan/internal/services/publiclink"
 )
+
+// ErrInvoiceNotPending is returned when an invoice email is requested for an
+// invoice that is already paid or cancelled.
+var ErrInvoiceNotPending = errors.New("invoice is not pending")
 
 func ValidateInvoiceEmailConfig(cfg *config.Config) error {
 	if err := validateEmailRendererURL(cfg.EmailRendererURL); err != nil {
 		return err
 	}
-	if cfg.EmailDeliveryMode == "disabled" || cfg.EmailDeliveryMode == "preview" {
+	if cfg.EmailDeliveryMode == "disabled" {
 		return nil
 	}
-	if cfg.EmailDeliveryMode != "smtp" {
+	if cfg.EmailDeliveryMode != "preview" && cfg.EmailDeliveryMode != "smtp" {
 		return fmt.Errorf("EMAIL_DELIVERY_MODE must be disabled, preview or smtp")
+	}
+	if cfg.EmailRendererURL == "" {
+		return fmt.Errorf("EMAIL_RENDERER_URL is required when EMAIL_DELIVERY_MODE is %s (run npm run email:serve in Frontend)", cfg.EmailDeliveryMode)
+	}
+	if cfg.EmailDeliveryMode == "preview" {
+		return nil
 	}
 	if _, err := mail.ParseAddress(cfg.MailFrom); err != nil || cfg.SMTPHost == "" {
 		return fmt.Errorf("MAIL_FROM and SMTP_HOST must be configured")
@@ -36,93 +48,130 @@ func ValidateInvoiceEmailConfig(cfg *config.Config) error {
 	return nil
 }
 
-func (s *InvoiceService) RunEmailBatch(ctx context.Context, cfg *config.Config) error {
-	if err := ValidateInvoiceEmailConfig(cfg); err != nil {
-		return err
-	}
-	if cfg.EmailDeliveryMode == "disabled" {
-		return nil
-	}
-	if cfg.EmailDeliveryMode != "preview" && cfg.EmailDeliveryMode != "smtp" {
-		return fmt.Errorf("invalid email delivery mode")
-	}
-	// A process interrupted during its final lease must not stay in 'sending'.
-	if _, err := s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status='failed',last_error='delivery_failed' WHERE status IN ('queued','sending') AND next_attempt_at<=NOW() AND attempts>=5`); err != nil {
-		return err
-	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status='failed',last_error='link_expired' WHERE status='queued' AND expires_at<=NOW()`); err != nil {
-		return err
-	}
-	for count := 0; count < 20; count++ {
-		var job struct {
-			ID           string          `db:"id"`
-			InvoiceID    string          `db:"invoice_id"`
-			BusinessID   string          `db:"business_id"`
-			CustomerName string          `db:"customer_name"`
-			Business     string          `db:"business_name"`
-			Recipient    string          `db:"recipient"`
-			Settings     json.RawMessage `db:"settings"`
-			Token        string          `db:"public_token"`
-			Attempts     int             `db:"attempts"`
-		}
-		rows, err := s.db.QueryxContext(ctx, `UPDATE invoice_email_deliveries SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '2 minutes' WHERE id=(SELECT id FROM invoice_email_deliveries WHERE status IN ('queued','sending') AND next_attempt_at<=NOW() AND attempts<5 ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,invoice_id,business_id,business_name,customer_name,recipient,settings,public_token,attempts`)
-		if err != nil {
-			return err
-		}
-		if !rows.Next() {
-			rows.Close()
-			return nil
-		}
-		err = rows.StructScan(&job)
-		rows.Close()
-		if err != nil {
-			return err
-		}
-		inv, err := s.GetDetail(job.InvoiceID, job.BusinessID)
-		subject, body, reply := "", "", ""
-		if err == nil {
-			inv.CustomerName = job.CustomerName
-			prepared, _, prepareErr := PrepareInvoiceEmailAppearance(job.Settings, cfg)
-			err = prepareErr
-			if err == nil {
-				// Freeze the exact appearance used by the worker for later previews.
-				_, err = s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET settings=$1 WHERE id=$2 AND status='sending' AND attempts=$3`, string(prepared), job.ID, job.Attempts)
-			}
-			if err == nil {
-				subject, body, reply, err = renderQueuedInvoice(ctx, cfg, "invoice-issued", inv, job.Business, job.Recipient, prepared, strings.TrimRight(cfg.APIPublicURL, "/")+"/api/v1/invoice-emails/"+job.Token)
-			}
-		}
-		status := "sent"
-		if err == nil {
-			_, err = s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, subject, body, job.ID, job.Attempts)
-		}
-		if err == nil && cfg.EmailDeliveryMode == "preview" {
-			status = "previewed"
-			err = os.MkdirAll(cfg.EmailPreviewDir, 0700)
-			if err == nil {
-				err = os.WriteFile(filepath.Join(cfg.EmailPreviewDir, fmt.Sprintf("invoice-%s.html", job.InvoiceID)), []byte(body), 0600)
-			}
-		} else if err == nil {
-			err = deliverSMTP(ctx, cfg, job.Recipient, reply, subject, body, job.ID)
-		}
-		if err != nil {
-			status = "queued"
-			if job.Attempts >= 5 {
-				status = "failed"
-			}
-			_, e := s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status=$1,last_error='delivery_failed',next_attempt_at=NOW()+($2 * INTERVAL '1 minute') WHERE id=$3 AND status='sending' AND attempts=$4`, status, job.Attempts*2, job.ID, job.Attempts)
-			if e != nil {
-				return e
-			}
-		} else {
-			_, err = s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status=$1::varchar,last_error=NULL,sent_at=CASE WHEN $1::varchar='sent' THEN NOW() ELSE NULL END WHERE id=$2 AND status='sending' AND attempts=$3`, status, job.ID, job.Attempts)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+type invoiceEmailJob struct {
+	ID           string          `db:"id"`
+	InvoiceID    string          `db:"invoice_id"`
+	BusinessID   string          `db:"business_id"`
+	CustomerName string          `db:"customer_name"`
+	Business     string          `db:"business_name"`
+	Recipient    string          `db:"recipient"`
+	Settings     json.RawMessage `db:"settings"`
+	Nonce        []byte          `db:"token_nonce"`
+	LegacyToken  *string         `db:"public_token"`
+	TokenHash    *string         `db:"public_token_hash"`
+	Attempts     int             `db:"attempts"`
 }
-func deliverSMTP(ctx context.Context, cfg *config.Config, to, reply, subject, body string, id string) error {
-	return mailer.Send(ctx, cfg, to, reply, subject, body, fmt.Sprintf("invoice-%s", id))
+
+// customerLink rebuilds the invoice link of a claimed email and records its
+// hash so the link resolves once the email is out.
+func (s *InvoiceService) customerLink(ctx context.Context, cfg *config.Config, kind, id string, attempts int, nonce []byte, legacy, stored *string) (string, error) {
+	token, err := publiclink.Resolve(cfg.JWTSecret, kind, nonce, legacy)
+	if err != nil {
+		return "", delivery.Permanent("render_failed", err)
+	}
+	if hash := publiclink.Hash(token); stored == nil || *stored != hash {
+		if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET public_token_hash=$2 WHERE id=$1 AND status='sending' AND attempts=$3`, id, hash, attempts); err != nil {
+			return "", err
+		}
+	}
+	return strings.TrimRight(cfg.APIPublicURL, "/") + "/api/v1/invoice-emails/" + token, nil
+}
+
+// EmailBatchResult counts the outcome of one queue batch.
+type EmailBatchResult struct {
+	Sent      int
+	Failed    int
+	Cancelled int
+}
+
+func (r *EmailBatchResult) add(other EmailBatchResult) {
+	r.Sent += other.Sent
+	r.Failed += other.Failed
+	r.Cancelled += other.Cancelled
+}
+
+// RunEmailBatch sends up to 20 due invoice emails.
+func (s *InvoiceService) RunEmailBatch(ctx context.Context, cfg *config.Config) (EmailBatchResult, error) {
+	var result EmailBatchResult
+	if cfg.EmailDeliveryMode == "disabled" {
+		return result, nil
+	}
+	if err := ValidateInvoiceEmailConfig(cfg); err != nil {
+		return result, err
+	}
+	spec := delivery.InvoiceEmails
+	if err := delivery.Sweep(ctx, s.db, spec); err != nil {
+		return result, err
+	}
+	if err := delivery.Expire(ctx, s.db, spec, "failed"); err != nil {
+		return result, err
+	}
+	for count := 0; count < cfg.EmailBatchLimit() && ctx.Err() == nil; count++ {
+		var job invoiceEmailJob
+		ok, err := delivery.Claim(ctx, s.db, spec, "id,invoice_id,business_id,business_name,customer_name,recipient,settings,token_nonce,public_token,public_token_hash,attempts", &job)
+		if err != nil || !ok {
+			return result, err
+		}
+		outcome, err := s.deliverInvoiceEmail(ctx, cfg, &job)
+		if err != nil {
+			return result, err
+		}
+		result.add(outcome)
+	}
+	return result, nil
+}
+
+func (s *InvoiceService) deliverInvoiceEmail(ctx context.Context, cfg *config.Config, job *invoiceEmailJob) (EmailBatchResult, error) {
+	spec := delivery.InvoiceEmails
+	retry := func(cause error) (EmailBatchResult, error) {
+		_, err := delivery.Retry(ctx, s.db, spec, job.ID, job.Attempts, cause)
+		return EmailBatchResult{Failed: 1}, err
+	}
+	cancel := func(code string) (EmailBatchResult, error) {
+		return EmailBatchResult{Cancelled: 1}, delivery.Cancel(ctx, s.db, spec, job.ID, job.Attempts, code)
+	}
+	inv, err := s.GetDetail(job.InvoiceID, job.BusinessID)
+	if err != nil {
+		return retry(err)
+	}
+	if inv.Status != "pending" {
+		return cancel("invoice_not_pending")
+	}
+	if suppressed, err := delivery.Suppressed(ctx, s.db, job.Recipient); err != nil {
+		return retry(err)
+	} else if suppressed {
+		return cancel("recipient_suppressed")
+	}
+	inv.CustomerName = job.CustomerName
+	prepared, _, err := PrepareInvoiceEmailAppearance(job.Settings, cfg)
+	if err != nil {
+		return retry(delivery.Permanent("render_failed", err))
+	}
+	// Freeze the exact appearance used by the worker for later previews.
+	if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET settings=$1 WHERE id=$2 AND status='sending' AND attempts=$3`, string(prepared), job.ID, job.Attempts); err != nil {
+		return retry(err)
+	}
+	link, err := s.customerLink(ctx, cfg, publiclink.InvoiceEmail, job.ID, job.Attempts, job.Nonce, job.LegacyToken, job.TokenHash)
+	if err != nil {
+		return retry(err)
+	}
+	rendered, err := RenderInvoiceEmail(ctx, cfg, KindInvoiceIssued, inv, job.Business, job.Recipient, prepared, link, InvoiceRenderOptions{})
+	if err != nil {
+		return retry(err)
+	}
+	if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, rendered.Subject, publiclink.Mask(rendered.HTML), job.ID, job.Attempts); err != nil {
+		return retry(err)
+	}
+	if ctx.Err() != nil {
+		// Stopping before sending: give the attempt back.
+		return EmailBatchResult{}, delivery.Release(ctx, s.db, spec, job.ID, job.Attempts)
+	}
+	status, err := delivery.Send(ctx, cfg, fmt.Sprintf("invoice-%s.html", job.InvoiceID), mailer.Message{
+		To: job.Recipient, ReplyTo: rendered.ReplyTo, Subject: rendered.Subject, HTML: rendered.HTML, Text: rendered.Text,
+		MessageID: "invoice-" + job.ID, FromName: delivery.SenderName(cfg, job.Business),
+	})
+	if err != nil {
+		return retry(err)
+	}
+	return EmailBatchResult{Sent: 1}, delivery.Finish(ctx, s.db, spec, job.ID, job.Attempts, status)
 }

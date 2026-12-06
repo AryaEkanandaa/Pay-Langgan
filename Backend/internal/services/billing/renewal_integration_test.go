@@ -80,8 +80,9 @@ func TestRenewalPostgres(t *testing.T) {
   INSERT INTO products(id,service_id,name) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Product');
   INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Plan',100.01,'monthly');
   INSERT INTO customers(id,business_id,name) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','Customer');
-  INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Seats',25.00,'monthly');
-  INSERT INTO coupons(id,business_id,code,discount_type,discount_value) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','TEN','percentage',10);`)
+  INSERT INTO add_ons(id,service_id,name,price,billing_cycle) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Seats',25.00,'monthly');
+  INSERT INTO product_add_ons(product_id,add_on_id) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
+  INSERT INTO coupons(id,business_id,code,discount_type,discount_value,duration) VALUES ('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','TEN','percentage',10,'forever');`)
 	newSub := func(t *testing.T, status, anchor, due string, legacy bool) string {
 		t.Helper()
 		var id string

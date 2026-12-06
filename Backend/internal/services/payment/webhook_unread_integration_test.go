@@ -24,6 +24,7 @@ func TestWebhookUnreadPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	service.SetPublicLinkSecret("test-only-public-link-secret")
 	exec := func(query string, args ...interface{}) {
 		t.Helper()
 		if _, err := db.Exec(query, args...); err != nil {

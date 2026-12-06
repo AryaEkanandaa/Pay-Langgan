@@ -7,7 +7,7 @@ import { EmailLayout } from '../components/EmailLayout'
 import { Banner } from '../components/Banner'
 import { ItemsTable } from '../components/ItemsTable'
 
-function TrialStartedEmail({ brand, customer, trial, footerNote }: TrialStartedProps) {
+function TrialStartedEmail({ brand, customer, trial, messageOverride, footerNote }: TrialStartedProps) {
   const strings = copy.trialStarted
   const endsAt = formatDate(trial.endsAt) ?? 'sesuai tanggal pada halaman langganan'
   const cadence = trial.billingCycle === 'yearly' ? strings.yearly : strings.monthly
@@ -32,7 +32,7 @@ function TrialStartedEmail({ brand, customer, trial, footerNote }: TrialStartedP
         </Column>
       </Row>
     </Section>
-    <Text className="email-ink" style={{ margin: '0 0 12px', color: colors.ink, fontSize: 14 }}>{copy.shared.greeting(customer.name)}</Text>
+    <Text className="email-ink" style={{ margin: '0 0 12px', color: colors.ink, fontSize: 14, whiteSpace: 'pre-line' }}>{messageOverride || copy.shared.greeting(customer.name)}</Text>
     <Banner tone="success" title={strings.title}>{trial.autoDebitEnabled
       ? strings.automaticDebit(endsAt, formatRupiah(trial.amount), cadence)
       : strings.manualInvoice(endsAt)}</Banner>

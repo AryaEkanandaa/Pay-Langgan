@@ -29,17 +29,17 @@ func TestValidateCoupon(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateCoupon(tt.code, tt.discountType, tt.discountValue, tt.maxUsage, nil)
+			err := Validate(tt.code, tt.discountType, tt.discountValue, tt.maxUsage, nil)
 			if tt.wantBad && !errors.Is(err, utils.ErrBadRequest) {
-				t.Fatalf("validateCoupon() error = %v, want bad request", err)
+				t.Fatalf("Validate() error = %v, want bad request", err)
 			}
 			if !tt.wantBad && err != nil {
-				t.Fatalf("validateCoupon() unexpected error = %v", err)
+				t.Fatalf("Validate() unexpected error = %v", err)
 			}
 		})
 	}
 
-	if err := validateCoupon("DISC", "fixed", 10, nil, &time.Time{}); !errors.Is(err, utils.ErrBadRequest) {
+	if err := Validate("DISC", "fixed", 10, nil, &time.Time{}); !errors.Is(err, utils.ErrBadRequest) {
 		t.Fatalf("zero expiration time should be rejected, got %v", err)
 	}
 }

@@ -115,6 +115,9 @@ export default function Select({
           id={id}
           name={name}
           value={selectedValue}
+          // The visible button drives the value; this keeps the hidden native select
+          // controlled (and handles browser autofill) instead of read-only.
+          onChange={(event) => emitChange(event.target.value)}
           required={required}
           tabIndex={-1}
           aria-hidden="true"

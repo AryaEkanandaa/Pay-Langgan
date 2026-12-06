@@ -13,7 +13,9 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"pay-langgan/internal/models"
+	"pay-langgan/internal/repositories/audit"
 	billing "pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 )
@@ -25,7 +27,6 @@ type trialCardRecord struct {
 	SubscriptionID string          `db:"subscription_id"`
 	CustomerID     string          `db:"customer_id"`
 	BusinessID     string          `db:"business_id"`
-	Token          string          `db:"public_token"`
 	Reference      string          `db:"reference_id"`
 	Provider       string          `db:"provider"`
 	Fingerprint    string          `db:"account_fingerprint"`
@@ -44,7 +45,7 @@ type trialCardRecord struct {
 	Cycle          string          `db:"billing_cycle"`
 }
 
-const trialCardSelect = `SELECT t.id,t.subscription_id,s.customer_id,c.business_id,t.public_token,t.reference_id,t.provider,t.account_fingerprint,t.status,COALESCE(t.provider_session_id,'') session_id,t.trial_days,t.amount,t.items,t.expires_at,s.trial_ends_at,c.name customer_name,COALESCE(c.email,'') email,COALESCE(c.contact,'') mobile,b.name business_name,p.name plan_name,s.billing_cycle FROM trial_card_sessions t JOIN subscriptions s ON s.id=t.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN plans p ON p.id=s.plan_id `
+const trialCardSelect = `SELECT t.id,t.subscription_id,s.customer_id,c.business_id,t.reference_id,t.provider,t.account_fingerprint,t.status,COALESCE(t.provider_session_id,'') session_id,t.trial_days,t.amount,t.items,t.expires_at,s.trial_ends_at,c.name customer_name,COALESCE(c.email,'') email,COALESCE(c.contact,'') mobile,b.name business_name,p.name plan_name,s.billing_cycle FROM trial_card_sessions t JOIN subscriptions s ON s.id=t.subscription_id JOIN customers c ON c.id=s.customer_id JOIN businesses b ON b.id=c.business_id JOIN plans p ON p.id=s.plan_id `
 
 func trialAccount(g *BusinessGatewayRuntime) (string, string) {
 	if g == nil {
@@ -65,7 +66,11 @@ func (s *CheckoutService) prepareTrialCard(ctx context.Context, tx *sqlx.Tx, sub
 		return err
 	}
 	name, fingerprint := trialAccount(gateway)
-	token, err := secureToken(32)
+	nonce, err := publiclink.NewNonce()
+	if err != nil {
+		return err
+	}
+	token, err := publiclink.Token(s.linkSecret, publiclink.TrialCard, nonce)
 	if err != nil {
 		return err
 	}
@@ -77,16 +82,16 @@ func (s *CheckoutService) prepareTrialCard(ctx context.Context, tx *sqlx.Tx, sub
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO trial_card_sessions(subscription_id,public_token,reference_id,provider,account_fingerprint,trial_days,amount,items,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, subscriptionID, "trial_"+token, "trial_card_"+ref, name, fingerprint, days, amount, string(raw), time.Now().UTC().Add(s.ttl))
+	_, err = tx.ExecContext(ctx, `INSERT INTO trial_card_sessions(subscription_id,token_nonce,public_token_hash,reference_id,provider,account_fingerprint,trial_days,amount,items,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, subscriptionID, nonce, publiclink.Hash(token), "trial_card_"+ref, name, fingerprint, days, amount, string(raw), time.Now().UTC().Add(s.ttl))
 	return err
 }
 
 func (s *CheckoutService) trialRecord(ctx context.Context, token string) (*trialCardRecord, error) {
-	if len(token) != 49 || !strings.HasPrefix(token, "trial_") {
+	if len(token) != 49 || !strings.HasPrefix(token, publiclink.TrialPrefix) {
 		return nil, utils.ErrNotFound
 	}
 	var r trialCardRecord
-	err := s.db.GetContext(ctx, &r, trialCardSelect+` WHERE t.public_token=$1`, token)
+	err := s.db.GetContext(ctx, &r, trialCardSelect+` WHERE t.public_token_hash=$1`, publiclink.Hash(token))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, utils.ErrNotFound
 	}
@@ -126,6 +131,23 @@ func (s *CheckoutService) getTrialCard(ctx context.Context, token string) (*mode
 	if r.Status != "completed" && r.Status != "cancelled" && !r.Expires.After(time.Now()) {
 		r.Status = "expired"
 	}
+	authorization := ""
+	if r.Provider == "midtrans" && r.Status == "active" {
+		latest, e := s.latestTrialAuthorization(ctx, r)
+		if e != nil {
+			return nil, e
+		}
+		if latest != nil {
+			switch latest.Status {
+			case "charging", "pending":
+				authorization = "pending"
+			case "authorized":
+				authorization = "verifying"
+			case "failed":
+				authorization = "failed"
+			}
+		}
+	}
 	var snapshot []models.SubscriptionPreviewItem
 	if err = json.Unmarshal(r.Items, &snapshot); err != nil {
 		return nil, err
@@ -134,7 +156,7 @@ func (s *CheckoutService) getTrialCard(ctx context.Context, token string) (*mode
 	for _, item := range snapshot {
 		items = append(items, models.CheckoutLineItem{Type: item.Type, Description: item.Name, Quantity: item.Quantity, Subtotal: item.Subtotal})
 	}
-	return &models.PublicCheckoutResponse{CardRegistration: true, PaymentProvider: r.Provider, BillingCycle: r.Cycle, TrialDays: r.Days, TrialEndsAt: r.EndsAt, Items: items, Amount: r.Amount, InvoiceStatus: "not_issued", CheckoutStatus: r.Status, CustomerName: r.Name, CustomerEmail: &r.Email, CustomerMobile: &r.Mobile, BusinessName: r.Business, PlanName: r.Plan, ExpiresAt: r.Expires}, nil
+	return &models.PublicCheckoutResponse{CardRegistration: true, PaymentProvider: r.Provider, BillingCycle: r.Cycle, TrialDays: r.Days, TrialEndsAt: r.EndsAt, Items: items, Amount: r.Amount, InvoiceStatus: "not_issued", CheckoutStatus: r.Status, TrialCardAuthorization: authorization, CustomerName: r.Name, CustomerEmail: &r.Email, CustomerMobile: &r.Mobile, BusinessName: r.Business, PlanName: r.Plan, ExpiresAt: r.Expires}, nil
 }
 
 func (s *CheckoutService) startTrialCard(ctx context.Context, token string, req models.StartCheckoutRequest) (*models.StartCheckoutResponse, error) {
@@ -174,7 +196,7 @@ func (s *CheckoutService) startTrialCard(ctx context.Context, token string, req 
 		if n, _ := result.RowsAffected(); n != 1 {
 			return nil, utils.ErrConflict
 		}
-		return &models.StartCheckoutResponse{CardRegistration: true, Provider: "midtrans", Mode: "CORE", ClientKey: gateway.Config.MidtransClientKey, Environment: gateway.Config.Environment, ExpiresAt: r.Expires, Status: "active"}, nil
+		return &models.StartCheckoutResponse{CardRegistration: true, VerificationAmount: s.midtransTrialAmount(), Provider: "midtrans", Mode: "CORE", ClientKey: gateway.Config.MidtransClientKey, Environment: gateway.Config.Environment, ExpiresAt: r.Expires, Status: "active"}, nil
 	}
 	if r.Status == "creating" {
 		// Xendit's request has a 15-second client timeout. A creating row older
@@ -346,36 +368,7 @@ func (s *CheckoutService) trialCardWebhook(ctx context.Context, businessID strin
 	return false, s.reconcileTrialCard(ctx, &r, event.Data.PaymentSessionID)
 }
 
-type MidtransTrialRegistration struct {
-	SavedTokenID  string `json:"saved_token_id"`
-	TransactionID string `json:"transaction_id"`
-}
-
 var midtransSavedToken = regexp.MustCompile(`^[A-Za-z0-9_-]{16,256}$`)
-var midtransRegistrationID = regexp.MustCompile(`^[a-fA-F0-9-]{32,36}$`)
-
-func (s *CheckoutService) RegisterMidtransTrialCard(ctx context.Context, token string, req MidtransTrialRegistration) (*models.PublicCheckoutResponse, error) {
-	if !midtransSavedToken.MatchString(req.SavedTokenID) || !strings.ContainsAny(req.SavedTokenID, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-") || !midtransRegistrationID.MatchString(req.TransactionID) {
-		return nil, utils.ErrBadRequest
-	}
-	r, err := s.trialRecord(ctx, token)
-	if err != nil {
-		return nil, err
-	}
-	if r.Provider != "midtrans" {
-		return nil, utils.ErrConflict
-	}
-	if _, err = s.checkTrialAccount(ctx, r); err != nil {
-		return nil, err
-	}
-	// Register Card returns a reusable token via the browser SDK, not a signed
-	// payment/3DS proof. Store the assurance as 'registered', never 'verified'.
-	// Actual charging must use merchant-authenticated APIs and validate their result.
-	if err = s.completeTrialCard(ctx, r, req.SavedTokenID, "registered", req.TransactionID); err != nil {
-		return nil, err
-	}
-	return s.getTrialCard(ctx, token)
-}
 
 func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRecord, savedToken, level, sessionID string) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
@@ -401,8 +394,20 @@ func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRec
 	if r.Cycle != "monthly" && r.Cycle != "yearly" || r.Amount < 5000 || r.Amount > 200000000 || r.Amount != float64(int64(r.Amount)) {
 		return fmt.Errorf("trial cannot be enrolled for automatic debit")
 	}
-	if r.Provider == "xendit" && level != "provider_confirmed" || r.Provider == "midtrans" && level != "registered" {
+	if level != "provider_confirmed" {
 		return fmt.Errorf("trial card registration status is invalid for %s", r.Provider)
+	}
+	if r.Provider == "midtrans" {
+		// The token must belong to an authorization verified with the server
+		// key for this session (midtrans_trial_authorization.go).
+		var verified bool
+		if err = tx.GetContext(ctx, &verified, `SELECT EXISTS(SELECT 1 FROM trial_card_authorizations WHERE trial_card_session_id=$1
+ AND business_id=$2 AND order_id=$3 AND status='authorized' AND saved_token_id=$4)`, r.ID, r.BusinessID, sessionID, savedToken); err != nil {
+			return err
+		}
+		if !verified {
+			return fmt.Errorf("Midtrans trial card token was not verified")
+		}
 	}
 	now := time.Now().UTC()
 	end := now.AddDate(0, 0, r.Days)
@@ -433,8 +438,9 @@ func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRec
 	 updated_by=NULL,effective_at=(NOW() AT TIME ZONE 'UTC'),updated_at=(NOW() AT TIME ZONE 'UTC')`, r.SubscriptionID, paymentMethodID, consentReference, consent.UTC(), consentExpiry, int64(r.Amount)); err != nil {
 		return fmt.Errorf("enable consented %s trial autopay: %w", r.Provider, err)
 	}
-	consentAudit, _ := json.Marshal(map[string]any{"consent_version": "trial-autopay-v1", "provider": r.Provider, "billing_cycle": r.Cycle, "amount_limit": int64(r.Amount), "consented_at": consent.UTC(), "expires_at": consentExpiry})
-	if _, err = tx.ExecContext(ctx, `INSERT INTO audit_logs(business_id,action,entity_type,entity_id,new_value) VALUES($1,'customer_consented_autopay','subscription',$2,$3::jsonb)`, r.BusinessID, fmt.Sprint(r.SubscriptionID), string(consentAudit)); err != nil {
+	consentAudit := auditValue(map[string]any{"consent_version": "trial-autopay-v1", "provider": r.Provider, "billing_cycle": r.Cycle, "amount_limit": int64(r.Amount), "consented_at": consent.UTC(), "expires_at": consentExpiry})
+	entry := audit.Entry(r.BusinessID, "", "customer_consented_autopay", "subscription", fmt.Sprint(r.SubscriptionID), nil, consentAudit)
+	if err = audit.Record(ctx, tx, entry); err != nil {
 		return fmt.Errorf("record trial autopay consent: %w", err)
 	}
 	var items []models.SubscriptionPreviewItem

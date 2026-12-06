@@ -157,3 +157,10 @@ func (p *XenditProvider) GetHostedSession(ctx context.Context, sessionID string)
 	}
 	return p.requestSession(ctx, http.MethodGet, "/sessions/"+url.PathEscape(sessionID), "")
 }
+
+// CancelHostedSession invalidates an ACTIVE platform checkout session, so it
+// can no longer be paid. It is CancelCardSession under the name the platform
+// billing interfaces use.
+func (p *XenditProvider) CancelHostedSession(ctx context.Context, sessionID, referenceID string) (*XenditSessionResponse, error) {
+	return p.CancelCardSession(ctx, sessionID, referenceID)
+}

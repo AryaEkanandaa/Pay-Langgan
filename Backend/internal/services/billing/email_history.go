@@ -3,7 +3,11 @@ package billing
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"pay-langgan/internal/models"
+	audit "pay-langgan/internal/repositories/audit"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 	"strings"
 	"time"
@@ -23,7 +27,10 @@ type CustomerEmailLog struct {
 	SentAt       *time.Time `db:"sent_at" json:"sent_at,omitempty"`
 }
 
-const emailHistoryUnion = `SELECT id,'invoice' source,'invoice_issued' kind,invoice_id,customer_name,recipient,status,attempts,last_error,created_at,sent_at FROM invoice_email_deliveries WHERE business_id=$1 UNION ALL SELECT id,'checkout' source,event_type kind,invoice_id,customer_name,recipient,status,attempts,last_error,created_at,sent_at FROM checkout_email_deliveries WHERE business_id=$1`
+// emailHistoryRows lists the emails of one business. source is "invoice"
+// for invoice emails and "checkout" for the other events, as before the two
+// queues shared email_deliveries; the dashboard sends it back on retry.
+const emailHistoryRows = `SELECT id,CASE WHEN event_type='invoice_issued' THEN 'invoice' ELSE 'checkout' END source,event_type kind,invoice_id,customer_name,recipient,status,attempts,last_error,created_at,sent_at FROM email_deliveries WHERE business_id=$1`
 
 func (s *InvoiceService) CustomerEmailHistory(ctx context.Context, business, status, kind, search string, page int) ([]CustomerEmailLog, int, error) {
 	if page < 1 {
@@ -38,7 +45,7 @@ func (s *InvoiceService) CustomerEmailHistory(ctx context.Context, business, sta
 	if kind != "" && !strings.Contains("|invoice_issued|payment_succeeded|payment_failed|trial_started|trial_ending|invoice_due|", "|"+kind+"|") {
 		return nil, 0, utils.ErrBadRequest
 	}
-	filter := ` FROM (` + emailHistoryUnion + `) e WHERE ($2='' OR status=$2) AND ($3='' OR kind=$3) AND ($4='' OR recipient ILIKE '%'||$4||'%' OR customer_name ILIKE '%'||$4||'%')`
+	filter := ` FROM (` + emailHistoryRows + `) e WHERE ($2='' OR status=$2) AND ($3='' OR kind=$3) AND ($4='' OR recipient ILIKE '%'||$4||'%' OR customer_name ILIKE '%'||$4||'%')`
 	args := []interface{}{business, status, kind, strings.TrimSpace(search)}
 	var total int
 	if err := s.db.GetContext(ctx, &total, `SELECT COUNT(*)`+filter, args...); err != nil {
@@ -48,22 +55,36 @@ func (s *InvoiceService) CustomerEmailHistory(ctx context.Context, business, sta
 	err := s.db.SelectContext(ctx, &result, `SELECT *`+filter+` ORDER BY created_at DESC,source,id DESC LIMIT 20 OFFSET $5`, append(args, (page-1)*20)...)
 	return result, total, err
 }
-func emailTable(source string) (string, error) {
+
+// emailSource is the condition that keeps a history action on the rows of
+// one source, so an id is only found with the source it was listed under.
+func emailSource(source string) (string, error) {
 	if source == "invoice" {
-		return "invoice_email_deliveries", nil
+		return "event_type='invoice_issued'", nil
 	}
 	if source == "checkout" {
-		return "checkout_email_deliveries", nil
+		return "event_type<>'invoice_issued'", nil
 	}
 	return "", utils.ErrBadRequest
 }
 
-func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, source string, id string) error {
-	table, err := emailTable(source)
+// RetryCustomerEmail requeues one failed email and records who asked.
+func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, source string, id string, actorID string) error {
+	scope, err := emailSource(source)
 	if err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE `+table+` SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW(),expires_at=NOW()+INTERVAL '90 days',rendered_subject=NULL,rendered_html=NULL WHERE id=$1 AND business_id=$2 AND status='failed'`, id, business)
+	nonce, err := publiclink.NewNonce()
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// The link keeps working across a retry while it is valid.
+	result, err := tx.ExecContext(ctx, `UPDATE email_deliveries SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW(),`+keepLinkSQL("email_deliveries", "TRUE", "$3::bytea")+`,expires_at=NOW()+INTERVAL '90 days',rendered_subject=NULL,rendered_html=NULL WHERE id=$1 AND business_id=$2 AND `+scope+` AND (status='failed' OR (status='cancelled' AND last_error='recipient_suppressed'))`, id, business, nonce)
 	if err != nil {
 		return err
 	}
@@ -74,24 +95,70 @@ func (s *InvoiceService) RetryCustomerEmail(ctx context.Context, business, sourc
 	if n != 1 {
 		return fmt.Errorf("%w: hanya email gagal yang dapat dicoba ulang", utils.ErrConflict)
 	}
-	return nil
+	entry := audit.Entry(business, actorID, "retry_customer_email", "email", id, nil, models.JSONMap{"source": source})
+	if err = audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *InvoiceService) CustomerEmailPreview(ctx context.Context, business, source string, id string) (string, string, error) {
-	table, err := emailTable(source)
+	scope, err := emailSource(source)
 	if err != nil {
 		return "", "", err
 	}
 	var subject, body sql.NullString
-	err = s.db.QueryRowContext(ctx, `SELECT rendered_subject,rendered_html FROM `+table+` WHERE id=$1 AND business_id=$2`, id, business).Scan(&subject, &body)
+	var sent bool
+	err = s.db.QueryRowContext(ctx, `SELECT rendered_subject,rendered_html,sent_at IS NOT NULL FROM email_deliveries WHERE id=$1 AND business_id=$2 AND `+scope, id, business).Scan(&subject, &body, &sent)
 	if err == sql.ErrNoRows {
 		return "", "", utils.ErrNotFound
 	}
 	if err != nil {
 		return "", "", err
 	}
+	if !body.Valid && sent {
+		// The retention job clears sent bodies after 90 days.
+		return "", "", fmt.Errorf("%w: isi email ini tidak lagi tersimpan; isi email yang sudah dikirim dihapus otomatis setelah 90 hari", utils.ErrConflict)
+	}
 	if !body.Valid {
 		return "", "", fmt.Errorf("%w: preview tersedia setelah email diproses", utils.ErrConflict)
 	}
-	return subject.String, body.String, nil
+	// New rows are stored masked; this also covers rows rendered before.
+	return subject.String, publiclink.Mask(body.String), nil
+}
+
+// LiftSuppression allows email again to the recipient of one delivery after
+// a permanent bounce or a manual block (for example once the customer fixed
+// their mailbox). Complaints are never lifted by a business.
+func (s *InvoiceService) LiftSuppression(ctx context.Context, business, source, id, actorID string) error {
+	scope, err := emailSource(source)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var recipient string
+	err = tx.GetContext(ctx, &recipient, `SELECT recipient FROM email_deliveries WHERE id=$1 AND business_id=$2 AND `+scope, id, business)
+	if errors.Is(err, sql.ErrNoRows) {
+		return utils.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var reason string
+	err = tx.GetContext(ctx, &reason, `DELETE FROM email_suppressions WHERE email=lower(btrim($1)) AND reason IN ('bounce','manual') RETURNING reason`, recipient)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: alamat tidak sedang diblokir atau diblokir karena laporan spam", utils.ErrConflict)
+	}
+	if err != nil {
+		return err
+	}
+	entry := audit.Entry(business, actorID, "remove_email_suppression", "email", id, models.JSONMap{"email": recipient, "reason": reason}, nil)
+	if err = audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

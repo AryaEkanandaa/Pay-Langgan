@@ -21,15 +21,20 @@ import (
 	"pay-langgan/internal/database"
 	audithttp "pay-langgan/internal/handlers/audit"
 	billinghttp "pay-langgan/internal/handlers/billing"
+	brandinghttp "pay-langgan/internal/handlers/branding"
 	cataloghttp "pay-langgan/internal/handlers/catalog"
 	couponhttp "pay-langgan/internal/handlers/coupon"
 	customerhttp "pay-langgan/internal/handlers/customer"
+	emaileventshttp "pay-langgan/internal/handlers/emailevents"
 	identityhttp "pay-langgan/internal/handlers/identity"
 	paymenthttp "pay-langgan/internal/handlers/payment"
+	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
 	portalhttp "pay-langgan/internal/handlers/portal"
+	pricinghttp "pay-langgan/internal/handlers/pricing"
 	revenuehttp "pay-langgan/internal/handlers/revenue"
 	subscriptionhttp "pay-langgan/internal/handlers/subscription"
+	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/repositories/audit"
 	billingrepo "pay-langgan/internal/repositories/billing"
 	catalogrepo "pay-langgan/internal/repositories/catalog"
@@ -37,24 +42,36 @@ import (
 	customerrepo "pay-langgan/internal/repositories/customer"
 	identityrepo "pay-langgan/internal/repositories/identity"
 	paymentrepo "pay-langgan/internal/repositories/payment"
+	pricingrepo "pay-langgan/internal/repositories/pricing"
 	revenuerepo "pay-langgan/internal/repositories/revenue"
 	subscriptionrepo "pay-langgan/internal/repositories/subscription"
 	"pay-langgan/internal/routes"
 	auditsvc "pay-langgan/internal/services/audit"
 	billingsvc "pay-langgan/internal/services/billing"
+	brandingsvc "pay-langgan/internal/services/branding"
 	catalogsvc "pay-langgan/internal/services/catalog"
 	couponsvc "pay-langgan/internal/services/coupon"
 	customersvc "pay-langgan/internal/services/customer"
 	identitysvc "pay-langgan/internal/services/identity"
 	paymentsvc "pay-langgan/internal/services/payment"
+	adminsvc "pay-langgan/internal/services/platformadmin"
 	platformsvc "pay-langgan/internal/services/platformbilling"
 	portalsvc "pay-langgan/internal/services/portal"
+	pricingsvc "pay-langgan/internal/services/pricing"
 	revenuesvc "pay-langgan/internal/services/revenue"
 	subscriptionsvc "pay-langgan/internal/services/subscription"
+	"pay-langgan/internal/services/suppression"
+	"pay-langgan/internal/storage"
+	"pay-langgan/internal/utils"
 	paymentprovider "pay-langgan/pkg/payment"
 )
 
-func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
+// buildApp builds the API for one database pool. billingDB is the worker
+// pool: PayLanggan's own subscription tables (platform_*) are written only by
+// the platform and the worker, never by a tenant role, so a business's
+// subscription checkout runs there. Every platform billing query is scoped
+// by the business ID from the verified session.
+func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error) {
 	authRepo := identityrepo.NewAuthRepository(db)
 	authService := identitysvc.NewAuthService(authRepo, cfg)
 	authHandler := identityhttp.NewAuthHandler(authService)
@@ -78,10 +95,11 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 	serviceService := catalogsvc.NewServiceService(serviceRepo)
 	productService := catalogsvc.NewProductService(productRepo, serviceRepo)
 	planService := catalogsvc.NewPlanService(planRepo, productRepo)
-	addOnService := catalogsvc.NewAddOnService(addOnRepo, productRepo)
+	addOnService := catalogsvc.NewAddOnService(addOnRepo, productRepo, serviceRepo)
 	couponService := couponsvc.NewCouponService(couponRepo)
+	pricingService := pricingsvc.NewApprovalService(pricingrepo.NewApprovalRepository(db), planRepo, addOnRepo, couponRepo, planService, addOnService, couponService)
 	customerService := customersvc.NewCustomerService(customerRepo)
-	subscriptionPricingService := subscriptionsvc.NewSubscriptionPricingService(planRepo, addOnRepo, couponRepo)
+	subscriptionPricingService := subscriptionsvc.NewSubscriptionPricingService(db, planRepo, addOnRepo, couponRepo)
 	subscriptionService := subscriptionsvc.NewSubscriptionService(db, subRepo, subAddOnRepo, subCpnRepo, auditLogRepo, planRepo, productRepo, serviceRepo, addOnRepo, couponRepo, customerRepo, invoiceRepo)
 	dashboardRepo := revenuerepo.NewDashboardRepository(db)
 	dashboardService := revenuesvc.NewDashboardService(dashboardRepo)
@@ -90,14 +108,16 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configure Xendit: %w", err)
 	}
-	businessGatewayService := paymentsvc.NewBusinessGatewayService(db, cfg.PaymentCredentialEncryptionKey, cfg.APIPublicURL)
+	businessGatewayService := paymentsvc.NewBusinessGatewayService(db, cfg.SecretVaultOrNil(), cfg.APIPublicURL)
 	checkoutService, err := paymentsvc.NewCheckoutService(db, checkoutRepo, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL, cfg.CheckoutTTL)
 	if err != nil {
 		return nil, fmt.Errorf("configure checkout: %w", err)
 	}
 	checkoutService.SetBusinessGatewayResolver(businessGatewayService)
+	checkoutService.SetMidtransTrialAuthAmount(cfg.MidtransTrialAuthAmountOrDefault())
+	checkoutService.SetPublicLinkSecret(cfg.JWTSecret)
 	merchantService := paymentsvc.NewMerchantIntegrationService(db, checkoutService, invoiceRepo)
-	platformService, err := platformsvc.NewService(db, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL)
+	platformService, err := platformsvc.NewService(billingDB, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("configure platform billing: %w", err)
 	}
@@ -109,6 +129,9 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 	planHandler := cataloghttp.NewPlanHandler(planService)
 	addOnHandler := cataloghttp.NewAddOnHandler(addOnService)
 	couponHandler := couponhttp.NewCouponHandler(couponService)
+	planHandler.Approvals = pricingService
+	addOnHandler.Approvals = pricingService
+	couponHandler.Approvals = pricingService
 	customerHandler := customerhttp.NewCustomerHandler(customerService)
 	subscriptionHandler := subscriptionhttp.NewSubscriptionHandler(subscriptionService, subscriptionPricingService)
 	dashboardHandler := revenuehttp.NewDashboardHandler(dashboardService)
@@ -118,9 +141,13 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 	businessGatewayHandler := paymenthttp.NewBusinessGatewayHandler(businessGatewayService)
 
 	e := echo.New()
+	// c.RealIP() (request logs) follows the same rule as the rate limits.
+	e.IPExtractor = utils.ClientIP
 
 	e.Use(middleware.RequestID())
-	e.Use(middleware.Logger())
+	// Request log without the secrets carried in token paths.
+	e.Use(middlewares.RequestLogger())
+	e.Use(middlewares.SecurityHeaders(cfg.IsProduction()))
 	e.Use(middleware.Recover())
 	e.Use(middleware.CORS())
 	// Handlers that accept large bodies set their own smaller limits; this is a
@@ -134,6 +161,16 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 		},
 	}))
 	e.GET("/public-assets/invoice-logos/:file", billinghttp.InvoiceLogoAsset(cfg))
+	// Asset storage for business logos. Without PUBLIC_ASSET_URL uploads are
+	// refused with a clear message instead of stopping the API.
+	assetStore, err := storage.New(storage.FromConfig(cfg))
+	if err != nil {
+		log.Printf("asset storage unavailable: %v", err)
+		assetStore = nil
+	}
+	if local, ok := assetStore.(*storage.LocalStore); ok {
+		e.GET("/public-assets/*", brandinghttp.LocalAsset(local))
+	}
 
 	e.GET("/health", func(c echo.Context) error {
 		return c.JSON(200, map[string]interface{}{
@@ -166,10 +203,13 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 		Plan:            planHandler,
 		AddOn:           addOnHandler,
 		Coupon:          couponHandler,
+		Pricing:         &pricinghttp.Handler{Service: pricingService},
 		Customer:        customerHandler,
 		Subscription:    subscriptionHandler,
 		Invoice:         invoiceHandler,
 		InvoiceEmail:    &billinghttp.EmailHandler{Invoice: invoiceService, Checkout: checkoutService, Config: cfg},
+		EmailEvents:     &emaileventshttp.Handler{Service: suppression.NewService(db, cfg.SESTopicARN)},
+		Branding:        &brandinghttp.Handler{Service: brandingsvc.NewService(db, assetStore)},
 		Portal:          &portalhttp.Handler{Service: portalsvc.NewService(db, cfg), Invoice: invoiceService, Checkout: checkoutService},
 		Checkout:        checkoutHandler,
 		Merchant:        merchantHandler,
@@ -177,6 +217,10 @@ func buildApp(cfg *config.Config, db *database.DB) (*echo.Echo, error) {
 		PlatformBilling: &platformhttp.Handler{Service: platformService},
 		Dashboard:       dashboardHandler,
 		Audit:           &audithttp.Handler{Service: auditsvc.NewService(auditLogRepo)},
+		PlatformAdmin: &adminhttp.Handler{
+			Service: adminsvc.NewService(db, xenditProvider), Customers: customerService, Subscription: subscriptionService,
+			Invoices: invoiceService, Audit: auditsvc.NewService(auditLogRepo), Dashboard: dashboardService,
+		},
 	}, cfg.JWTSecret)
 
 	return e, nil
@@ -190,6 +234,11 @@ func main() {
 	}
 	if err != nil {
 		log.Fatal(err)
+	}
+	// Outside production an invalid list is only a warning above; then no
+	// proxy is trusted, so forwarded addresses are ignored rather than guessed.
+	if proxies, proxyErr := utils.ParseTrustedProxies(cfg.TrustedProxies); proxyErr == nil {
+		utils.SetTrustedProxies(proxies)
 	}
 	identityDB, err := database.NewIdentity(cfg.DBHost, cfg.DBPort, cfg.RLSIdentityDBUser, cfg.RLSIdentityDBPassword, cfg.DBName, cfg.DBSSLMode)
 	if err != nil {
@@ -211,19 +260,19 @@ func main() {
 		log.Fatalf("Platform database unavailable: %v", err)
 	}
 	defer platformDB.Close()
-	identityApp, err := buildApp(cfg, identityDB)
+	identityApp, err := buildApp(cfg, identityDB, workerDB)
 	if err != nil {
 		log.Fatal(err)
 	}
-	workerApp, err := buildApp(cfg, workerDB)
+	workerApp, err := buildApp(cfg, workerDB, workerDB)
 	if err != nil {
 		log.Fatal(err)
 	}
-	platformApp, err := buildApp(cfg, platformDB)
+	platformApp, err := buildApp(cfg, platformDB, workerDB)
 	if err != nil {
 		log.Fatal(err)
 	}
-	router := newScopeRouter(cfg, resolverDB, identityApp, workerApp, platformApp)
+	router := newScopeRouter(cfg, resolverDB, workerDB, identityApp, workerApp, platformApp)
 	defer router.close()
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
 	server := &http.Server{

@@ -10,6 +10,7 @@ import (
 	"pay-langgan/internal/models"
 	catalogrepo "pay-langgan/internal/repositories/catalog"
 	catalogsvc "pay-langgan/internal/services/catalog"
+	"pay-langgan/internal/services/emailrender/emailrendertest"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	paymentrepo "pay-langgan/internal/repositories/payment"
 	billing "pay-langgan/internal/services/billing"
 	payment "pay-langgan/internal/services/payment"
+	"pay-langgan/internal/services/publiclink"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 )
@@ -27,11 +29,13 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	db := paymentTestDB(t)
 	_, err := db.Exec(`
  INSERT INTO platform_subscriptions(business_id,status,paid_through) VALUES('b4e3c702-c7fa-595f-a950-3a764254372b','active',NOW()+INTERVAL '1 month');
- INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Extra seats',25000,'monthly'),('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Yearly seats',25000,'yearly');
+ INSERT INTO add_ons(id,service_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','Extra seats',25000,'monthly'),('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Yearly seats',25000,'yearly');
+ INSERT INTO product_add_ons(product_id,add_on_id) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
  INSERT INTO businesses(id,name) VALUES('f568ae28-8932-5414-8570-ef3fa6f34c5a','Other tenant');
  INSERT INTO services(id,business_id,name) VALUES('00000000-0000-4000-8000-000000000002','f568ae28-8932-5414-8570-ef3fa6f34c5a','Other service');
  INSERT INTO products(id,service_id,name) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','Other product');
- INSERT INTO add_ons(id,product_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','Private addon',10000,'monthly');
+ INSERT INTO add_ons(id,service_id,name,price,billing_cycle) VALUES('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','Private addon',10000,'monthly');
+ INSERT INTO product_add_ons(product_id,add_on_id) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003');
  INSERT INTO coupons(id,business_id,code,discount_type,discount_value,max_usage) VALUES('00000000-0000-4000-8000-000000000001','b4e3c702-c7fa-595f-a950-3a764254372b','SAVE10','percentage',10,10),('00000000-0000-4000-8000-000000000002','b4e3c702-c7fa-595f-a950-3a764254372b','ONCE','fixed',10000,1),('00000000-0000-4000-8000-000000000003','b4e3c702-c7fa-595f-a950-3a764254372b','FREE','percentage',100,10),('00000000-0000-4000-8000-000000000004','f568ae28-8932-5414-8570-ef3fa6f34c5a','PRIVATE','fixed',5000,5);
  INSERT INTO plans(id,product_id,name,price,billing_cycle,trial_days) VALUES('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Trial Pro',100000,'monthly',7);`)
 	if err != nil {
@@ -43,6 +47,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	svc := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	ctx := context.Background()
 	site, err := svc.CreateEmbedSite(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", payment.CreateEmbedSiteRequest{})
@@ -53,7 +58,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	db.Get(&publicPlan, `SELECT public_id FROM plans WHERE id='00000000-0000-4000-8000-000000000001'`)
 	options := []payment.CheckoutAddOn{{AddOnID: "00000000-0000-4000-8000-000000000001", Quantity: 2}}
 	// Catalog visibility persists and is enforced for both public quotes and orders.
-	catalog := catalogsvc.NewAddOnService(catalogrepo.NewAddOnRepository(db), catalogrepo.NewProductRepository(db))
+	catalog := catalogsvc.NewAddOnService(catalogrepo.NewAddOnRepository(db), catalogrepo.NewProductRepository(db), catalogrepo.NewServiceRepository(db))
 	hidden := false
 	if _, err := db.Exec(``); err != nil {
 		t.Fatal(err)
@@ -129,7 +134,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		}
 	}
 	for _, code := range []string{"PRIVATE", "MISSING"} {
-		if _, err = svc.QuoteEmbedPlan(ctx, site.PublicID, publicPlan, nil, code); !errors.Is(err, utils.ErrBadRequest) {
+		if _, err = svc.QuoteEmbedPlan(ctx, site.PublicID, publicPlan, nil, code); !errors.Is(err, payment.ErrCouponUnavailable) {
 			t.Fatalf("invalid coupon %s: %v", code, err)
 		}
 	}
@@ -184,7 +189,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		t.Fatalf("trial retry=%+v %v", again, err)
 	}
 	trial.RequestID = "another-trial"
-	if _, err = svc.CreateEmbedOrder(ctx, site.PublicID, "", trial); !errors.Is(err, utils.ErrConflict) {
+	if _, err = svc.CreateEmbedOrder(ctx, site.PublicID, "", trial); !errors.Is(err, payment.ErrEmbedOrderRefused) {
 		t.Fatalf("repeat trial=%v", err)
 	}
 	var count int
@@ -213,7 +218,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if used != 2 {
 		t.Fatalf("coupon consumed again on retry: %d", used)
 	}
-	if err := db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries`); err != nil || count != 2 {
+	if err := db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued'`); err != nil || count != 2 {
 		t.Fatalf("trial+free confirmation count=%d %v", count, err)
 	}
 	// Trial retries and paid replays do not enqueue duplicates; rollback leaves no job.
@@ -230,7 +235,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if err = rollbackTx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || count != 0 {
+	if err = db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || count != 0 {
 		t.Fatal("confirmation survived payment rollback")
 	}
 	tx, err := db.BeginTxx(ctx, nil)
@@ -245,18 +250,19 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	}
 	invoiceService := billing.NewInvoiceService(db, billingrepo.NewInvoiceRepository(db))
 	previewDir := t.TempDir()
-	if err = invoiceService.RunCheckoutEmailBatch(ctx, &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir}); err != nil {
+	emailCfg := &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir, EmailRendererURL: emailrendertest.New(t).URL, JWTSecret: "test-only-public-link-secret"}
+	if _, err = invoiceService.RunCheckoutEmailBatch(ctx, emailCfg); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE status='previewed' AND attempts=1`); err != nil || count != 2 {
+	if err = db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND status='previewed' AND attempts=1`); err != nil || count != 2 {
 		t.Fatalf("confirmation worker count=%d %v", count, err)
 	}
 	var jobs []struct {
 		ID    string `db:"id"`
 		Event string `db:"event_type"`
-		Token string `db:"public_token"`
+		Nonce []byte `db:"token_nonce"`
 	}
-	if err = db.Select(&jobs, `SELECT id,event_type,public_token FROM checkout_email_deliveries`); err != nil {
+	if err = db.Select(&jobs, `SELECT id,event_type,token_nonce FROM email_deliveries WHERE event_type<>'invoice_issued'`); err != nil {
 		t.Fatal(err)
 	}
 	for _, job := range jobs {
@@ -265,20 +271,24 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 			t.Fatal(err)
 		}
 		if job.Event == "trial_started" {
-			if !strings.Contains(string(body), "Trial berhasil dimulai") || !strings.Contains(string(body), "Extra seats") {
+			if !strings.Contains(string(body), "trial-started") || !strings.Contains(string(body), "Extra seats") {
 				t.Fatal("trial preview missing snapshot")
 			}
 		} else {
-			id, biz, _, err := invoiceService.PublicEmailInvoice(ctx, job.Token)
+			token, err := publiclink.Token(emailCfg.JWTSecret, publiclink.CheckoutEmail, job.Nonce)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, biz, _, err := invoiceService.PublicEmailInvoice(ctx, token)
 			if err != nil || id != freeOrder.InvoiceID || biz != "b4e3c702-c7fa-595f-a950-3a764254372b" {
 				t.Fatalf("receipt link %s %s %v", id, biz, err)
 			}
 		}
 	}
-	if err = invoiceService.RunCheckoutEmailBatch(ctx, &config.Config{EmailDeliveryMode: "preview", EmailPreviewDir: previewDir}); err != nil {
+	if _, err = invoiceService.RunCheckoutEmailBatch(ctx, emailCfg); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE attempts=1`); err != nil || count != 2 {
+	if err = db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND attempts=1`); err != nil || count != 2 {
 		t.Fatal("worker replay duplicated confirmations")
 	}
 }

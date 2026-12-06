@@ -87,6 +87,7 @@ func TestCheckoutPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	service.SetPublicLinkSecret("test-only-public-link-secret")
 	ctx := context.Background()
 	link, err := service.CreateLink(ctx, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b")
 	if err != nil || link.Token == "" {
@@ -153,7 +154,7 @@ func TestCheckoutPostgres(t *testing.T) {
 	if err := db.Get(&subscriptionStatus, `SELECT status FROM subscriptions WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || subscriptionStatus != "active" {
 		t.Fatalf("Xendit subscription=%s %v", subscriptionStatus, err)
 	}
-	if err := db.Get(&confirmations, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001' AND event_type='payment_succeeded'`); err != nil || confirmations != 1 {
+	if err := db.Get(&confirmations, `SELECT count(*) FROM email_deliveries WHERE event_type='payment_succeeded' AND invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || confirmations != 1 {
 		t.Fatalf("Xendit confirmations=%d %v", confirmations, err)
 	}
 }

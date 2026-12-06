@@ -35,11 +35,8 @@ func (s *SubscriptionService) ApplyCoupon(id string, businessID string, userID s
 		return nil, fmt.Errorf("coupon %s not found", couponCode)
 	}
 
-	if coup.ExpiresAt != nil && coup.ExpiresAt.Before(time.Now()) {
-		return nil, fmt.Errorf("coupon has expired")
-	}
-	if coup.MaxUsage != nil && coup.UsedCount >= *coup.MaxUsage {
-		return nil, fmt.Errorf("coupon usage limit exceeded")
+	if err := coup.Usable(time.Now()); err != nil {
+		return nil, err
 	}
 
 	exists, err := s.subCpnRepo.ExistsBySubscriptionIDAndCouponID(sub.ID, coup.ID)
@@ -100,7 +97,8 @@ func (s *SubscriptionService) RemoveCoupon(id string, businessID string, userID 
 		return nil, utils.ErrNotFound
 	}
 
-	coup, err := s.couponRepo.FindByIDAndBusinessID(couponID, businessID)
+	// A deleted coupon can still be taken off a subscription.
+	coup, err := s.couponRepo.FindByIDIncludingDeleted(couponID, businessID)
 	if err != nil {
 		return nil, fmt.Errorf("find coupon: %w", err)
 	}

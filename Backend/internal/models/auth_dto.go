@@ -12,6 +12,8 @@ type SignupRequest struct {
 type LoginRequest struct {
 	Email    string `json:"email" validate:"required,email"`
 	Password string `json:"password" validate:"required"`
+	// TOTPCode is the authenticator app code; required for a Super Admin.
+	TOTPCode string `json:"totp_code,omitempty"`
 }
 
 type AuthResponse struct {

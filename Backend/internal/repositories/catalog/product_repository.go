@@ -37,7 +37,8 @@ func (r *ProductRepository) FindAllByBusinessID(businessID string, page, limit i
 	}
 
 	offset := (page - 1) * limit
-	dataQuery := `SELECT p.id, p.service_id, p.name, COALESCE(p.description, '') AS description, p.status, p.meta, p.created_at
+	dataQuery := `SELECT p.id, p.service_id, p.name, COALESCE(p.description, '') AS description, p.status, p.meta, p.archived_at, p.created_at,
+		(SELECT COUNT(*) FROM subscriptions su JOIN plans spl ON spl.id = su.plan_id WHERE spl.product_id = p.id AND su.status <> 'cancelled') AS subscription_count
 		FROM products p
 		JOIN services s ON s.id = p.service_id
 		WHERE s.business_id = $1`
@@ -63,7 +64,8 @@ func (r *ProductRepository) FindAllByBusinessID(businessID string, page, limit i
 }
 
 func (r *ProductRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Product, error) {
-	query := `SELECT p.id, p.service_id, p.name, COALESCE(p.description, '') AS description, p.status, p.meta, p.created_at
+	query := `SELECT p.id, p.service_id, p.name, COALESCE(p.description, '') AS description, p.status, p.meta, p.archived_at, p.created_at,
+		(SELECT COUNT(*) FROM subscriptions su JOIN plans spl ON spl.id = su.plan_id WHERE spl.product_id = p.id AND su.status <> 'cancelled') AS subscription_count
 		FROM products p
 		JOIN services s ON s.id = p.service_id
 		WHERE p.id = $1 AND s.business_id = $2`
@@ -101,7 +103,7 @@ func (r *ProductRepository) Create(product *models.Product, entries ...models.Au
 			product.Status = "active"
 		}
 		query := `INSERT INTO products (service_id, name, description, status, meta, created_at)
-			VALUES ($1, $2, $3, $4, $5, NOW())
+			VALUES ($1, $2, $3, $4, $5, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
 		err := q.QueryRow(query, product.ServiceID, product.Name, product.Description, product.Status, product.Meta).
 			Scan(&product.ID, &product.CreatedAt)
@@ -132,9 +134,19 @@ func (r *ProductRepository) DeleteByIDAndBusinessID(id string, businessID string
 		query := `DELETE FROM products p
 			USING services s
 			WHERE p.service_id = s.id AND p.id = $1 AND s.business_id = $2`
-		_, err := q.Exec(query, id, businessID)
+		if _, err := q.Exec(query, id, businessID); err != nil {
+			return "", inUse(err, "produk")
+		}
+		return id, nil
+	})
+}
+
+// SetArchived archives (archived=true) or restores a product.
+func (r *ProductRepository) SetArchived(id string, archived bool, entries ...models.AuditLog) error {
+	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
+		_, err := q.Exec(`UPDATE products SET archived_at = CASE WHEN $2 THEN COALESCE(archived_at, NOW()) END WHERE id = $1`, id, archived)
 		if err != nil {
-			return "", fmt.Errorf("delete product: %w", err)
+			return "", fmt.Errorf("archive product: %w", err)
 		}
 		return id, nil
 	})

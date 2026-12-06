@@ -66,9 +66,14 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 			mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 			gateway := &trialSessionProvider{SessionProvider: mock}
 			checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), gateway, "http://localhost:5173", "https://paylanggan.example", time.Hour)
-			runtime := &payment.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: payment.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransClientKey: "client", MidtransServerKey: "server"}}
+			checkout.SetPublicLinkSecret("test-only-public-link-secret")
+			runtime := &payment.BusinessGatewayRuntime{BusinessID: "b4e3c702-c7fa-595f-a950-3a764254372b", Config: payment.BusinessGatewayInput{Provider: "midtrans", Environment: "sandbox", MidtransMerchantID: trialMerchant, MidtransClientKey: "client", MidtransServerKey: trialServerKey}}
 			if name == "midtrans" {
 				checkout.SetBusinessGatewayResolver(midtransTestResolver{runtime})
+				_, server := newFakeMidtrans(t)
+				checkout.SetMidtransCardProviderFactory(func(g *payment.BusinessGatewayRuntime) payment.MidtransCardProvider {
+					return provider.NewMidtransProvider(g.Config.MidtransServerKey, g.Config.MidtransClientKey, server.URL, false)
+				})
 			}
 			merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 			req := payment.MerchantOrderRequest{ExternalOrderID: "trial", PlanID: "00000000-0000-4000-8000-000000000002"}
@@ -87,12 +92,12 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 				t.Fatalf("idempotency: %+v %v", retry, err)
 			}
 			var n int
-			if err = db.Get(&n, `SELECT count(*) FROM checkout_email_deliveries`); err != nil || n != 0 {
+			if err = db.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued'`); err != nil || n != 0 {
 				t.Fatalf("premature email: %d %v", n, err)
 			}
 			token := strings.TrimPrefix(order.CheckoutURL, "http://localhost:5173/checkout/")
 			if name == "xendit" {
-				if _, err = checkout.RegisterMidtransTrialCard(ctx, token, payment.MidtransTrialRegistration{SavedTokenID: "registered-token-1234567890", TransactionID: "50e7c4ac-772e-43fa-94fb-52559bce4fc0"}); !errors.Is(err, utils.ErrConflict) {
+				if _, err = checkout.AuthorizeMidtransTrialCard(ctx, token, payment.MidtransTrialAuthorizationRequest{TokenID: "card-token"}); !errors.Is(err, utils.ErrConflict) {
 					t.Fatalf("wrong provider accepted: %v", err)
 				}
 				finishTestTrial(t, checkout, order, gateway)
@@ -105,32 +110,29 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 					t.Fatalf("replay: %v %v", duplicate, e)
 				}
 			} else {
-				receipt := payment.MidtransTrialRegistration{SavedTokenID: "registered-token-1234567890", TransactionID: "50e7c4ac-772e-43fa-94fb-52559bce4fc0"}
-				if _, err = checkout.RegisterMidtransTrialCard(ctx, token, receipt); !errors.Is(err, utils.ErrConflict) {
-					t.Fatalf("registration without consent: %v", err)
+				authorize := func() (*models.MidtransCardCheckoutResponse, error) {
+					return checkout.AuthorizeMidtransTrialCard(ctx, token, payment.MidtransTrialAuthorizationRequest{TokenID: "card-token"})
+				}
+				if _, err = authorize(); !errors.Is(err, utils.ErrConflict) {
+					t.Fatalf("authorization without consent: %v", err)
 				}
 				if _, err = checkout.Start(ctx, token, models.StartCheckoutRequest{CardConsent: true}); err != nil {
 					t.Fatal(err)
 				}
 				runtime.Config.MidtransServerKey = "different-account"
-				if _, err = checkout.RegisterMidtransTrialCard(ctx, token, receipt); !errors.Is(err, utils.ErrConflict) {
+				if _, err = authorize(); !errors.Is(err, utils.ErrConflict) {
 					t.Fatalf("account mismatch accepted: %v", err)
 				}
-				runtime.Config.MidtransServerKey = "server"
-				bad := receipt
-				bad.SavedTokenID = "4811111111111114"
-				if _, err = checkout.RegisterMidtransTrialCard(ctx, token, bad); !errors.Is(err, utils.ErrBadRequest) {
-					t.Fatalf("raw PAN accepted: %v", err)
-				}
+				runtime.Config.MidtransServerKey = trialServerKey
 				for i := 0; i < 2; i++ {
-					public, e := checkout.RegisterMidtransTrialCard(ctx, token, receipt)
-					if e != nil || public.CheckoutStatus != "completed" {
-						t.Fatalf("registration: %+v %v", public, e)
+					result, e := authorize()
+					if e != nil || result.Status != "completed" {
+						t.Fatalf("authorization: %+v %v", result, e)
 					}
 				}
 				var level string
-				if err = db.Get(&level, `SELECT verification_level FROM trial_card_sessions WHERE subscription_id=$1`, order.SubscriptionID); err != nil || level != "registered" {
-					t.Fatalf("registration mislabeled: %s %v", level, err)
+				if err = db.Get(&level, `SELECT verification_level FROM trial_card_sessions WHERE subscription_id=$1`, order.SubscriptionID); err != nil || level != "provider_confirmed" {
+					t.Fatalf("verification mislabeled: %s %v", level, err)
 				}
 			}
 			final, err := merchant.GetOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", order.ExternalOrderID)
@@ -143,7 +145,7 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 			if err = db.Get(&n, `SELECT count(*) FROM subscription_autopay a JOIN payment_methods pm ON pm.id=a.payment_method_id WHERE a.subscription_id=$1 AND a.enabled=TRUE AND pm.provider=$2`, order.SubscriptionID, name); err != nil || n != 1 {
 				t.Fatalf("enrollment did not enable consented %s debit: %d %v", name, n, err)
 			}
-			if err = db.Get(&n, `SELECT count(*) FROM checkout_email_deliveries WHERE subscription_id=$1`, order.SubscriptionID); err != nil || n != 1 {
+			if err = db.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND subscription_id=$1`, order.SubscriptionID); err != nil || n != 1 {
 				t.Fatalf("confirmation duplicated: %d %v", n, err)
 			}
 		})
@@ -158,6 +160,7 @@ func TestAbandonedTrialReleasesCoupon(t *testing.T) {
 	}
 	mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 	checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), mock, "http://localhost:5173", "https://paylanggan.example", time.Hour)
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	req := payment.MerchantOrderRequest{ExternalOrderID: "abandoned", PlanID: "00000000-0000-4000-8000-000000000002", CouponCode: "ONE"}
 	req.Customer.Name = "Buyer"
@@ -195,6 +198,7 @@ func TestTrialRecoversAfterCustomerClosesCheckout(t *testing.T) {
 	mock, _ := provider.NewXenditProvider("", "test-secret", "https://api.xendit.co", true)
 	gateway := &trialSessionProvider{SessionProvider: mock}
 	checkout, _ := payment.NewCheckoutService(db, paymentrepo.NewCheckoutRepository(db), gateway, "http://localhost:5173", "https://paylanggan.example", time.Hour)
+	checkout.SetPublicLinkSecret("test-only-public-link-secret")
 	merchant := payment.NewMerchantIntegrationService(db, checkout, billingrepo.NewInvoiceRepository(db))
 	req := payment.MerchantOrderRequest{ExternalOrderID: "closed", PlanID: "00000000-0000-4000-8000-000000000002"}
 	req.Customer.Name = "Buyer"

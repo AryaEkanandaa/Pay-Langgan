@@ -4,6 +4,9 @@ import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import SubmitButton from '../../components/ui/SubmitButton'
 import type { Coupon, CouponPayload } from '../../lib/api'
+import { discountError } from '../../lib/money'
+import { couponDurationError, couponDurationOptions, maxCouponCycles, type CouponDuration } from '../../lib/couponDuration'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 
 interface CouponFormModalProps {
   open: boolean
@@ -18,6 +21,8 @@ interface CouponFormValues {
   discount_value: string
   max_usage: string
   expires_at: string
+  duration: CouponDuration
+  duration_cycles: string
 }
 
 const emptyValues: CouponFormValues = {
@@ -26,6 +31,8 @@ const emptyValues: CouponFormValues = {
   discount_value: '',
   max_usage: '',
   expires_at: '',
+  duration: 'once',
+  duration_cycles: '',
 }
 
 function dateInputValue(value: string | null) {
@@ -50,6 +57,8 @@ export default function CouponFormModal({
       discount_value: coupon ? String(coupon.discount_value) : '',
       max_usage: coupon?.max_usage == null ? '' : String(coupon.max_usage),
       expires_at: dateInputValue(coupon?.expires_at ?? null),
+      duration: coupon?.duration ?? 'once',
+      duration_cycles: coupon?.duration_cycles == null ? '' : String(coupon.duration_cycles),
     })
     setError(null)
   }, [open, coupon])
@@ -60,12 +69,22 @@ export default function CouponFormModal({
 
     const discountValue = Number(values.discount_value)
     const maxUsage = values.max_usage === '' ? null : Number(values.max_usage)
-    if (!values.code.trim() || !Number.isFinite(discountValue) || discountValue <= 0) {
-      setError('Kode dan nilai diskon wajib diisi dengan benar.')
+    if (!values.code.trim()) {
+      setError('Kode kupon wajib diisi.')
+      return
+    }
+    const discountProblem = discountError(values.discount_type, values.discount_value, coupon ? { type: coupon.discount_type, value: coupon.discount_value } : undefined)
+    if (discountProblem) {
+      setError(discountProblem)
       return
     }
     if (maxUsage !== null && (!Number.isInteger(maxUsage) || maxUsage < 1)) {
       setError('Batas penggunaan harus berupa angka bulat minimal 1.')
+      return
+    }
+    const durationProblem = couponDurationError(values.duration, values.duration_cycles)
+    if (durationProblem) {
+      setError(durationProblem)
       return
     }
 
@@ -77,6 +96,8 @@ export default function CouponFormModal({
         discount_value: discountValue,
         max_usage: maxUsage,
         expires_at: values.expires_at ? `${values.expires_at}T23:59:59Z` : null,
+        duration: values.duration,
+        duration_cycles: values.duration === 'repeating' ? Number(values.duration_cycles) : null,
       })
       onClose()
     } catch (err) {
@@ -118,6 +139,32 @@ export default function CouponFormModal({
           value={values.discount_value}
           onChange={(event) => setValues((v) => ({ ...v, discount_value: event.target.value }))}
         />
+        <Select
+          id="coupon_duration"
+          label="Durasi Diskon"
+          value={values.duration}
+          onChange={(event) => setValues((v) => ({ ...v, duration: event.target.value as CouponDuration }))}
+        >
+          {couponDurationOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </Select>
+        {values.duration === 'repeating' && (
+          <Input
+            id="coupon_duration_cycles"
+            label="Jumlah Tagihan Berdiskon"
+            type="number"
+            min="1"
+            max={String(maxCouponCycles)}
+            step="1"
+            required
+            value={values.duration_cycles}
+            onChange={(event) => setValues((v) => ({ ...v, duration_cycles: event.target.value }))}
+          />
+        )}
+        <p className="-mt-2 text-[13px] text-body">
+          {coupon
+            ? 'Durasi baru berlaku untuk langganan yang memakai kupon ini setelah perubahan. Langganan yang sudah memakainya tetap dengan durasinya sendiri.'
+            : 'Durasi menentukan berapa banyak tagihan sebuah langganan yang mendapat diskon. Setelah itu tagihan kembali ke harga normal.'}
+        </p>
         <Input
           id="coupon_max_usage"
           label="Batas Penggunaan (opsional)"
@@ -135,7 +182,7 @@ export default function CouponFormModal({
           onChange={(event) => setValues((v) => ({ ...v, expires_at: event.target.value }))}
         />
 
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        <ErrorMessage message={error} />
 
         <SubmitButton type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Menyimpan...' : 'Simpan'}

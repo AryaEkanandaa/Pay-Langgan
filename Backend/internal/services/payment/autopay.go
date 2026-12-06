@@ -4,9 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	billingsvc "pay-langgan/internal/services/billing"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
+	"pay-langgan/internal/models"
+	audit "pay-langgan/internal/repositories/audit"
+	paymentrepo "pay-langgan/internal/repositories/payment"
+	billingsvc "pay-langgan/internal/services/billing"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -54,6 +59,7 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
  AND i.period_start>=a.effective_at AND i.period_end>i.period_start
  AND NOT EXISTS(SELECT 1 FROM autopay_charges ac WHERE ac.invoice_id=i.id)
  AND NOT EXISTS(SELECT 1 FROM checkout_sessions cs WHERE cs.invoice_id=i.id AND cs.status IN ('creating','active'))
+ AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id AND p.status='pending')
  ORDER BY i.due_date,i.id LIMIT 1 FOR UPDATE OF s,a,i SKIP LOCKED`)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -68,7 +74,7 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
 	ref = "autopay_" + ref
 	var paymentID string
 	if err := tx.QueryRowContext(ctx, `INSERT INTO payments(invoice_id,provider,amount,status,created_at) VALUES($1,$2,$3,'pending',(NOW() AT TIME ZONE 'UTC')) RETURNING id`, row.InvoiceID, row.Provider, row.Amount).Scan(&paymentID); err != nil {
-		return nil, err
+		return nil, paymentrepo.PaymentWriteError("create autopay payment", err)
 	}
 	var chargeID string
 	if err := tx.QueryRowContext(ctx, `INSERT INTO autopay_charges(invoice_id,payment_id,payment_method_id,reference_id,status)
@@ -92,13 +98,18 @@ func (s *CheckoutService) claimAutopay(ctx context.Context) (*chargeWork, error)
 		work.Request.FrequencyDays = 365
 	}
 	if float64(amount) != row.Amount || amount < 5000 || amount > 200000000 || amount > row.MaxAmount {
-		if err := s.failAutopay(ctx, chargeID, "amount_outside_consent", true); err != nil {
+		if err := s.failAutopay(ctx, chargeID, codeOutsideConsent, true); err != nil {
 			return nil, err
 		}
 		work.Request.PaymentTokenID = "" // Do not send this candidate to the provider.
 	}
 	return work, nil
 }
+
+// codeOutsideConsent marks an invoice autopay may not charge: its amount is
+// not whole rupiah, outside the gateway's limits or above what the customer
+// consented to. No charge was sent, so the card did not fail.
+const codeOutsideConsent = "amount_outside_consent"
 
 // This transaction is separate from the provider call: a process crash cannot
 // erase the fact that a charge may already have been sent.
@@ -136,13 +147,43 @@ func (s *CheckoutService) failAutopay(ctx context.Context, id string, code strin
 		if err := tx.GetContext(ctx, &pending, `SELECT status='pending' FROM invoices WHERE id=$1`, invoiceID); err != nil {
 			return err
 		}
-		if pending {
+		if pending && code == codeOutsideConsent {
+			if err := flagOutsideConsent(ctx, tx, invoiceID); err != nil {
+				return err
+			}
+		} else if pending {
 			if err := billingsvc.QueuePaymentFailure(ctx, tx, invoiceID, code); err != nil {
 				return err
 			}
 		}
 	}
 	return tx.Commit()
+}
+
+// flagOutsideConsent handles an invoice autopay may not charge. The customer
+// gets no "card payment failed" email (nothing was charged); they get the
+// usual invoice email to pay it themselves, once, if the business sends
+// invoice emails automatically and none was queued yet. The business sees the
+// skipped charge in its activity log and in payment history.
+func flagOutsideConsent(ctx context.Context, tx *sqlx.Tx, invoiceID string) error {
+	var row struct {
+		BusinessID     string  `db:"business_id"`
+		SubscriptionID string  `db:"subscription_id"`
+		InvoiceNumber  string  `db:"invoice_number"`
+		Amount         float64 `db:"amount"`
+		MaxAmount      int64   `db:"max_amount"`
+	}
+	if err := tx.GetContext(ctx, &row, `SELECT c.business_id,s.id AS subscription_id,i.invoice_number,i.amount,a.max_amount
+ FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id
+ JOIN subscription_autopay a ON a.subscription_id=s.id WHERE i.id=$1`, invoiceID); err != nil {
+		return err
+	}
+	entry := audit.Entry(row.BusinessID, "", "autopay_outside_consent", "subscription", row.SubscriptionID, nil, models.JSONMap{
+		"invoice_id": invoiceID, "invoice_number": row.InvoiceNumber, "amount": row.Amount, "max_amount": row.MaxAmount})
+	if err := audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return billingsvc.QueueDeferredInvoiceEmail(ctx, tx, invoiceID)
 }
 
 func (s *CheckoutService) applyAutopay(ctx context.Context, id string, response *provider.RecurringChargeResponse) error {
@@ -191,7 +232,7 @@ func (s *CheckoutService) applyAutopay(ctx context.Context, id string, response 
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE payments SET status='success',provider_transaction_id=$2,paid_at=COALESCE(paid_at,(NOW() AT TIME ZONE 'UTC')) WHERE id=$1`, row.PaymentID, response.PaymentID); err != nil {
-			return err
+			return paymentrepo.PaymentWriteError("complete autopay payment", err)
 		}
 		if err := billingsvc.ActivatePaidSubscription(ctx, tx, invoiceID); err != nil {
 			return err

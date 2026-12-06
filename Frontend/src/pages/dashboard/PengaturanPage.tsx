@@ -13,6 +13,7 @@ import Modal from '../../components/ui/Modal'
 import Select from '../../components/ui/Select'
 import SubmitButton from '../../components/ui/SubmitButton'
 import { useAuth } from '../../context/AuthContext'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 import {
   ApiError,
   createStaffUser,
@@ -137,7 +138,7 @@ export default function PengaturanPage() {
         description="Atur informasi dan preferensi bisnis Anda."
       />
 
-      {error && !businessModalOpen && <p className="mt-4 text-[13px] text-red-600">{error}</p>}
+      {!businessModalOpen && <ErrorMessage message={error} className="mt-4" />}
 
       <div className="mt-10 space-y-10 [&>.settings-section+*]:border-t [&>.settings-section+*]:border-slate-200 [&>.settings-section+*]:pt-10 dark:[&>.settings-section+*]:border-slate-700">
         <SettingsSection title="Identitas Bisnis" description="Informasi utama yang digunakan untuk bisnis Anda." aside={<GlassPanel><h3 className="text-sm font-semibold text-ink">Identitas bisnis Anda</h3><p className="mt-3 text-sm leading-6 text-body">Nama dan zona waktu digunakan untuk pengaturan bisnis. Email admin mengikuti akun yang sedang masuk.</p></GlassPanel>}>
@@ -201,7 +202,7 @@ export default function PengaturanPage() {
             ))}
           </Select>
 
-          {error && <p className="text-[13px] text-red-600">{error}</p>}
+          <ErrorMessage message={error} />
           <SubmitButton type="submit" className="w-full" disabled={isSaving}>
             {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
           </SubmitButton>
@@ -229,7 +230,8 @@ export default function PengaturanPage() {
             id="staff_password"
             label="Password Awal"
             type="password"
-            minLength={6}
+            minLength={8}
+            maxLength={72}
             required
             value={staffPassword}
             onChange={(event) => setStaffPassword(event.target.value)}
@@ -246,7 +248,7 @@ export default function PengaturanPage() {
           <SubmitButton type="submit" className="w-full" disabled={isCreatingStaff}>
             {isCreatingStaff ? 'Membuat...' : 'Buat Akun Anggota'}
           </SubmitButton>
-          {staffError && <p className="text-[13px] text-red-600">{staffError}</p>}
+          <ErrorMessage message={staffError} />
         </form>
       </Modal>
     </div>

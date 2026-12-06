@@ -1,29 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Users } from 'lucide-react'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { useConfirmAction } from '../../hooks/useConfirmAction'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
-import TableSkeleton from '../../components/ui/skeletons/TableSkeleton'
+import DataTable, { tableCell, tableRow } from '../../components/ui/DataTable'
+import EmptyState from '../../components/ui/EmptyState'
+import ErrorMessage from '../../components/ui/ErrorMessage'
+import Pagination from '../../components/ui/Pagination'
+import SearchInput from '../../components/ui/SearchInput'
 import SubmitButton from '../../components/ui/SubmitButton'
 import Select from '../../components/ui/Select'
-import StatusBadge from '../../components/ui/StatusBadge'
+import StatusStamp, { type StampTone } from '../../components/ui/StatusStamp'
+import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import {
   listCustomers,
   createCustomer,
   updateCustomer,
   deleteCustomer,
+  archiveCustomer,
+  restoreCustomer,
   ApiError,
   type Customer,
+  type CustomerArchiveFilter,
   type CustomerStatus,
 } from '../../lib/api'
 import CustomerFormModal from './CustomerFormModal'
 
 const PAGE_SIZE = 10
-const customerStatus: Record<CustomerStatus, { label: string; tone: 'success' | 'warning' | 'neutral' }> = {
-  active: { label: 'Aktif', tone: 'success' },
-  trial: { label: 'Trial', tone: 'warning' },
-  prospect: { label: 'Calon pelanggan', tone: 'neutral' },
-  inactive: { label: 'Tidak aktif', tone: 'neutral' },
+const customerStatus: Record<CustomerStatus, { label: string; tone: StampTone }> = {
+  active: { label: 'Aktif', tone: 'paid' },
+  trial: { label: 'Trial', tone: 'waiting' },
+  prospect: { label: 'Calon pelanggan', tone: 'muted' },
+  inactive: { label: 'Tidak aktif', tone: 'muted' },
 }
 
 export default function PelangganPage() {
@@ -35,6 +44,7 @@ export default function PelangganPage() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<CustomerStatus | ''>('')
+  const [archived, setArchived] = useState<CustomerArchiveFilter>('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const loadVersion = useRef(0)
@@ -53,6 +63,7 @@ export default function PelangganPage() {
         limit: PAGE_SIZE,
         search: search || undefined,
         status: status || undefined,
+        archived,
       })
       if (version === loadVersion.current) {
         // Deleting the last item of a page leaves it empty: go back to the last page that has items.
@@ -68,7 +79,7 @@ export default function PelangganPage() {
     } finally {
       if (version === loadVersion.current) setIsLoading(false)
     }
-  }, [token, page, search, status])
+  }, [token, page, search, status, archived])
 
   useEffect(() => {
     loadCustomers()
@@ -115,145 +126,99 @@ export default function PelangganPage() {
     }, 'Gagal menghapus pelanggan.')
   }
 
+  const archiveConfirm = useConfirmAction<Customer>()
+
+  async function confirmArchive() {
+    await archiveConfirm.run(async (customer) => {
+      if (!token) return
+      if (customer.archived_at) await restoreCustomer(token, customer.id)
+      else await archiveCustomer(token, customer.id)
+      await loadCustomers()
+    }, archiveConfirm.target?.archived_at ? 'Gagal memulihkan pelanggan.' : 'Gagal mengarsipkan pelanggan.')
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const archiving = archiveConfirm.target && !archiveConfirm.target.archived_at
 
   if (!auth) return null
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <DashboardPageHeader title="Pelanggan" description="Kelola data pelanggan bisnis Anda." />
-        <SubmitButton type="button" onClick={openCreateModal} className="shrink-0">
-          + Tambah Pelanggan
-        </SubmitButton>
-      </div>
+      <DashboardPageHeader
+        title="Pelanggan"
+        description="Kelola data pelanggan bisnis Anda."
+        actions={<SubmitButton type="button" onClick={openCreateModal}>+ Tambah Pelanggan</SubmitButton>}
+      />
 
       <div className="mb-4 flex flex-wrap items-end gap-4">
-      <input
-        aria-label="Cari nama atau email pelanggan"
-        type="search"
-        placeholder="Cari nama atau email..."
-        value={search}
-        onChange={(event) => {
-          setPage(1)
-          setSearch(event.target.value)
-        }}
-        className="doc-field border w-full max-w-xs rounded-[8px] px-4 py-2.5 text-[14px] text-ink placeholder:text-muted"
-      />
-      <div className="w-full sm:w-56">
-        <Select label="Status pelanggan" value={status} onChange={(event) => { setStatus(event.target.value as CustomerStatus | ''); setPage(1) }}>
-          <option value="">Semua pelanggan</option>
-          <option value="active">Pelanggan aktif</option>
-          <option value="trial">Trial</option>
-          <option value="prospect">Calon pelanggan</option>
-          <option value="inactive">Tidak aktif</option>
-        </Select>
+        <SearchInput
+          label="Cari nama atau email pelanggan"
+          placeholder="Cari nama atau email..."
+          value={search}
+          onChange={(event) => {
+            setPage(1)
+            setSearch(event.target.value)
+          }}
+        />
+        <div className="w-full sm:w-56">
+          <Select label="Status pelanggan" hideLabel value={status} onChange={(event) => { setStatus(event.target.value as CustomerStatus | ''); setPage(1) }}>
+            <option value="">Semua pelanggan</option>
+            <option value="active">Pelanggan aktif</option>
+            <option value="trial">Trial</option>
+            <option value="prospect">Calon pelanggan</option>
+            <option value="inactive">Tidak aktif</option>
+          </Select>
+        </div>
+        <div className="w-full sm:w-48">
+          <Select label="Tampilkan arsip" hideLabel value={archived} onChange={(event) => { setArchived(event.target.value as CustomerArchiveFilter); setPage(1) }}>
+            <option value="">Tidak diarsipkan</option>
+            <option value="only">Diarsipkan</option>
+          </Select>
+        </div>
       </div>
-      </div>
-      <p className="mb-4 text-[13px] text-body">Calon pelanggan belum memiliki langganan aktif. Trial ditampilkan terpisah dan belum termasuk MRR.</p>
+      <p className="mb-4 text-[13px] text-body">
+        {archived === 'only'
+          ? 'Pelanggan arsip tidak muncul di daftar dan pilihan pelanggan, dan tidak bisa dibuatkan langganan baru. Riwayat invoice dan pembayarannya tetap tersimpan.'
+          : 'Calon pelanggan belum memiliki langganan aktif. Trial ditampilkan terpisah dan belum termasuk MRR.'}
+      </p>
 
-      {error && <p className="mb-4 text-[13px] text-red-600">{error}</p>}
+      <ErrorMessage message={error} className="mb-4" />
 
-      {isLoading ? (
-        <TableSkeleton columns={['Nama', 'Email', 'Kontak', 'Status', 'Terdaftar', '']} />
-      ) : customers.length === 0 ? (
-        <div className="glass flex min-h-[200px] flex-col items-center justify-center rounded-2xl text-center">
-          <p className="text-[14px] font-medium text-body">
-            {search || status ? 'Tidak ada pelanggan yang cocok dengan pencarian atau filter.' : 'Belum ada pelanggan.'}
-          </p>
-          {!search && !status && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="mt-2 text-[13px] font-semibold text-brand hover:underline"
-            >
-              Tambah pelanggan pertama
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="glass overflow-hidden rounded-2xl">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-white/50">
-                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">
-                    Nama
-                  </th>
-                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">
-                    Email
-                  </th>
-                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">
-                    Kontak
-                  </th>
-                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">
-                    Status
-                  </th>
-                  <th className="px-5 py-3 text-[11px] font-semibold text-muted">
-                    Terdaftar
-                  </th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {customers.map((customer) => (
-                  <tr key={customer.id} className="border-b border-white/30 last:border-0">
-                    <td className="px-5 py-4 font-medium text-ink">{customer.name}</td>
-                    <td className="px-5 py-4 text-body">{customer.email || '—'}</td>
-                    <td className="px-5 py-4 text-body">{customer.contact || '—'}</td>
-                    <td className="px-5 py-4"><StatusBadge tone={customerStatus[customer.status ?? 'prospect'].tone}>{customerStatus[customer.status ?? 'prospect'].label}</StatusBadge></td>
-                    <td className="px-5 py-4 text-body">
-                      {new Date(customer.created_at).toLocaleDateString('id-ID')}
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(customer)}
-                        className="mr-3 text-[13px] font-semibold text-brand hover:underline"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(customer)}
-                        className="text-[13px] font-semibold text-red-600 hover:underline"
-                      >
-                        Hapus
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      <DataTable
+        loading={isLoading}
+        rowCount={customers.length}
+        minWidth={640}
+        columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Kontak' }, { label: 'Status' }, { label: 'Terdaftar' }, { label: 'Aksi', hidden: true }]}
+        empty={archived === 'only' && !search && !status
+          ? <EmptyState title="Belum ada pelanggan yang diarsipkan" />
+          : search || status || archived
+          ? <EmptyState title="Tidak ada pelanggan yang cocok" description="Ubah kata kunci pencarian atau filter." />
+          : <EmptyState icon={Users} title="Belum ada pelanggan" action={<TextButton onClick={openCreateModal}>Tambah pelanggan pertama</TextButton>} />}
+      >
+        {customers.map((customer) => {
+          const stamp = customerStatus[customer.status ?? 'prospect']
+          return (
+            <tr key={customer.id} className={tableRow}>
+              <td className={`${tableCell} font-medium text-ink`}>{customer.name}</td>
+              <td className={`${tableCell} text-body`}>{customer.email || '—'}</td>
+              <td className={`${tableCell} text-body`}>{customer.contact || '—'}</td>
+              <td className={tableCell}>
+                {customer.archived_at
+                  ? <StatusStamp tone="muted">Diarsipkan</StatusStamp>
+                  : <StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp>}
+              </td>
+              <td className={`${tableCell} text-body`}>{new Date(customer.created_at).toLocaleDateString('id-ID')}</td>
+              <td className={`${tableCell} whitespace-nowrap text-right`}>
+                <TextButton onClick={() => openEditModal(customer)} className="mr-3">Edit</TextButton>
+                <TextButton onClick={() => archiveConfirm.ask(customer)} className="mr-3">{customer.archived_at ? 'Pulihkan' : 'Arsipkan'}</TextButton>
+                <TextButton tone="danger" onClick={() => handleDelete(customer)}>Hapus</TextButton>
+              </td>
+            </tr>
+          )
+        })}
+      </DataTable>
 
-      {!isLoading && customers.length > 0 && totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-[13px] text-body">
-          <span>
-            Halaman {page} dari {totalPages} ({total} pelanggan)
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Sebelumnya
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="glass rounded-[8px] px-4 py-1.5 font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Berikutnya
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} total={total} noun="pelanggan" onPage={setPage} />
 
       <CustomerFormModal
         open={modalOpen}
@@ -266,10 +231,23 @@ export default function PelangganPage() {
         onClose={deleteConfirm.close}
         onConfirm={() => { void confirmDelete() }}
         title="Hapus pelanggan?"
-        description={<>Pelanggan <strong className="text-ink">{deleteConfirm.target?.name}</strong> akan dihapus. Semua langganan dan metode pembayaran tersimpan milik pelanggan ini ikut terhapus. Tindakan ini tidak bisa dibatalkan.</>}
+        description={<>Pelanggan <strong className="text-ink">{deleteConfirm.target?.name}</strong> akan dihapus permanen, termasuk metode pembayaran tersimpannya. Hanya pelanggan tanpa riwayat langganan yang bisa dihapus; pelanggan yang punya riwayat cukup diarsipkan. Tindakan ini tidak bisa dibatalkan.</>}
         confirmLabel="Hapus"
         busy={deleteConfirm.busy}
         error={deleteConfirm.error}
+      />
+      <ConfirmDialog
+        open={archiveConfirm.open}
+        onClose={archiveConfirm.close}
+        onConfirm={() => { void confirmArchive() }}
+        tone="primary"
+        title={archiving ? 'Arsipkan pelanggan?' : 'Pulihkan pelanggan?'}
+        description={archiving
+          ? <>Pelanggan <strong className="text-ink">{archiveConfirm.target?.name}</strong> akan disembunyikan dari daftar dan pilihan pelanggan, dan tidak bisa dibuatkan langganan baru. Riwayat langganan, invoice, dan pembayarannya tetap tersimpan. Anda bisa memulihkannya kapan saja.</>
+          : <>Pelanggan <strong className="text-ink">{archiveConfirm.target?.name}</strong> akan muncul lagi di daftar dan bisa dibuatkan langganan baru.</>}
+        confirmLabel={archiving ? 'Arsipkan' : 'Pulihkan'}
+        busy={archiveConfirm.busy}
+        error={archiveConfirm.error}
       />
     </div>
   )

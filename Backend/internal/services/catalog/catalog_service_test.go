@@ -41,7 +41,7 @@ func TestCatalogCreateValidation(t *testing.T) {
 		{
 			name: "add-on rejects invalid billing cycle",
 			call: func() error {
-				_, err := NewAddOnService(nil, nil).Create("biz-1", models.CreateAddOnRequest{
+				_, err := NewAddOnService(nil, nil, nil).Create("biz-1", models.CreateAddOnRequest{
 					ProductID: "00000000-0000-4000-8000-000000000001", Name: "Extra", Price: 1000, BillingCycle: "weekly",
 				}, "")
 				return err

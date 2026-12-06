@@ -6,6 +6,9 @@ import PaymentSuccessEmail from './templates/payment-success'
 import InvoiceIssuedEmail from './templates/invoice-issued'
 import PaymentFailedEmail from './templates/payment-failed'
 import TrialStartedEmail from './templates/trial-started'
+import TrialEndingEmail from './templates/trial-ending'
+import PortalLinkEmail from './templates/portal-link'
+import PasswordResetEmail from './templates/password-reset'
 
 export interface EmailRegistryEntry<P> {
   component: ComponentType<P>
@@ -31,7 +34,22 @@ export const emailRegistry: { [K in EmailType]: EmailRegistryEntry<EmailPropsByT
   },
   'trial-started': {
     component: TrialStartedEmail,
-    subject: ({ brand }) => copy.trialStarted.subject(brand.name),
+    subject: ({ brand, subjectOverride }) => subjectOverride || copy.trialStarted.subject(brand.name),
     previewProps: TrialStartedEmail.PreviewProps as TrialStartedProps,
+  },
+  'trial-ending': {
+    component: TrialEndingEmail,
+    subject: ({ brand, subjectOverride }) => subjectOverride || copy.trialEnding.subject(brand.name),
+    previewProps: TrialEndingEmail.PreviewProps,
+  },
+  'portal-link': {
+    component: PortalLinkEmail,
+    subject: ({ brand }) => copy.portalLink.subject(brand.name),
+    previewProps: PortalLinkEmail.PreviewProps,
+  },
+  'password-reset': {
+    component: PasswordResetEmail,
+    subject: () => copy.passwordReset.subject,
+    previewProps: PasswordResetEmail.PreviewProps,
   },
 }

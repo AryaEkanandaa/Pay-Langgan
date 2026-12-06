@@ -4,6 +4,8 @@ import ConfirmDialog from '../ui/ConfirmDialog'
 import Input from '../ui/Input'
 import Select from '../ui/Select'
 import StatusStamp from '../ui/StatusStamp'
+import Tabs from '../ui/Tabs'
+import { textButtonClass } from '../ui/buttonStyles'
 import SubmitButton from '../ui/SubmitButton'
 import { useConfirmAction } from '../../hooks/useConfirmAction'
 import {
@@ -26,8 +28,11 @@ import {
   type SubscriptionDetail,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { remainingDiscountText } from '../../lib/couponDuration'
+import { isSellable } from '../../lib/catalog'
 import { providerLabel } from '../../lib/paymentLabels'
 import { paymentStamp, subscriptionStamp } from '../../lib/statusStamps'
+import ErrorMessage from '../ui/ErrorMessage'
 
 interface Props {
   subscriptionID: string | null
@@ -61,8 +66,8 @@ function Row({ label, children, strong = false }: { label: string; children: Rea
   )
 }
 
-const quietButton = 'text-[13px] font-semibold text-brand hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50'
-const removeButton = 'text-[13px] font-semibold text-void hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand'
+const quietButton = textButtonClass('brand')
+const removeButton = textButtonClass('danger')
 
 export default function SubscriptionDetailModal({ subscriptionID, token, canEdit, canManagePayments, onClose, onChanged }: Props) {
   const [tab, setTab] = useState<Tab>('summary')
@@ -130,7 +135,7 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
   const availableAddOns = useMemo(() => {
     if (!detail?.plan) return []
     const attached = new Set((detail.add_ons ?? []).map((item) => item.add_on_id))
-    return addOns.filter((addOn) => addOn.billing_cycle === detail.plan?.billing_cycle && addOn.product_id === detail.product?.id && !attached.has(addOn.id))
+    return addOns.filter((addOn) => isSellable(addOn) && addOn.billing_cycle === detail.plan?.billing_cycle && addOn.attachments.some((link) => link.product_id === detail.product?.id) && !attached.has(addOn.id))
   }, [addOns, detail])
 
   const editable = canEdit && detail !== null && detail.status !== 'cancelled'
@@ -222,26 +227,19 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
               <div className="text-[14px] text-body">
                 {detail.customer?.email && <p>{detail.customer.email}</p>}
                 {detail.plan && <p className="mt-1 text-ink">{detail.plan.name}, <span className="tabular">{formatCurrency(detail.plan.price)}</span> per {period}</p>}
+                {detail.pending_cancellation && (
+                  <p className="mt-2 flex flex-wrap items-center gap-2">
+                    <StatusStamp tone="waiting">Menunggu persetujuan pembatalan</StatusStamp>
+                    <span className="text-[12px] text-muted">Langganan tetap berjalan sampai admin memutuskan.</span>
+                  </p>
+                )}
               </div>
               {stamp && <div className="shrink-0 pr-1 pt-1"><StatusStamp tone={stamp.tone} size="large">{stamp.label}</StatusStamp></div>}
             </div>
 
-            <div role="tablist" aria-label="Bagian detail langganan" className="doc-line mt-5 flex gap-6 border-b">
-              {tabs.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  onClick={() => setTab(item.id)}
-                  className={`-mb-px border-b-2 pb-2.5 text-[14px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${tab === item.id ? 'border-brand text-ink' : 'border-transparent text-body hover:text-ink'}`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <Tabs className="mt-5" label="Bagian detail langganan" items={tabs} value={tab} onChange={setTab} idPrefix="subscription-tab" controls="subscription-panel" />
 
-            <div role="tabpanel" className="pt-2">
+            <div id="subscription-panel" role="tabpanel" aria-labelledby={`subscription-tab-${tab}`} className="pt-2">
               {tab === 'summary' && (
                 <dl>
                   <Row label="Tagihan berikutnya" strong>
@@ -301,7 +299,10 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
                       <ul className="mt-1">
                         {(detail.coupons ?? []).map((item) => (
                           <li key={item.id} className="doc-line flex items-center justify-between gap-4 border-b py-2.5 text-[14px]">
-                            <span className="font-semibold text-ink">{item.code}</span>
+                            <span>
+                              <span className="block font-semibold text-ink">{item.code}</span>
+                              <span className="block text-[13px] text-body">{remainingDiscountText(item.duration, item.remaining_cycles)}</span>
+                            </span>
                             <span className="flex items-center gap-4">
                               <span className="tabular text-paid">{item.discount_type === 'percentage' ? `Diskon ${item.discount_value}%` : `Diskon ${formatCurrency(item.discount_value)}`}</span>
                               {editable && <button type="button" className={removeButton} onClick={() => removeConfirm.ask({ kind: 'coupon', id: item.coupon_id, name: item.code })}>Lepas</button>}
@@ -319,7 +320,7 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
                     )}
                   </section>
 
-                  {actionError && <p role="alert" className="text-[13px] text-void">{actionError}</p>}
+                  <ErrorMessage message={actionError} />
                   {editable && <p className="text-[13px] text-body">Perubahan berlaku mulai tagihan berikutnya. Invoice yang sudah terbit tidak berubah.</p>}
                 </div>
               )}

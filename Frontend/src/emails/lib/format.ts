@@ -22,8 +22,27 @@ export function safeHttpsUrl(value?: string): string | undefined {
   } catch { return undefined }
 }
 
+let localAssets = false
+
+// allowLocalAssets lets logos served by a local development API
+// (http://localhost or 127.0.0.1) appear in previews. Only the render server
+// turns it on, when EMAIL_ALLOW_LOCAL_ASSETS=1.
+export function allowLocalAssets(enabled: boolean): void {
+  localAssets = enabled
+}
+
+function localAssetUrl(value?: string): string | undefined {
+  if (!localAssets || !value) return undefined
+  try {
+    const url = new URL(value)
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+    if (!local || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return undefined
+    return url.toString()
+  } catch { return undefined }
+}
+
 export function safeLogoUrl(value?: string): string | undefined {
-  const url = safeHttpsUrl(value)
+  const url = safeHttpsUrl(value) ?? localAssetUrl(value)
   if (!url) return undefined
   return /\.(png|jpe?g)$/i.test(new URL(url).pathname) ? url : undefined
 }

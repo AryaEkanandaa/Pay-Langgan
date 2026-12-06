@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"pay-langgan/internal/services/delivery"
 	"pay-langgan/internal/utils"
 )
 
@@ -75,7 +77,7 @@ func (r *AuthRepository) ConsumePasswordReset(ctx context.Context, hash []byte, 
 	if n != 1 {
 		return utils.ErrBadRequest
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE users SET password=$1,password_version=password_version+1,updated_at=NOW() WHERE id=$2`, password, userID); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE users SET password=$1,password_version=password_version+1,updated_at=(NOW() AT TIME ZONE 'UTC') WHERE id=$2`, password, userID); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE password_reset_requests SET used_at=COALESCE(used_at,NOW()),nonce=NULL,status=CASE WHEN status IN ('queued','sending') THEN 'cancelled' ELSE status END WHERE user_id=$1`, userID); err != nil {
@@ -84,46 +86,79 @@ func (r *AuthRepository) ConsumePasswordReset(ctx context.Context, hash []byte, 
 	return tx.Commit()
 }
 
-func (r *AuthRepository) PasswordVersion(ctx context.Context, userID string) (int, error) {
-	var version int
-	err := r.db.GetContext(ctx, &version, `SELECT password_version FROM users WHERE id=$1`, userID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, utils.ErrUnauthorized
+// SessionState returns the user's password version and the status of the
+// user's business ("" for a Super Admin, who has none). A deactivated user,
+// or a user whose business was deleted, has no session: ErrUnauthorized, as
+// Login refuses them.
+func (r *AuthRepository) SessionState(ctx context.Context, userID string) (int, string, error) {
+	var row struct {
+		Version  int    `db:"password_version"`
+		Status   string `db:"status"`
+		Disabled bool   `db:"disabled"`
 	}
-	return version, err
+	err := r.db.GetContext(ctx, &row, `SELECT u.password_version, COALESCE(b.status, '') AS status,
+		(u.deactivated_at IS NOT NULL OR (u.business_id IS NOT NULL AND (b.id IS NULL OR b.deleted))) AS disabled
+		FROM users u LEFT JOIN businesses b ON b.id = u.business_id WHERE u.id=$1`, userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", utils.ErrUnauthorized
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	if row.Disabled {
+		return 0, "", utils.ErrUnauthorized
+	}
+	return row.Version, row.Status, nil
 }
 
+// ClaimPasswordReset reserves the oldest due reset email, or returns nil.
 func (r *AuthRepository) ClaimPasswordReset(ctx context.Context) (*PasswordResetJob, error) {
-	_, err := r.db.ExecContext(ctx, `UPDATE password_reset_requests SET status='failed',nonce=NULL WHERE status='sending' AND attempts>=3 AND next_attempt_at<=NOW()`)
-	if err != nil {
-		return nil, err
-	}
-	_, err = r.db.ExecContext(ctx, `UPDATE password_reset_requests SET status='cancelled',nonce=NULL WHERE status IN ('queued','sending') AND (expires_at<=NOW() OR used_at IS NOT NULL)`)
-	if err != nil {
-		return nil, err
-	}
 	job := &PasswordResetJob{}
-	err = r.db.GetContext(ctx, job, `UPDATE password_reset_requests SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+INTERVAL '1 minute' WHERE id=(SELECT p.id FROM password_reset_requests p JOIN users u ON u.id=p.user_id WHERE p.status IN ('queued','sending') AND p.used_at IS NULL AND p.expires_at>NOW() AND p.next_attempt_at<=NOW() AND p.attempts<3 AND lower(u.email)=p.recipient ORDER BY p.created_at, p.id FOR UPDATE OF p SKIP LOCKED LIMIT 1) RETURNING id,user_id,recipient,nonce,token_hash,attempts`)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+	ok, err := delivery.Claim(ctx, r.db, delivery.PasswordResets, "id,user_id,recipient,nonce,token_hash,attempts", job)
+	if err != nil || !ok {
+		return nil, err
 	}
-	return job, err
+	return job, nil
 }
 
-func (r *AuthRepository) FinishPasswordReset(ctx context.Context, job *PasswordResetJob, failed bool) error {
-	status := "sent"
-	if failed {
-		status = "queued"
-		if job.Attempts >= 3 {
-			status = "failed"
-		}
-	}
-	_, err := r.db.ExecContext(ctx, `UPDATE password_reset_requests SET status=$1::varchar,next_attempt_at=NOW()+INTERVAL '1 minute',nonce=CASE WHEN $1::varchar IN ('sent','failed') THEN NULL ELSE nonce END WHERE id=$2 AND status='sending' AND attempts=$3`, status, job.ID, job.Attempts)
+// FinishPasswordReset records a sent or previewed reset email.
+func (r *AuthRepository) FinishPasswordReset(ctx context.Context, job *PasswordResetJob, status string) error {
+	return delivery.Finish(ctx, r.db, delivery.PasswordResets, job.ID, job.Attempts, status)
+}
+
+// RetryPasswordReset records a failed attempt (retried or final).
+func (r *AuthRepository) RetryPasswordReset(ctx context.Context, job *PasswordResetJob, cause error) error {
+	_, err := delivery.Retry(ctx, r.db, delivery.PasswordResets, job.ID, job.Attempts, cause)
 	return err
 }
 
-// Keep short-lived recovery material out of long-term queue history.
+// CancelPasswordReset ends a reset email that must not be sent.
+func (r *AuthRepository) CancelPasswordReset(ctx context.Context, job *PasswordResetJob, code string) error {
+	return delivery.Cancel(ctx, r.db, delivery.PasswordResets, job.ID, job.Attempts, code)
+}
+
+// ReleasePasswordReset gives a claimed job back when the worker stops.
+func (r *AuthRepository) ReleasePasswordReset(ctx context.Context, job *PasswordResetJob) error {
+	return delivery.Release(ctx, r.db, delivery.PasswordResets, job.ID, job.Attempts)
+}
+
+// RecipientSuppressed reports whether reset emails to this address bounce.
+func (r *AuthRepository) RecipientSuppressed(ctx context.Context, recipient string) (bool, error) {
+	return delivery.Suppressed(ctx, r.db, recipient)
+}
+
+// CleanPasswordResets ends expired or used links and keeps short-lived
+// recovery material out of long-term queue history.
 func (r *AuthRepository) CleanPasswordResets(ctx context.Context) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE password_reset_requests SET status='cancelled',nonce=NULL,last_error='link_not_applicable' WHERE status IN ('queued','sending') AND used_at IS NOT NULL AND next_attempt_at<=NOW()`); err != nil {
+		return err
+	}
+	if err := delivery.Expire(ctx, r.db, delivery.PasswordResets, "cancelled"); err != nil {
+		return err
+	}
+	if err := delivery.Sweep(ctx, r.db, delivery.PasswordResets); err != nil {
+		return err
+	}
 	_, err := r.db.ExecContext(ctx, `DELETE FROM password_reset_requests WHERE created_at<NOW()-INTERVAL '1 day'`)
 	return err
 }

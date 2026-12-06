@@ -1,14 +1,20 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
 
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/identity"
+	"pay-langgan/internal/secretvault"
+	"pay-langgan/internal/services/ratelimit"
 	"pay-langgan/internal/utils"
 )
 
@@ -16,16 +22,88 @@ import (
 // revoked. Its text is shown on the login page.
 var ErrAccessRevoked = errors.New("Akses akun ini telah dicabut oleh admin bisnis Anda.")
 
+// ErrBusinessSuspended is returned by Login and VerifySession when PayLanggan
+// suspended the user's business. Its text is shown to the user.
+var ErrBusinessSuspended = errors.New("Bisnis ini sedang ditangguhkan. Hubungi PayLanggan untuk informasi lebih lanjut.")
+
+// ErrPasswordLength is returned when a new password is shorter than 8
+// characters or longer than bcrypt's 72-byte input. Its text is shown to the
+// user. Signup, staff creation, and password reset share the rule.
+var ErrPasswordLength = fmt.Errorf("%w: %s", utils.ErrBadRequest, PasswordLengthMessage)
+
+const PasswordLengthMessage = "Gunakan password minimal 8 karakter, maksimal 72 byte."
+
+// ErrEmailTaken is the single answer for an e-mail address that already
+// belongs to an account, whether the duplicate is found before the insert or
+// by the unique index during a concurrent sign-up.
+var ErrEmailTaken = fmt.Errorf("%w: %s", utils.ErrConflict, EmailTakenMessage)
+
+const EmailTakenMessage = "Email ini sudah terdaftar. Masuk dengan akun tersebut atau gunakan email lain."
+
+// ValidateNewPassword applies the password rule shared by every form that
+// sets a password.
+func ValidateNewPassword(password string) error {
+	if utf8.RuneCountInString(password) < 8 || len(password) > 72 {
+		return ErrPasswordLength
+	}
+	return nil
+}
+
+// Sign-in and sign-up limits. The e-mail bucket stops guessing one account's
+// password from many addresses; the IP bucket stops one client trying many
+// accounts. Both are kept in the database so every API instance shares them.
+var (
+	loginIPLimit    = ratelimit.Bucket{Limit: 20, Window: time.Minute}
+	loginEmailLimit = ratelimit.Bucket{Limit: 10, Window: 15 * time.Minute}
+	signupIPLimit   = ratelimit.Bucket{Limit: 10, Window: time.Hour}
+)
+
+// AllowLogin counts one sign-in attempt from ip for email.
+func (s *AuthService) AllowLogin(ctx context.Context, ip, email string) (bool, error) {
+	buckets := []ratelimit.Bucket{withKey(loginIPLimit, "login:ip:"+ip)}
+	if email = strings.ToLower(strings.TrimSpace(email)); email != "" {
+		buckets = append(buckets, withKey(loginEmailLimit, "login:email:"+email))
+	}
+	return s.authRepo.AllowRequests(ctx, buckets...)
+}
+
+// AllowSignup counts one sign-up attempt from ip.
+func (s *AuthService) AllowSignup(ctx context.Context, ip string) (bool, error) {
+	return s.authRepo.AllowRequests(ctx, withKey(signupIPLimit, "signup:ip:"+ip))
+}
+
+func withKey(bucket ratelimit.Bucket, key string) ratelimit.Bucket {
+	bucket.Key = key
+	return bucket
+}
+
+var (
+	dummyHashOnce sync.Once
+	dummyHash     string
+)
+
+// checkDummyPassword spends the same bcrypt work as a real comparison, so a
+// login for an unknown address takes as long as one with a wrong password.
+func checkDummyPassword(password string) {
+	dummyHashOnce.Do(func() {
+		dummyHash, _ = utils.HashPassword("paylanggan-unknown-account")
+	})
+	utils.CheckPassword(password, dummyHash)
+}
+
 type AuthService struct {
 	authRepo *identity.AuthRepository
 	cfg      *config.Config
+	// vault opens Super Admin TOTP secrets; nil when no key is configured.
+	vault *secretvault.Vault
 }
 
 func NewAuthService(authRepo *identity.AuthRepository, cfg *config.Config) *AuthService {
-	return &AuthService{
-		authRepo: authRepo,
-		cfg:      cfg,
+	service := &AuthService{authRepo: authRepo, cfg: cfg}
+	if cfg != nil {
+		service.vault = cfg.SecretVaultOrNil()
 	}
+	return service
 }
 
 func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, error) {
@@ -42,8 +120,8 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 		return nil, fmt.Errorf("%w: invalid email", utils.ErrBadRequest)
 	}
 
-	if len(req.Password) < 6 {
-		return nil, fmt.Errorf("%w: password must be at least 6 characters", utils.ErrBadRequest)
+	if err := ValidateNewPassword(req.Password); err != nil {
+		return nil, err
 	}
 
 	existingUser, err := s.authRepo.FindUserByEmail(req.Email)
@@ -51,7 +129,7 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 		return nil, fmt.Errorf("check email: %w", err)
 	}
 	if existingUser != nil {
-		return nil, utils.ErrConflict
+		return nil, ErrEmailTaken
 	}
 
 	hashedPassword, err := utils.HashPassword(req.Password)
@@ -72,6 +150,9 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 	}
 
 	if err := s.authRepo.CreateBusinessAndUserTx(business, user); err != nil {
+		if identity.IsDuplicateEmail(err) {
+			return nil, ErrEmailTaken
+		}
 		return nil, fmt.Errorf("create business and user: %w", err)
 	}
 
@@ -120,6 +201,7 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 		return nil, fmt.Errorf("find user: %w", err)
 	}
 	if user == nil {
+		checkDummyPassword(req.Password)
 		return nil, utils.ErrUnauthorized
 	}
 
@@ -145,8 +227,18 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 		if business == nil || business.Deleted || !models.IsTenantRole(user.Role) {
 			return nil, utils.ErrUnauthorized
 		}
+		if business.Status == models.BusinessStatusSuspended {
+			return nil, ErrBusinessSuspended
+		}
 	} else if user.Role != string(models.RoleSuperAdmin) {
 		return nil, utils.ErrUnauthorized
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		err = s.checkSuperAdminTOTP(ctx, user, req.TOTPCode)
+		cancel()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	businessID := ""

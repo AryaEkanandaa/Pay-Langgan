@@ -49,7 +49,7 @@ func TestSchedulerSequentialAndContinuesAfterFailures(t *testing.T) {
 		if len(starts) != 4 || starts[1].Sub(starts[0]) != 7*time.Second || starts[2].Sub(starts[1]) != 2*time.Second {
 			t.Fatalf("unexpected scheduling: %v", starts)
 		}
-		for _, event := range []string{"billing_batch_failed", "billing_batch_partial", "billing_subscription_failed", "billing_batch_completed", "billing_worker_stopped"} {
+		for _, event := range []string{"worker_job_failed", "billing_batch_partial", "billing_subscription_failed", "worker_job_completed", "worker_job_stopped"} {
 			if !strings.Contains(logs.String(), event) {
 				t.Fatalf("missing log %s", event)
 			}
@@ -109,4 +109,24 @@ func TestSchedulerStopsWhileWaiting(t *testing.T) {
 			t.Fatal("cancelled scheduler performed work")
 		}
 	})
+}
+
+func TestSchedulerFixedCutoff(t *testing.T) {
+	cutoff := time.Date(2026, 3, 1, 0, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	var got time.Time
+	runner := runnerFunc(func(_ context.Context, at time.Time, _ int) (RenewalResult, error) {
+		got = at
+		return RenewalResult{}, nil
+	})
+	scheduler, err := NewScheduler(runner, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), time.Minute, time.Minute, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduler.SetCutoff(cutoff)
+	if _, err := scheduler.Job().Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(cutoff) || got.Location() != time.UTC {
+		t.Fatalf("cutoff = %v, want %v in UTC", got, cutoff)
+	}
 }

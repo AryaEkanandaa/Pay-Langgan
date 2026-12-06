@@ -181,8 +181,9 @@ func (s *CheckoutService) cancelInvoiceCheckout(ctx context.Context, token strin
 			return err
 		}
 		// An already sending email may be delivered; queued messages must not
-		// announce an invoice that has just been cancelled.
-		if _, err = tx.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status='failed',last_error='checkout_cancelled' WHERE invoice_id=$1 AND status='queued'`, r.InvoiceID); err != nil {
+		// announce an invoice that has just been cancelled. They are cancelled
+		// like the worker cancels them, not counted as failed deliveries.
+		if _, err = tx.ExecContext(ctx, `UPDATE email_deliveries SET status='cancelled',last_error='invoice_not_pending' WHERE event_type='invoice_issued' AND invoice_id=$1 AND status='queued'`, r.InvoiceID); err != nil {
 			return err
 		}
 	}
@@ -204,4 +205,38 @@ func releaseCheckoutCoupons(ctx context.Context, tx interface {
  (SELECT coupon_id,count(*)::int uses FROM subscription_coupons WHERE subscription_id=$1 GROUP BY coupon_id) q
  WHERE c.id=q.coupon_id`, subscriptionID)
 	return err
+}
+
+// cancelExpiredCouponOrders ends merchant and embed orders that reserved a
+// coupon and whose checkout expired unpaid, like an abandoned trial card
+// enrollment: the invoice and pending subscription are cancelled and the
+// coupon use is given back. An order with an open checkout, a pending
+// payment or an automatic charge in progress is left alone. Orders without
+// a coupon hold nothing and keep their pending invoice.
+func (s *CheckoutService) cancelExpiredCouponOrders(ctx context.Context, limit int) (int, error) {
+	var cancelled int
+	err := s.db.GetContext(ctx, &cancelled, `WITH candidates AS (
+ SELECT i.id AS invoice_id, sub.id AS subscription_id FROM merchant_orders o
+ JOIN invoices i ON i.id=o.invoice_id JOIN subscriptions sub ON sub.id=o.subscription_id
+ WHERE i.status='pending' AND sub.status='pending'
+ AND EXISTS (SELECT 1 FROM subscription_coupons sc WHERE sc.subscription_id=sub.id)
+ AND EXISTS (SELECT 1 FROM checkout_sessions cs WHERE cs.invoice_id=i.id AND cs.status='expired')
+ AND NOT EXISTS (SELECT 1 FROM checkout_sessions cs WHERE cs.invoice_id=i.id
+  AND (cs.status IN ('creating','active') OR (cs.status IN ('created','failed') AND cs.expires_at>(NOW() AT TIME ZONE 'UTC'))))
+ AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id=i.id AND p.status='pending')
+ AND NOT EXISTS (SELECT 1 FROM autopay_charges a WHERE a.invoice_id=i.id AND a.status IN ('creating','pending','review_required'))
+ ORDER BY i.created_at, i.id LIMIT $1 FOR UPDATE OF i, sub SKIP LOCKED
+), invoices_done AS (
+ UPDATE invoices i SET status='cancelled' FROM candidates c WHERE i.id=c.invoice_id AND i.status='pending' RETURNING i.id
+), subscriptions_done AS (
+ UPDATE subscriptions sub SET status='cancelled' FROM candidates c WHERE sub.id=c.subscription_id AND sub.status='pending' RETURNING sub.id
+), released AS (
+ UPDATE coupons cp SET used_count=GREATEST(0,cp.used_count-q.uses)
+ FROM (SELECT sc.coupon_id, count(*)::int uses FROM subscription_coupons sc JOIN candidates c ON c.subscription_id=sc.subscription_id GROUP BY sc.coupon_id) q
+ WHERE cp.id=q.coupon_id RETURNING cp.id
+), emails AS (
+ UPDATE email_deliveries e SET status='cancelled',last_error='invoice_not_pending'
+ FROM candidates c WHERE e.event_type='invoice_issued' AND e.invoice_id=c.invoice_id AND e.status='queued' RETURNING e.id
+) SELECT COUNT(*) FROM invoices_done`, limit)
+	return cancelled, err
 }

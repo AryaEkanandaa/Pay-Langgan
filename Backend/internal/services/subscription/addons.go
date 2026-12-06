@@ -34,7 +34,26 @@ func (s *SubscriptionService) AddAddOn(id string, businessID string, userID stri
 	}
 
 	if sub.BillingCycle != nil && addOn.BillingCycle != *sub.BillingCycle {
-		return nil, fmt.Errorf("add-on billing cycle must match the subscription")
+		return nil, fmt.Errorf("%w: siklus tagihan add-on harus sama dengan langganan", utils.ErrBadRequest)
+	}
+	// Only add-ons attached to the subscription's product (and not archived) can be added.
+	plan, err := s.planRepo.FindByIDAndBusinessID(sub.PlanID, businessID)
+	if err != nil {
+		return nil, fmt.Errorf("find plan: %w", err)
+	}
+	if plan == nil {
+		return nil, utils.ErrNotFound
+	}
+	offered, err := s.addOnRepo.FindForProduct(tx, plan.ProductID, businessID)
+	if err != nil {
+		return nil, err
+	}
+	available := false
+	for _, item := range offered {
+		available = available || item.ID == addOn.ID
+	}
+	if !available {
+		return nil, fmt.Errorf("%w: add-on tidak tersedia untuk produk langganan ini", utils.ErrBadRequest)
 	}
 
 	item := &models.SubscriptionAddOn{

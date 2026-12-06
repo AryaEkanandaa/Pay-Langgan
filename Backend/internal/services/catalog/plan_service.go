@@ -43,32 +43,44 @@ func (s *PlanService) GetByID(id string, businessID string) (*models.Plan, error
 }
 
 func (s *PlanService) Create(businessID string, req models.CreatePlanRequest, actorID string) (*models.Plan, error) {
+	plan, _, err := s.create(businessID, req, false, actorID)
+	return plan, err
+}
+
+// CreatePending creates a plan that cannot be sold until an admin approves
+// it, and files its approval request in the same transaction. Used when
+// sales creates a plan.
+func (s *PlanService) CreatePending(businessID string, req models.CreatePlanRequest, actorID string) (*models.Plan, *models.PricingApproval, error) {
+	return s.create(businessID, req, true, actorID)
+}
+
+func (s *PlanService) create(businessID string, req models.CreatePlanRequest, pending bool, actorID string) (*models.Plan, *models.PricingApproval, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
 	}
 	if !utils.IsID(req.ProductID) {
-		return nil, utils.ErrBadRequest
+		return nil, nil, utils.ErrBadRequest
 	}
-	if req.Price <= 0 {
-		return nil, utils.ErrBadRequest
+	if !utils.WholeRupiah(req.Price) {
+		return nil, nil, utils.ErrPrice
 	}
 	if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
-		return nil, utils.ErrBadRequest
+		return nil, nil, utils.ErrBadRequest
 	}
 	if req.TrialDays < 0 {
-		return nil, utils.ErrBadRequest
+		return nil, nil, utils.ErrBadRequest
 	}
 	if len(req.Name) > 100 {
-		return nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
 	}
 
 	product, err := s.productRepo.FindByIDAndBusinessID(req.ProductID, businessID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if product == nil {
-		return nil, utils.ErrNotFound
+		return nil, nil, utils.ErrNotFound
 	}
 
 	plan := &models.Plan{
@@ -80,11 +92,22 @@ func (s *PlanService) Create(businessID string, req models.CreatePlanRequest, ac
 		Meta:         req.Meta,
 	}
 
-	err = s.planRepo.Create(plan, audit.Entry(businessID, actorID, "create_plan", "plan", "", nil, models.JSONMap{"name": plan.Name}))
-	if err != nil {
-		return nil, err
+	entries := []models.AuditLog{audit.Entry(businessID, actorID, "create_plan", "plan", "", nil, models.JSONMap{"name": plan.Name})}
+	var approval *models.PricingApproval
+	var then func(q audit.Execer, id string) error
+	if pending {
+		plan.ApprovalStatus = models.ApprovalPending
+		approval, then, err = newItemRequest(businessID, models.PricingEntityPlan, plan.Name, plan.PricingOf(), actorID)
+		if err != nil {
+			return nil, nil, err
+		}
+		entries = append(entries, audit.Entry(businessID, actorID, "request_pricing_change", "plan", "", nil,
+			models.JSONMap{"kind": models.PricingChangeCreate, "label": plan.Name, "after": plan.PricingOf()}))
 	}
-	return plan, nil
+	if err = s.planRepo.CreateThen(plan, then, entries...); err != nil {
+		return nil, nil, err
+	}
+	return plan, approval, nil
 }
 
 func (s *PlanService) Update(id string, businessID string, req models.UpdatePlanRequest, actorID string) (*models.Plan, error) {
@@ -95,6 +118,9 @@ func (s *PlanService) Update(id string, businessID string, req models.UpdatePlan
 	if plan == nil {
 		return nil, utils.ErrNotFound
 	}
+	if plan.ApprovalStatus == models.ApprovalRejected {
+		return nil, ErrRejected
+	}
 	before := plan.Name
 
 	if req.Name != "" {
@@ -104,7 +130,12 @@ func (s *PlanService) Update(id string, businessID string, req models.UpdatePlan
 		}
 		plan.Name = req.Name
 	}
-	if req.Price > 0 {
+	// 0 leaves the price as it is. Only a new price must follow the rules: a
+	// plan saved before them (with cents) can still be renamed.
+	if req.Price != 0 && req.Price != plan.Price {
+		if !utils.WholeRupiah(req.Price) {
+			return nil, utils.ErrPrice
+		}
 		plan.Price = req.Price
 	}
 	if req.BillingCycle != "" {
@@ -140,4 +171,24 @@ func (s *PlanService) Delete(id string, businessID string, actorID string) error
 	}
 
 	return s.planRepo.DeleteByIDAndBusinessID(id, businessID, audit.Entry(businessID, actorID, "delete_plan", "plan", id, models.JSONMap{"name": plan.Name}, nil))
+}
+
+// SetArchived archives (archived=true) or restores a plan. Archived plans
+// stay on existing subscriptions but cannot be chosen for new ones.
+func (s *PlanService) SetArchived(id string, businessID string, archived bool, actorID string) (*models.Plan, error) {
+	item, err := s.planRepo.FindByIDAndBusinessID(id, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if item == nil {
+		return nil, utils.ErrNotFound
+	}
+	action := "archive_plan"
+	if !archived {
+		action = "restore_plan"
+	}
+	if err = s.planRepo.SetArchived(id, archived, audit.Entry(businessID, actorID, action, "plan", id, nil, models.JSONMap{"name": item.Name})); err != nil {
+		return nil, err
+	}
+	return s.planRepo.FindByIDAndBusinessID(id, businessID)
 }

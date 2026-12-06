@@ -4,6 +4,12 @@ import (
 	"time"
 )
 
+// Business statuses. A suspended business cannot sign in or use its public pages.
+const (
+	BusinessStatusActive    = "active"
+	BusinessStatusSuspended = "suspended"
+)
+
 type Business struct {
 	ID        string    `db:"id" json:"id"`
 	Name      string    `db:"name" json:"name"`

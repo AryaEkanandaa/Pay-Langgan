@@ -12,6 +12,7 @@ import (
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/audit"
+	"pay-langgan/internal/secretvault"
 	"pay-langgan/internal/utils"
 )
 
@@ -38,8 +39,9 @@ type BusinessGatewaySummary struct {
 
 type BusinessGatewayService struct {
 	db          *database.DB
-	vault       *credentialVault
+	vault       *secretvault.Vault
 	webhookBase string
+	verify      CredentialVerifier
 }
 
 type BusinessGatewayRuntime struct {
@@ -48,9 +50,10 @@ type BusinessGatewayRuntime struct {
 	Config     BusinessGatewayInput
 }
 
-func NewBusinessGatewayService(db *database.DB, encryptionKey, webhookBase string) *BusinessGatewayService {
-	vault, _ := newCredentialVault(encryptionKey)
-	return &BusinessGatewayService{db: db, vault: vault, webhookBase: strings.TrimRight(webhookBase, "/")}
+// NewBusinessGatewayService stores gateway credentials sealed by vault, bound
+// to their business. A nil vault means credentials cannot be saved or used.
+func NewBusinessGatewayService(db *database.DB, vault *secretvault.Vault, webhookBase string) *BusinessGatewayService {
+	return &BusinessGatewayService{db: db, vault: vault, webhookBase: strings.TrimRight(webhookBase, "/"), verify: verifyWithProvider}
 }
 
 func validateBusinessGateway(input BusinessGatewayInput) (BusinessGatewayInput, error) {
@@ -96,13 +99,23 @@ func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, in
 	if err != nil {
 		return nil, err
 	}
-	ciphertext, err := s.vault.seal(plain)
+	ciphertext, err := s.vault.Seal(secretvault.PaymentGateway, businessID, plain)
 	if err != nil {
 		return nil, err
 	}
 	newWebhookID, err := secureToken(32)
 	if err != nil {
 		return nil, err
+	}
+	// One read-only call with the new key, outside the transaction.
+	check := CredentialsUnchecked
+	if s.verify != nil {
+		verifyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		check = s.verify(verifyCtx, input)
+		cancel()
+	}
+	if check == CredentialsRejected {
+		return nil, &ErrCredentialsRejected{Provider: input.Provider}
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -119,15 +132,23 @@ func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, in
 	} else if err != nil {
 		return nil, fmt.Errorf("read business payment gateway: %w", err)
 	}
+	work, err := gatewayInFlight(ctx, tx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if work.any() {
+		return nil, &ErrGatewayBusy{Action: "diganti", Work: work}
+	}
 	var saved BusinessGatewaySummary
 	var webhookID string
 	err = tx.QueryRowxContext(ctx, `INSERT INTO business_payment_gateways
  (business_id,provider,environment,encrypted_credentials,webhook_id,configured_at,updated_at,verified_at)
- VALUES ($1,$2,$3,$4,$5,(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC'),NULL)
+ VALUES ($1,$2,$3,$4,$5,(NOW() AT TIME ZONE 'UTC'),(NOW() AT TIME ZONE 'UTC'),
+ CASE WHEN $6 THEN (NOW() AT TIME ZONE 'UTC') END)
  ON CONFLICT (business_id) DO UPDATE SET provider=EXCLUDED.provider,environment=EXCLUDED.environment,
- encrypted_credentials=EXCLUDED.encrypted_credentials,updated_at=(NOW() AT TIME ZONE 'UTC'),verified_at=NULL
+ encrypted_credentials=EXCLUDED.encrypted_credentials,updated_at=(NOW() AT TIME ZONE 'UTC'),verified_at=EXCLUDED.verified_at
  RETURNING provider,environment,configured_at,updated_at,verified_at,webhook_id`,
-		businessID, input.Provider, input.Environment, ciphertext, newWebhookID).Scan(
+		businessID, input.Provider, input.Environment, ciphertext, newWebhookID, check == CredentialsVerified).Scan(
 		&saved.Provider, &saved.Environment, &saved.ConfiguredAt, &saved.UpdatedAt, &saved.VerifiedAt, &webhookID)
 	if err != nil {
 		return nil, fmt.Errorf("save business payment gateway: %w", err)
@@ -181,7 +202,7 @@ func (s *BusinessGatewayService) Get(ctx context.Context, businessID string) (*B
 			return nil, err
 		}
 		if s.vault != nil {
-			plain, err := s.vault.open(encrypted)
+			plain, _, err := s.vault.Open(secretvault.PaymentGateway, businessID, encrypted)
 			if err == nil {
 				var secrets BusinessGatewayInput
 				if json.Unmarshal(plain, &secrets) == nil {
@@ -202,6 +223,20 @@ func (s *BusinessGatewayService) Delete(ctx context.Context, businessID string, 
 		return err
 	}
 	defer tx.Rollback()
+	// Lock the gateway first so the count below cannot race another Save.
+	var exists bool
+	if err = tx.GetContext(ctx, &exists, `SELECT TRUE FROM business_payment_gateways WHERE business_id=$1 FOR UPDATE`, businessID); errors.Is(err, sql.ErrNoRows) {
+		return utils.ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("read business payment gateway: %w", err)
+	}
+	work, err := gatewayInFlight(ctx, tx, businessID)
+	if err != nil {
+		return err
+	}
+	if work.any() {
+		return &ErrGatewayBusy{Action: "dihapus", Work: work}
+	}
 	var removed struct {
 		Provider    string `db:"provider"`
 		Environment string `db:"environment"`
@@ -241,9 +276,9 @@ func (s *BusinessGatewayService) load(ctx context.Context, where string, value s
 		}
 		return nil, fmt.Errorf("load business payment gateway: %w", err)
 	}
-	plain, err := s.vault.open(encrypted)
+	plain, _, err := s.vault.Open(secretvault.PaymentGateway, runtime.BusinessID, encrypted)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decrypt business payment gateway credentials: %w", err)
 	}
 	if err := json.Unmarshal(plain, &runtime.Config); err != nil {
 		return nil, fmt.Errorf("decode business payment gateway credentials: %w", err)

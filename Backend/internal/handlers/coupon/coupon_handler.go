@@ -3,9 +3,11 @@ package coupon
 import (
 	"errors"
 
+	pricinghttp "pay-langgan/internal/handlers/pricing"
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/services/coupon"
+	pricingsvc "pay-langgan/internal/services/pricing"
 	"pay-langgan/internal/utils"
 
 	"github.com/labstack/echo/v4"
@@ -13,6 +15,8 @@ import (
 
 type CouponHandler struct {
 	couponService *coupon.CouponService
+	// Approvals keeps sales users' coupons and discount changes waiting for an admin.
+	Approvals *pricingsvc.ApprovalService
 }
 
 func NewCouponHandler(couponService *coupon.CouponService) *CouponHandler {
@@ -58,6 +62,17 @@ func (h *CouponHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
+	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
+		coup, approval, err := h.Approvals.CreateCoupon(businessID, req, middlewares.GetUserID(c))
+		if errors.Is(err, utils.ErrConflict) {
+			return utils.Conflict(c, "coupon code already exists")
+		}
+		if err != nil {
+			return pricinghttp.RespondError(c, err, "coupon not found", "failed to create coupon")
+		}
+		return pricinghttp.RespondSaved(c, true, "Coupon created successfully", coup, approval)
+	}
+
 	coup, err := h.couponService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
@@ -84,10 +99,27 @@ func (h *CouponHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
+	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
+		coup, approval, err := h.Approvals.UpdateCoupon(id, businessID, req, middlewares.GetUserID(c))
+		if errors.Is(err, coupon.ErrRejected) {
+			return utils.Conflict(c, err.Error())
+		}
+		if errors.Is(err, utils.ErrConflict) && pricingsvc.Message(err, "") == "" {
+			return utils.Conflict(c, "coupon code already exists")
+		}
+		if err != nil {
+			return pricinghttp.RespondError(c, err, "coupon not found", "failed to update coupon")
+		}
+		return pricinghttp.RespondSaved(c, false, "Coupon updated successfully", coup, approval)
+	}
+
 	coup, err := h.couponService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "coupon not found")
+		}
+		if errors.Is(err, coupon.ErrRejected) {
+			return utils.Conflict(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())

@@ -3,9 +3,14 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { useConfirmAction } from '../../hooks/useConfirmAction'
 import { Check, Copy, KeyRound, Plus, RotateCw, ShieldCheck, Trash2 } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
+import KpiCard from '../../components/dashboard/KpiCard'
+import EmptyState from '../../components/ui/EmptyState'
+import ErrorMessage, { SuccessMessage } from '../../components/ui/ErrorMessage'
 import GlassPanel from '../../components/ui/GlassPanel'
+import Tabs from '../../components/ui/Tabs'
 import Input from '../../components/ui/Input'
 import Modal from '../../components/ui/Modal'
+import StatusStamp from '../../components/ui/StatusStamp'
 import SubmitButton from '../../components/ui/SubmitButton'
 import { useAuth } from '../../context/AuthContext'
 import EmbedSitesPanel from './EmbedSitesPanel'
@@ -20,6 +25,7 @@ import {
 
 // API credentials remain in the codebase but are temporarily hidden from the dashboard.
 const API_INTEGRATION_ENABLED = false
+const modeTabs = [{ id: 'dropin', label: 'Via skrip drop-in' }, { id: 'api', label: 'Via API' }] as const
 
 function formatDate(value: string) {
   const date = new Date(value)
@@ -151,10 +157,7 @@ export default function IntegrationKeysPage() {
         description="Pasang skrip checkout PayLanggan pada website Anda."
       />
 
-      {API_INTEGRATION_ENABLED && <div role="tablist" aria-label="Cara integrasi" className="mb-6 flex gap-4">
-        <button type="button" role="tab" aria-selected={mode === 'dropin'} onClick={() => setMode('dropin')}>Via skrip drop-in</button>
-        <button type="button" role="tab" aria-selected={mode === 'api'} onClick={() => setMode('api')}>Via API</button>
-      </div>}
+      {API_INTEGRATION_ENABLED && <Tabs variant="segmented" className="mb-6" label="Cara integrasi" items={modeTabs} value={mode} onChange={setMode} />}
       <div className="mb-6">
           {mode === 'dropin' ? <EmbedSitesPanel /> : (
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -162,7 +165,7 @@ export default function IntegrationKeysPage() {
                 <h3 className="font-display text-[16px] font-bold text-ink">Integrasi melalui server</h3>
                 <p className="mt-2 text-[13px] leading-relaxed text-body">Buat pesanan dan periksa status pembayaran dari server website Anda. Simpan secret key hanya di server.</p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] text-body">
+              <div className="doc-line rounded-xl border bg-canvas p-4 text-[13px] text-body dark:bg-white/5">
                 <p className="font-semibold text-ink">Langkah singkat</p>
                 <ol className="mt-2 list-inside list-decimal space-y-1">
                   <li>Buat kunci integrasi di bawah.</li>
@@ -178,16 +181,9 @@ export default function IntegrationKeysPage() {
       {mode === 'api' && <>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <KpiCard label="Kunci aktif" value={activeKeys.length} caption="Kunci berlaku sampai Anda mencabutnya." />
         <GlassPanel className="flex items-start gap-4">
-          <span className="rounded-xl bg-brand/10 p-3 text-brand"><KeyRound size={22} /></span>
-          <div>
-            <p className="text-[13px] text-muted">Kunci aktif</p>
-            <p className="mt-1 font-display text-[28px] font-bold text-ink">{activeKeys.length}</p>
-            <p className="text-[12px] text-body">Kunci berlaku sampai Anda mencabutnya.</p>
-          </div>
-        </GlassPanel>
-        <GlassPanel className="flex items-start gap-4">
-          <span className="rounded-xl bg-emerald-100 p-3 text-emerald-700"><ShieldCheck size={22} /></span>
+          <span className="rounded-xl bg-emerald-100 p-3 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"><ShieldCheck size={22} /></span>
           <div>
             <p className="text-[14px] font-semibold text-ink">Simpan kunci di server bisnis</p>
             <p className="mt-1 text-[13px] leading-relaxed text-body">Kunci ini digunakan oleh server website untuk membuat dan memeriksa pesanan. Jangan masukkan ke kode browser.</p>
@@ -195,8 +191,8 @@ export default function IntegrationKeysPage() {
         </GlassPanel>
       </div>
 
-      {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700">{error}</p>}
-      {notice && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">{notice}</p>}
+      <ErrorMessage message={error} className="mb-4" />
+      <SuccessMessage message={notice} className="mb-4" />
 
       {newKey && (
         <section aria-labelledby="new-key-title" className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 shadow-sm sm:p-6">
@@ -233,23 +229,19 @@ export default function IntegrationKeysPage() {
             <p className="mt-1 text-[13px] text-body">Gunakan nama yang menunjukkan website atau sistem pemakainya.</p>
           </div>
           <div className="flex gap-2">
-            <button type="button" onClick={refresh} disabled={refreshing || loading}
-              className="flex h-10 items-center gap-2 rounded-xl border border-white/70 bg-paper px-3 text-[13px] font-semibold text-body hover:bg-white disabled:opacity-50">
-              <RotateCw size={16} className={refreshing ? 'animate-spin' : ''} /> Perbarui
-            </button>
-            <SubmitButton type="button" disabled={Boolean(newKey)} onClick={() => { setError(null); setCreateOpen(true) }}
-              className="gap-2 px-4 py-2 text-[13px]"><Plus size={16} /> Buat kunci</SubmitButton>
+            <SubmitButton type="button" variant="secondary" onClick={refresh} disabled={refreshing || loading}>
+              <RotateCw size={16} aria-hidden="true" className={refreshing ? 'animate-spin' : ''} /> Perbarui
+            </SubmitButton>
+            <SubmitButton type="button" disabled={Boolean(newKey)} onClick={() => { setError(null); setCreateOpen(true) }}>
+              <Plus size={16} aria-hidden="true" /> Buat kunci
+            </SubmitButton>
           </div>
         </div>
 
         {loading ? (
           <p role="status" className="mt-8 text-[13px] text-muted">Memuat kunci integrasi...</p>
         ) : keys.length === 0 ? (
-          <div className="mt-7 rounded-xl border border-dashed border-white/70 bg-paper px-5 py-10 text-center">
-            <KeyRound className="mx-auto text-muted" size={28} />
-            <p className="mt-3 font-semibold text-ink">Belum ada kunci integrasi</p>
-            <p className="mt-1 text-[13px] text-body">Buat kunci pertama untuk menghubungkan server website bisnis.</p>
-          </div>
+          <EmptyState card={false} className="mt-4" icon={KeyRound} title="Belum ada kunci integrasi" description="Buat kunci pertama untuk menghubungkan server website bisnis." />
         ) : (
           <div className="mt-6 space-y-3">
             {keys.map((key) => (
@@ -257,17 +249,12 @@ export default function IntegrationKeysPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-ink">{key.name}</p>
-                    <span className={`whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight ${key.revoked_at ? 'text-body' : 'text-paid dark:text-emerald-300'}`}>
-                      {key.revoked_at ? 'Dicabut' : 'Aktif'}
-                    </span>
+                    <StatusStamp tone={key.revoked_at ? 'muted' : 'paid'}>{key.revoked_at ? 'Dicabut' : 'Aktif'}</StatusStamp>
                   </div>
                   <p className="mt-1 text-[12px] text-muted">Dibuat {formatDate(key.created_at)}{key.revoked_at ? ` · Dicabut ${formatDate(key.revoked_at)}` : ''}</p>
                 </div>
                 {!key.revoked_at && (
-                  <button type="button" disabled={revokingId !== null} onClick={() => revoke(key)}
-                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-[12px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
-                    <Trash2 size={14} /> {revokingId === key.id ? 'Mencabut...' : 'Cabut kunci'}
-                  </button>
+                  <SubmitButton type="button" variant="dangerOutline" disabled={revokingId !== null} onClick={() => revoke(key)}><Trash2 size={14} aria-hidden="true" /> {revokingId === key.id ? 'Mencabut...' : 'Cabut kunci'}</SubmitButton>
                 )}
               </div>
             ))}
@@ -282,7 +269,7 @@ export default function IntegrationKeysPage() {
           <p className="text-[13px] leading-relaxed text-body">Beri nama sesuai website atau aplikasi yang akan menggunakan kunci ini. Secret key akan ditampilkan satu kali setelah dibuat.</p>
           <Input id="integration-name" label="Nama kunci" value={keyName} onChange={(event) => setKeyName(event.target.value)}
             placeholder="Website Kelana Workspace" maxLength={100} required autoFocus />
-          {error && <p role="alert" className="text-[13px] text-red-700">{error}</p>}
+          <ErrorMessage message={error} />
           <div className="flex justify-end gap-2">
             <button type="button" disabled={creating} onClick={() => setCreateOpen(false)}
               className="rounded-xl border border-white/70 px-4 py-2 text-[13px] font-semibold text-body hover:bg-canvas">Batal</button>

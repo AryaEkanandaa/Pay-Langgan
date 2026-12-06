@@ -106,6 +106,9 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 	if cust == nil {
 		return nil, utils.ErrNotFound
 	}
+	if cust.ArchivedAt != nil {
+		return nil, customer.ErrArchived
+	}
 
 	plan, err := s.planRepo.FindByIDAndBusinessID(req.PlanID, businessID)
 	if err != nil {
@@ -113,6 +116,13 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 	}
 	if plan == nil {
 		return nil, utils.ErrNotFound
+	}
+	offer, err := loadPlanOffer(s.db, s.addOnRepo, plan, businessID)
+	if err != nil {
+		return nil, err
+	}
+	if req.AddOns, err = offer.resolve(req.AddOns, plan.BillingCycle); err != nil {
+		return nil, err
 	}
 
 	now := time.Now().UTC()
@@ -141,23 +151,21 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 	}
 	defer tx.Rollback()
 
+	// The share lock makes a concurrent archive wait for this subscription and
+	// then refuse, and catches an archive that committed after the check above.
+	var archived bool
+	if err := tx.Get(&archived, `SELECT archived_at IS NOT NULL FROM customers WHERE id = $1 AND business_id = $2 FOR SHARE`, req.CustomerID, businessID); err != nil {
+		return nil, fmt.Errorf("lock customer: %w", err)
+	}
+	if archived {
+		return nil, customer.ErrArchived
+	}
+
 	if err := s.subRepo.Create(tx, sub); err != nil {
 		return nil, fmt.Errorf("create subscription: %w", err)
 	}
 
 	for _, a := range req.AddOns {
-		addOn, err := s.addOnRepo.FindByIDAndBusinessID(a.AddOnID, businessID)
-		if err != nil {
-			return nil, fmt.Errorf("find add-on %s: %w", a.AddOnID, err)
-		}
-		if addOn == nil {
-			return nil, fmt.Errorf("add-on %s not found", a.AddOnID)
-		}
-
-		if addOn.BillingCycle != plan.BillingCycle {
-			return nil, fmt.Errorf("add-on billing cycle must match the subscription")
-		}
-
 		item := &models.SubscriptionAddOn{
 			SubscriptionID: sub.ID,
 			AddOnID:        a.AddOnID,
@@ -176,11 +184,8 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 		if coup == nil {
 			return nil, fmt.Errorf("coupon %s not found", req.CouponCode)
 		}
-		if coup.ExpiresAt != nil && coup.ExpiresAt.Before(time.Now()) {
-			return nil, fmt.Errorf("coupon has expired")
-		}
-		if coup.MaxUsage != nil && coup.UsedCount >= *coup.MaxUsage {
-			return nil, fmt.Errorf("coupon usage limit exceeded")
+		if err := coup.Usable(time.Now()); err != nil {
+			return nil, err
 		}
 
 		subCpn := &models.SubscriptionCoupon{

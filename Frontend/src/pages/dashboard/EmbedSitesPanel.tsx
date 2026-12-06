@@ -13,9 +13,11 @@ import {
   type EmbedSite, type Plan, type Product, type AddOn, type CheckoutAddOnSelection,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { isSellable } from '../../lib/catalog'
 import { useAuth } from '../../context/AuthContext'
 import Select from '../../components/ui/Select'
 import Input from '../../components/ui/Input'
+import ErrorMessage from '../../components/ui/ErrorMessage'
 
 // Bagian tambahan disembunyikan sementara; aktifkan kembali saat diperlukan.
 const SHOW_SUPPLEMENTARY_INTEGRATION_SECTIONS = false
@@ -148,7 +150,7 @@ export default function EmbedSitesPanel() {
 
   const activeSites = sites.filter((site) => !site.revoked_at)
   const activeSite = activeSites.find((site) => site.id === siteId) ?? activeSites[0]
-  const availablePlans = activeSite ? plans.filter((plan) => plan.trial_days >= 0 && plan.price >= 5000 && plan.price <= 200000000 && Number.isInteger(plan.price) && ['monthly', 'yearly'].includes(plan.billing_cycle) && products.some((product) => product.id === plan.product_id && product.status === 'active')) : []
+  const availablePlans = activeSite ? plans.filter((plan) => plan.trial_days >= 0 && plan.price >= 5000 && plan.price <= 200000000 && Number.isInteger(plan.price) && ['monthly', 'yearly'].includes(plan.billing_cycle) && isSellable(plan) && products.some((product) => product.id === plan.product_id && product.status === 'active' && !product.archived_at)) : []
   const allowedProducts = products.filter((product) => availablePlans.some((plan) => plan.product_id === product.id))
   const selectedProductId = allowedProducts.some((product) => product.id === productId) ? productId : allowedProducts[0]?.id
   const productPlans = availablePlans.filter((plan) => plan.product_id === selectedProductId)
@@ -156,8 +158,8 @@ export default function EmbedSitesPanel() {
     ? buttonPlanIds[activeSite?.id ?? 0]
     : productPlans[0]?.id
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId)
-  const compatibleAddOns = addOnCatalog.filter((item) => item.visible_in_checkout && item.product_id === selectedPlan?.product_id && item.billing_cycle === selectedPlan?.billing_cycle)
-  const selectedAddOns = useMemo(() => buttonAddOns.filter((item) => addOnCatalog.some((addon) => addon.visible_in_checkout && addon.id === item.add_on_id && addon.product_id === selectedPlan?.product_id && addon.billing_cycle === selectedPlan?.billing_cycle)), [buttonAddOns, addOnCatalog, selectedPlan])
+  const compatibleAddOns = addOnCatalog.filter((item) => item.visible_in_checkout && isSellable(item) && item.attachments.some((link) => link.product_id === selectedPlan?.product_id) && item.billing_cycle === selectedPlan?.billing_cycle)
+  const selectedAddOns = useMemo(() => buttonAddOns.filter((item) => addOnCatalog.some((addon) => addon.visible_in_checkout && isSellable(addon) && addon.id === item.add_on_id && addon.attachments.some((link) => link.product_id === selectedPlan?.product_id) && addon.billing_cycle === selectedPlan?.billing_cycle)), [buttonAddOns, addOnCatalog, selectedPlan])
 
   const headerCode = useMemo(() => activeSite ? `<script
   src="${window.location.origin}/paylanggan.js"
@@ -172,7 +174,7 @@ export default function EmbedSitesPanel() {
   const period = selectedPlan?.billing_cycle === 'monthly' ? 'Bulanan' : 'Tahunan'
 
   return <section aria-label="Instalasi skrip drop-in" className="space-y-6">
-    {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-[13px] text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
+    <ErrorMessage message={error} className="rounded-xl bg-red-50 p-4 dark:bg-red-950/40" />
     <div className="grid items-start gap-6 min-[1100px]:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-6">
         {activeSite ? <>
@@ -217,7 +219,7 @@ export default function EmbedSitesPanel() {
           {activeSite && (
       <GlassPanel className="space-y-4">
         <div><h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink"><Trash2 size={18} aria-hidden="true" />Cabut ID integrasi</h2><p className="mt-3 text-[13px] leading-6 text-body">Semua tombol checkout yang memakai ID ini akan berhenti membuat pesanan.</p></div>
-        <button type="button" onClick={() => setRevokeTarget(activeSite)} disabled={busy} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-300 px-4 py-2 text-[13px] font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:text-red-300 dark:hover:bg-red-950/40"><Trash2 size={16} aria-hidden="true" />Cabut</button>
+        <SubmitButton type="button" variant="dangerOutline" onClick={() => setRevokeTarget(activeSite)} disabled={busy}><Trash2 size={16} aria-hidden="true" />Cabut</SubmitButton>
       </GlassPanel>
           )}
         </div>
@@ -244,7 +246,7 @@ export default function EmbedSitesPanel() {
         {editing ? <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void saveWebsite(activeSite) }}>
           <Input id="embed-website" label="Domain website" placeholder="https://tokoanda.com" inputMode="url" autoComplete="url" value={websiteDraft ?? activeSite.origin} maxLength={255}
             onChange={(event) => { setWebsiteDraft(event.target.value); setWebsiteError(null) }} />
-          {websiteError && <p role="alert" className="text-[12px] text-void dark:text-red-300">{websiteError}</p>}
+          <ErrorMessage message={websiteError} />
           <p className="text-[12px] leading-5 text-body">Hanya halaman di domain ini yang dihitung sebagai pemasangan.</p>
           <div className="flex flex-wrap gap-2">
             <SubmitButton type="submit" disabled={busy || !(websiteDraft ?? activeSite.origin).trim()}>{busy ? 'Menyimpan...' : 'Simpan domain'}</SubmitButton>
@@ -254,7 +256,7 @@ export default function EmbedSitesPanel() {
           <div className="min-w-0"><p className="text-[11px] text-body">Domain website</p><p className="break-all text-[13px] font-medium text-ink">{activeSite.origin}</p></div>
           <button type="button" onClick={() => setWebsiteDraft(activeSite.origin)} className="shrink-0 rounded text-[13px] font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:text-blue-300">Ubah</button>
         </div>}
-        {checkError && <p role="alert" className="mt-3 text-[12px] text-void dark:text-red-300">{checkError}</p>}
+        <ErrorMessage message={checkError} className="mt-3" />
         {activeSite.origin && <button type="button" onClick={() => void checkNow()} disabled={checking} className="doc-line mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] border px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50 dark:hover:bg-white/10"><RefreshCw size={16} aria-hidden="true" className={checking ? 'animate-spin' : ''} />{checking ? 'Memeriksa...' : 'Periksa sekarang'}</button>}
       </GlassPanel>
     })()}

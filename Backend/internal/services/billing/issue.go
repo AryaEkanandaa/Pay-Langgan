@@ -17,6 +17,8 @@ type charge struct {
 	Quantity int64  `db:"quantity"`
 	Cents    int64  `db:"cents"`
 	Cycle    string `db:"cycle"`
+	// LinkID is the subscription_coupons row of a discount (empty otherwise).
+	LinkID string `db:"link_id"`
 }
 
 // QuoteCharge and PriceQuote share invoice rounding and discount rules with checkout previews.
@@ -30,6 +32,8 @@ const maxInvoiceCents int64 = 999999999999 // NUMERIC(12,2)
 
 // priceCharges works in hundredths, avoiding floating-point discount rounding.
 // Discounts apply sequentially to the remaining balance in coupon ID order.
+// A percentage discount is rounded to whole rupiah (half up), so invoices of
+// whole-rupiah prices stay whole and checkout (whole rupiah only) accepts them.
 func priceCharges(charges []charge, cycle string) ([]int64, int64, error) {
 	subtotals := make([]int64, len(charges))
 	var total int64
@@ -52,7 +56,9 @@ func priceCharges(charges []charge, cycle string) ([]int64, int64, error) {
 				if c.Cents > 10000 {
 					return nil, 0, fmt.Errorf("percentage exceeds 100")
 				}
-				discount = total * c.Cents / 10000
+				// total is in hundredths of a rupiah and c.Cents in hundredths of a
+				// percent: total*c.Cents/1e6 is the discount in rupiah.
+				discount = (total*c.Cents + 500000) / 1000000 * 100
 			}
 			if discount > total {
 				discount = total
@@ -73,6 +79,30 @@ func IssueInvoice(tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscription
 }
 
 func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
+	return issueInvoice(ctx, tx, repo, subscriptionID, start, end, cycle, initial, true)
+}
+
+// IssueInvoiceWithoutEmail is IssueInvoiceContext without the automatic
+// invoice email. Orders placed by anonymous website visitors use it, so a
+// stranger's address is not mailed just because someone typed it in; the
+// email follows once the checkout is opened (QueueDeferredInvoiceEmail).
+func IssueInvoiceWithoutEmail(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial bool) (*models.Invoice, error) {
+	return issueInvoice(ctx, tx, repo, subscriptionID, start, end, cycle, initial, false)
+}
+
+// QueueDeferredInvoiceEmail queues the automatic email of an invoice issued
+// by IssueInvoiceWithoutEmail, once: an invoice that already has an email,
+// in whatever state, is left alone. The business's auto-send setting still
+// applies.
+func QueueDeferredInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string) error {
+	var exists bool
+	if err := tx.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1)`, invoiceID); err != nil || exists {
+		return err
+	}
+	return queueInvoiceEmail(ctx, tx, invoiceID, false)
+}
+
+func issueInvoice(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRepository, subscriptionID string, start, end time.Time, cycle string, initial, email bool) (*models.Invoice, error) {
 	if !end.After(start) {
 		return nil, fmt.Errorf("invalid invoice period")
 	}
@@ -83,19 +113,22 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
   JOIN customers c ON c.id = s.customer_id WHERE s.id = $1
  ), charges AS (
   SELECT 0 AS position, p.created_at AS created, p.id AS ordering, 'plan' AS kind, p.name, 1::bigint AS quantity,
-   (p.price*100)::bigint AS cents, p.billing_cycle AS cycle
+   (p.price*100)::bigint AS cents, p.billing_cycle AS cycle, '' AS link_id
   FROM owner o JOIN plans p ON p.id = o.plan_id
   UNION ALL
-  SELECT 1, a.created_at, a.id, 'add_on', a.name, sa.quantity::bigint, (a.price*100)::bigint, a.billing_cycle
+  SELECT 1, a.created_at, a.id, 'add_on', a.name, sa.quantity::bigint, (a.price*100)::bigint, a.billing_cycle, ''
   FROM owner o JOIN subscription_add_ons sa ON sa.subscription_id = o.id JOIN add_ons a ON a.id = sa.add_on_id
   UNION ALL
-  SELECT 2, c.created_at, c.id, c.discount_type, 'Coupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, ''
+  SELECT 2, c.created_at, c.id, c.discount_type, 'Coupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, '', sc.id::text
   FROM owner o JOIN subscription_coupons sc ON sc.subscription_id = o.id
   JOIN coupons c ON c.id = sc.coupon_id AND c.business_id = o.business_id
   WHERE ($3 OR sc.applied_at <= $2)
    AND (sc.expired_at IS NULL OR sc.expired_at > $2)
    AND (c.expires_at IS NULL OR c.expires_at > $2)
- ) SELECT kind, name, quantity, cents, cycle FROM charges ORDER BY position, created, ordering`, subscriptionID, start, initial)
+   -- Duration: discounted invoices left on this subscription, or this very
+   -- period already took one (issued again).
+   AND (sc.remaining_cycles IS NULL OR sc.remaining_cycles > 0 OR sc.last_period_start = $2)
+ ) SELECT kind, name, quantity, cents, cycle, link_id FROM charges ORDER BY position, created, ordering`, subscriptionID, start, initial)
 	if err != nil {
 		return nil, fmt.Errorf("load invoice snapshot: %w", err)
 	}
@@ -116,6 +149,9 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
 	if err := repo.CreateContext(ctx, tx, invoice); err != nil {
 		return nil, err
 	}
+	if err := useDiscountCycles(ctx, tx, charges, start); err != nil {
+		return nil, err
+	}
 	for i, c := range charges {
 		kind := c.Kind
 		unit := c.Cents
@@ -130,11 +166,11 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
 		}
 	}
 	if total == 0 {
-		if err := tx.QueryRowContext(ctx, `UPDATE invoices SET paid_at = NOW() WHERE id = $1 RETURNING paid_at`, invoice.ID).Scan(&invoice.PaidAt); err != nil {
+		if err := tx.QueryRowContext(ctx, `UPDATE invoices SET paid_at = (NOW() AT TIME ZONE 'UTC') WHERE id = $1 RETURNING paid_at`, invoice.ID).Scan(&invoice.PaidAt); err != nil {
 			return nil, err
 		}
 	}
-	if total > 0 {
+	if total > 0 && email {
 		if err := queueInvoiceEmail(ctx, tx, invoice.ID, false); err != nil {
 			return nil, fmt.Errorf("queue invoice email: %w", err)
 		}
@@ -148,4 +184,23 @@ func IssueInvoiceContext(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.Inv
 		}
 	}
 	return invoice, nil
+}
+
+// useDiscountCycles takes one discounted invoice from each coupon on this
+// invoice, in the issuing transaction. A period that already took one (the
+// same period issued again) takes nothing more; forever coupons only record
+// the period.
+func useDiscountCycles(ctx context.Context, tx *sqlx.Tx, charges []charge, periodStart time.Time) error {
+	for _, c := range charges {
+		if c.LinkID == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE subscription_coupons SET
+ remaining_cycles = CASE WHEN remaining_cycles IS NULL OR last_period_start IS NOT DISTINCT FROM $2 THEN remaining_cycles ELSE remaining_cycles - 1 END,
+ last_period_start = $2
+ WHERE id = $1`, c.LinkID, periodStart); err != nil {
+			return fmt.Errorf("use coupon duration: %w", err)
+		}
+	}
+	return nil
 }

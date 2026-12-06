@@ -32,6 +32,24 @@ func Record(ctx context.Context, tx sqlx.ExecerContext, entry models.AuditLog) e
 	return nil
 }
 
+// RecordPlatform writes one Super Admin action with the caller's transaction.
+// Empty IDs become NULL.
+func RecordPlatform(ctx context.Context, tx sqlx.ExecerContext, entry models.PlatformAuditLog) error {
+	if entry.OldValue == nil {
+		entry.OldValue = make(models.JSONMap)
+	}
+	if entry.NewValue == nil {
+		entry.NewValue = make(models.JSONMap)
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO platform_audit_logs (actor_id, business_id, action, entity_type, entity_id, old_value, new_value)
+		VALUES (NULLIF($1,'')::uuid, NULLIF($2,'')::uuid, $3, $4, NULLIF($5,''), $6, $7)`,
+		entry.ActorID, entry.BusinessID, entry.Action, entry.EntityType, entry.EntityID, entry.OldValue, entry.NewValue)
+	if err != nil {
+		return fmt.Errorf("create platform audit log: %w", err)
+	}
+	return nil
+}
+
 // Entry builds an audit entry; empty strings become NULL.
 func Entry(businessID, userID, action, entityType, entityID string, oldValue, newValue models.JSONMap) models.AuditLog {
 	entry := models.AuditLog{BusinessID: businessID, Action: action, EntityType: entityType, OldValue: oldValue, NewValue: newValue}

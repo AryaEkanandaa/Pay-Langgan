@@ -16,13 +16,18 @@ run:
 worker:
 	$(GO) run ./cmd/worker
 
+# Single-job shortcuts (same binary as `worker`, one job only).
 .PHONY: payment-worker
 payment-worker:
-	$(GO) run ./cmd/payments
+	$(GO) run ./cmd/worker -jobs=payments
 
 .PHONY: platform-worker
 platform-worker:
-	$(GO) run ./cmd/platform-worker
+	$(GO) run ./cmd/worker -jobs=platform
+
+.PHONY: email-worker
+email-worker:
+	$(GO) run ./cmd/worker -jobs=email
 
 migrate-up:
 	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(DB_DSN)" up
@@ -40,6 +45,8 @@ tidy:
 	$(GO) mod tidy
 	$(GO) mod verify
 
+# payments, platform-worker, billing and email-worker are deprecated wrappers
+# around worker, kept for one release.
 build:
 	$(GO) build -o bin/api ./cmd/api
 	$(GO) build -o bin/worker ./cmd/worker

@@ -5,7 +5,6 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"golang.org/x/time/rate"
-	"net"
 	"net/http"
 	"pay-langgan/internal/services/billing"
 	"pay-langgan/internal/services/payment"
@@ -24,11 +23,7 @@ type Handler struct {
 
 func (h *Handler) RateLimit() echo.MiddlewareFunc {
 	return middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{Rate: rate.Limit(1.0 / 3), Burst: 20, ExpiresIn: 5 * time.Minute}), IdentifierExtractor: func(c echo.Context) (string, error) {
-		host, _, e := net.SplitHostPort(c.Request().RemoteAddr)
-		if e != nil {
-			return c.Request().RemoteAddr, nil
-		}
-		return host, nil
+		return utils.ClientIP(c.Request()), nil
 	}, DenyHandler: func(c echo.Context, _ string, _ error) error {
 		return c.JSON(429, map[string]interface{}{"success": false, "message": "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi."})
 	}})

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
+import { buttonClass } from '../ui/buttonStyles'
 
 interface Props {
   children: ReactNode
@@ -53,7 +54,7 @@ class ErrorBoundary extends Component<Props, State> {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white"
+          className={buttonClass()}
         >
           Muat ulang
         </button>

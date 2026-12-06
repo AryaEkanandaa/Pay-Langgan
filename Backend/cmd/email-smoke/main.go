@@ -6,11 +6,13 @@ import (
 	"log"
 	"net/mail"
 	"os"
+	"time"
+
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/services/billing"
+	"pay-langgan/internal/services/delivery"
 	"pay-langgan/internal/services/mailer"
-	"time"
 )
 
 // Sends one clearly marked sample to an explicitly supplied test address.
@@ -41,13 +43,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
 	defer cancel()
-	subject, html, _, err := billing.RenderReactInvoicePreview(ctx, cfg, invoice, "PayLanggan", recipient, settings)
+	rendered, err := billing.RenderInvoiceEmail(ctx, cfg, billing.KindInvoiceIssued, invoice, "PayLanggan", recipient, settings, "https://paylanggan.example/invoice-contoh", billing.InvoiceRenderOptions{})
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err = mailer.Send(ctx, cfg, recipient, "", subject, html, "email-template-smoke-"+now.Format("20060102150405")); err != nil {
+	err = mailer.Send(ctx, cfg, mailer.Message{
+		To: recipient, Subject: rendered.Subject, HTML: rendered.HTML, Text: rendered.Text,
+		MessageID: "email-template-smoke-" + now.Format("20060102150405"), FromName: delivery.SenderName(cfg, "PayLanggan Uji"),
+	})
+	if err != nil {
 		log.Fatal(err)
 	}
 	log.Print("Email uji diterima oleh server SMTP")
