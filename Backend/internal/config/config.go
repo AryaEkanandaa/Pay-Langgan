@@ -71,6 +71,16 @@ type Config struct {
 	MidtransTrialAuthAmount int
 
 	PaymentCredentialEncryptionKey string
+	// PaymentCredentialKeyVersion numbers the current key (1-255); it is
+	// stored with every sealed value. PaymentCredentialPreviousKeys lists
+	// earlier keys ("version:base64key,...") kept to open values they sealed
+	// until Backend/.tmp/vault-rekey-migration has sealed them again.
+	PaymentCredentialKeyVersion   int
+	PaymentCredentialPreviousKeys string
+	// SuperAdminTOTP is "required" (default): a Super Admin without an
+	// enrolled authenticator cannot sign in. "optional" lets them sign in
+	// with a password only (not allowed in production).
+	SuperAdminTOTP string
 
 	XenditSecretKey     string
 	XenditCallbackToken string
@@ -147,6 +157,9 @@ func Load() *Config {
 		MidtransMock:                   getBool("MIDTRANS_MOCK", true),
 		MidtransTrialAuthAmount:        strictInt("MIDTRANS_TRIAL_AUTH_AMOUNT", DefaultMidtransTrialAuthAmount),
 		PaymentCredentialEncryptionKey: getEnv("PAYMENT_CREDENTIAL_ENCRYPTION_KEY", ""),
+		PaymentCredentialKeyVersion:    strictInt("PAYMENT_CREDENTIAL_KEY_VERSION", 1),
+		PaymentCredentialPreviousKeys:  getEnv("PAYMENT_CREDENTIAL_PREVIOUS_KEYS", ""),
+		SuperAdminTOTP:                 getEnv("SUPER_ADMIN_TOTP", "required"),
 
 		XenditSecretKey:     getEnv("XENDIT_SECRET_KEY", ""),
 		XenditCallbackToken: getEnv("XENDIT_CALLBACK_TOKEN", ""),

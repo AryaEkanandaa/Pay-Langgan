@@ -12,6 +12,7 @@ import (
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/audit"
+	"pay-langgan/internal/secretvault"
 	"pay-langgan/internal/utils"
 )
 
@@ -38,7 +39,7 @@ type BusinessGatewaySummary struct {
 
 type BusinessGatewayService struct {
 	db          *database.DB
-	vault       *credentialVault
+	vault       *secretvault.Vault
 	webhookBase string
 	verify      CredentialVerifier
 }
@@ -49,8 +50,9 @@ type BusinessGatewayRuntime struct {
 	Config     BusinessGatewayInput
 }
 
-func NewBusinessGatewayService(db *database.DB, encryptionKey, webhookBase string) *BusinessGatewayService {
-	vault, _ := newCredentialVault(encryptionKey)
+// NewBusinessGatewayService stores gateway credentials sealed by vault, bound
+// to their business. A nil vault means credentials cannot be saved or used.
+func NewBusinessGatewayService(db *database.DB, vault *secretvault.Vault, webhookBase string) *BusinessGatewayService {
 	return &BusinessGatewayService{db: db, vault: vault, webhookBase: strings.TrimRight(webhookBase, "/"), verify: verifyWithProvider}
 }
 
@@ -97,7 +99,7 @@ func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, in
 	if err != nil {
 		return nil, err
 	}
-	ciphertext, err := s.vault.seal(plain)
+	ciphertext, err := s.vault.Seal(secretvault.PaymentGateway, businessID, plain)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +202,7 @@ func (s *BusinessGatewayService) Get(ctx context.Context, businessID string) (*B
 			return nil, err
 		}
 		if s.vault != nil {
-			plain, err := s.vault.open(encrypted)
+			plain, _, err := s.vault.Open(secretvault.PaymentGateway, businessID, encrypted)
 			if err == nil {
 				var secrets BusinessGatewayInput
 				if json.Unmarshal(plain, &secrets) == nil {
@@ -274,9 +276,9 @@ func (s *BusinessGatewayService) load(ctx context.Context, where string, value s
 		}
 		return nil, fmt.Errorf("load business payment gateway: %w", err)
 	}
-	plain, err := s.vault.open(encrypted)
+	plain, _, err := s.vault.Open(secretvault.PaymentGateway, runtime.BusinessID, encrypted)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decrypt business payment gateway credentials: %w", err)
 	}
 	if err := json.Unmarshal(plain, &runtime.Config); err != nil {
 		return nil, fmt.Errorf("decode business payment gateway credentials: %w", err)

@@ -3,6 +3,7 @@ package platformbilling
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/lib/pq"
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
+	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -112,6 +114,16 @@ INSERT INTO users(id,business_id,name,email,password,role) VALUES ('00000000-000
 	ctx := context.Background()
 	if _, err := svc.Start(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2", "00000000-0000-4000-8000-000000000001", false); err == nil {
 		t.Fatal("checkout without consent accepted")
+	}
+	// A deactivated admin cannot start a checkout with a token issued earlier.
+	if _, err := db.Exec(`UPDATE users SET deactivated_at=NOW() WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Start(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2", "00000000-0000-4000-8000-000000000001", true); !errors.Is(err, utils.ErrUnauthorized) {
+		t.Fatalf("deactivated admin started a checkout: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE users SET deactivated_at=NULL WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil {
+		t.Fatal(err)
 	}
 	checkout, err := svc.Start(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2", "00000000-0000-4000-8000-000000000001", true)
 	if err != nil {

@@ -25,7 +25,7 @@ func TestBusinessGatewayGuardPostgres(t *testing.T) {
 	)
 	db := paymentTestDB(t)
 	ctx := context.Background()
-	gateways := paymentsvc.NewBusinessGatewayService(db, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "https://api.example.invalid")
+	gateways := paymentsvc.NewBusinessGatewayService(db, testVault(t), "https://api.example.invalid")
 	check := paymentsvc.CredentialsVerified
 	gateways.SetCredentialVerifier(func(context.Context, paymentsvc.BusinessGatewayInput) paymentsvc.CredentialCheck { return check })
 	xendit := paymentsvc.BusinessGatewayInput{Provider: "xendit", Environment: "sandbox", XenditSecretKey: "xnd_development_one", XenditCallbackToken: "callback-one"}

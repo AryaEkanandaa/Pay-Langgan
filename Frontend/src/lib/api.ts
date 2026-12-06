@@ -184,6 +184,8 @@ export interface BusinessDTO {
 export interface LoginPayload {
   email: string
   password: string
+  /** Authenticator app code; the API asks for it (HTTP 428) for a Super Admin. */
+  totp_code?: string
 }
 
 export interface LoginResult {

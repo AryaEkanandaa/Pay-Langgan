@@ -62,7 +62,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	checkout.SetBusinessGatewayResolver(service.NewBusinessGatewayService(db, cfg.PaymentCredentialEncryptionKey, cfg.APIPublicURL))
+	checkout.SetBusinessGatewayResolver(service.NewBusinessGatewayService(db, cfg.SecretVaultOrNil(), cfg.APIPublicURL))
 	checkout.SetMidtransTrialAuthAmount(cfg.MidtransTrialAuthAmountOrDefault())
 	checkout.EnableAutopay(cfg.AutopayEnabled)
 	if *once || *retryEvent != "" || *recoverCheckout != "" || *recoverAutopay != "" {

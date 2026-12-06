@@ -7,7 +7,7 @@ import (
 
 func validProductionConfig() *Config {
 	return &Config{
-		AppEnv: "production", JWTSecret: strings.Repeat("x", 40), PaymentCredentialEncryptionKey: "key",
+		AppEnv: "production", JWTSecret: strings.Repeat("x", 40), PaymentCredentialEncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", PaymentCredentialKeyVersion: 1,
 		RLSTenantDBUser: "u", RLSTenantDBPassword: "p", RLSIdentityDBUser: "u", RLSIdentityDBPassword: "p",
 		RLSResolverDBUser: "u", RLSResolverDBPassword: "p", RLSWorkerDBUser: "u", RLSWorkerDBPassword: "p",
 		RLSPlatformDBUser: "u", RLSPlatformDBPassword: "p",
@@ -103,5 +103,32 @@ func TestValidateMidtransTrialAuthAmount(t *testing.T) {
 	t.Setenv("MIDTRANS_TRIAL_AUTH_AMOUNT", "10rb")
 	if Load().MidtransTrialAuthAmount != invalidSetting {
 		t.Fatal("unreadable amount not reported")
+	}
+}
+
+func TestValidateSecretVaultAndSuperAdminTOTP(t *testing.T) {
+	cfg := validProductionConfig()
+	cfg.PaymentCredentialEncryptionKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	cfg.PaymentCredentialKeyVersion = 1
+	if _, err := cfg.Validate(); err != nil || cfg.SecretVaultOrNil() == nil || !cfg.SuperAdminTOTPRequired() {
+		t.Fatalf("valid config refused: %v", err)
+	}
+	for name, change := range map[string]func(*Config){
+		"short key":     func(c *Config) { c.PaymentCredentialEncryptionKey = "c2hvcnQ=" },
+		"version 0":     func(c *Config) { c.PaymentCredentialKeyVersion = 0 },
+		"bad previous":  func(c *Config) { c.PaymentCredentialPreviousKeys = "nonsense" },
+		"optional totp": func(c *Config) { c.SuperAdminTOTP = "optional" },
+		"unknown totp":  func(c *Config) { c.SuperAdminTOTP = "maybe" },
+	} {
+		bad := *cfg
+		change(&bad)
+		if _, err := bad.Validate(); err == nil {
+			t.Errorf("%s accepted in production", name)
+		}
+	}
+	optional := *cfg
+	optional.SuperAdminTOTP = "optional"
+	if optional.SuperAdminTOTPRequired() {
+		t.Fatal("optional not honoured")
 	}
 }

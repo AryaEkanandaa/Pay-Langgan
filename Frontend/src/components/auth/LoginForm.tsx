@@ -13,6 +13,8 @@ export default function LoginForm() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [totpCode, setTotpCode] = useState('')
+  const [needsTotp, setNeedsTotp] = useState(false)
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [notice] = useState(() => {
@@ -32,11 +34,18 @@ export default function LoginForm() {
     setIsSubmitting(true)
 
     try {
-      const result = await login({ email, password })
+      const result = await login({ email, password, ...(needsTotp ? { totp_code: totpCode } : {}) })
       setAuth(result, rememberMe)
       navigate('/dashboard')
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Terjadi kesalahan, coba lagi.')
+      if (err instanceof ApiError && err.status === 428) {
+        // Super Admin: the password was right, the authenticator code is next.
+        setNeedsTotp(true)
+        setError(null)
+      } else {
+        if (needsTotp) setTotpCode('')
+        setError(err instanceof ApiError ? err.message : 'Terjadi kesalahan, coba lagi.')
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -70,6 +79,23 @@ export default function LoginForm() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
+        {needsTotp && (
+          <Input
+            id="login_totp"
+            label="Kode autentikator"
+            variant="dark"
+            placeholder="123456"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9 ]{6,7}"
+            maxLength={7}
+            required
+            autoFocus
+            value={totpCode}
+            onChange={(event) => setTotpCode(event.target.value.replace(/[^0-9 ]/g, ''))}
+          />
+        )}
+        {needsTotp && <p className="text-[13px] text-neutral/60">Masukkan kode 6 digit dari aplikasi autentikator Super Admin.</p>}
 
         <div className="flex items-center justify-between text-[13px]">
           <label className="flex items-center gap-2 text-neutral/70">

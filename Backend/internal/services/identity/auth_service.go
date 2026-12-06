@@ -13,6 +13,7 @@ import (
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/identity"
+	"pay-langgan/internal/secretvault"
 	"pay-langgan/internal/services/ratelimit"
 	"pay-langgan/internal/utils"
 )
@@ -93,13 +94,16 @@ func checkDummyPassword(password string) {
 type AuthService struct {
 	authRepo *identity.AuthRepository
 	cfg      *config.Config
+	// vault opens Super Admin TOTP secrets; nil when no key is configured.
+	vault *secretvault.Vault
 }
 
 func NewAuthService(authRepo *identity.AuthRepository, cfg *config.Config) *AuthService {
-	return &AuthService{
-		authRepo: authRepo,
-		cfg:      cfg,
+	service := &AuthService{authRepo: authRepo, cfg: cfg}
+	if cfg != nil {
+		service.vault = cfg.SecretVaultOrNil()
 	}
+	return service
 }
 
 func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, error) {
@@ -228,6 +232,13 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 		}
 	} else if user.Role != string(models.RoleSuperAdmin) {
 		return nil, utils.ErrUnauthorized
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		err = s.checkSuperAdminTOTP(ctx, user, req.TOTPCode)
+		cancel()
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	businessID := ""

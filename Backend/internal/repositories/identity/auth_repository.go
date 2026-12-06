@@ -11,6 +11,7 @@ import (
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/services/ratelimit"
+	"pay-langgan/internal/utils"
 )
 
 type AuthRepository struct {
@@ -22,7 +23,8 @@ func NewAuthRepository(db *database.DB) *AuthRepository {
 }
 
 func (r *AuthRepository) FindUserByEmail(email string) (*models.User, error) {
-	query := `SELECT id, business_id, name, email, password, role, created_at, updated_at, password_version, deactivated_at
+	query := `SELECT id, business_id, name, email, password, role, created_at, updated_at, password_version, deactivated_at,
+		totp_secret, totp_enabled_at
 		FROM users WHERE email = $1`
 
 	var user models.User
@@ -34,6 +36,35 @@ func (r *AuthRepository) FindUserByEmail(email string) (*models.User, error) {
 		return nil, fmt.Errorf("find user by email: %w", err)
 	}
 	return &user, nil
+}
+
+// UseTOTPStep records the time step of a TOTP code used to sign in. It
+// returns false when that step (or a later one) was used already: a code
+// is accepted once.
+func (r *AuthRepository) UseTOTPStep(ctx context.Context, userID string, step int64) (bool, error) {
+	result, err := r.db.ExecContext(ctx, `UPDATE users SET totp_last_step=$2
+		WHERE id=$1 AND totp_enabled_at IS NOT NULL AND (totp_last_step IS NULL OR totp_last_step < $2)`, userID, step)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+// EnrollTOTP stores (or replaces) an active Super Admin's sealed TOTP secret.
+// step is the step of the code that confirmed it, so that code cannot be
+// used to sign in.
+func (r *AuthRepository) EnrollTOTP(ctx context.Context, userID string, sealed []byte, step int64) error {
+	result, err := r.db.ExecContext(ctx, `UPDATE users SET totp_secret=$2, totp_enabled_at=NOW(), totp_last_step=$3,
+		updated_at=(NOW() AT TIME ZONE 'UTC')
+		WHERE id=$1 AND role='super_admin' AND deactivated_at IS NULL`, userID, sealed, step)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n != 1 {
+		return utils.ErrNotFound
+	}
+	return nil
 }
 
 func (r *AuthRepository) FindBusinessByID(id string) (*models.Business, error) {

@@ -101,7 +101,7 @@ func TestAuditActivityPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gateways := paymentsvc.NewBusinessGatewayService(db, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "https://api.example.invalid")
+	gateways := paymentsvc.NewBusinessGatewayService(db, testVault(t), "https://api.example.invalid")
 	gateways.SetCredentialVerifier(func(context.Context, paymentsvc.BusinessGatewayInput) paymentsvc.CredentialCheck {
 		return paymentsvc.CredentialsUnchecked
 	})

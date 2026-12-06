@@ -88,8 +88,13 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		switch {
 		case errors.Is(err, utils.ErrBadRequest):
 			return utils.BadRequest(c, err.Error())
-		case errors.Is(err, identity.ErrAccessRevoked), errors.Is(err, identity.ErrBusinessSuspended):
+		case errors.Is(err, identity.ErrAccessRevoked), errors.Is(err, identity.ErrBusinessSuspended), errors.Is(err, identity.ErrTOTPNotEnrolled):
 			return utils.Forbidden(c, err.Error())
+		case errors.Is(err, identity.ErrTOTPRequired):
+			// 428 tells the login page to ask for the authenticator code.
+			return utils.Error(c, http.StatusPreconditionRequired, err.Error())
+		case errors.Is(err, identity.ErrTOTPInvalid):
+			return utils.Unauthorized(c, err.Error())
 		case errors.Is(err, utils.ErrUnauthorized):
 			return utils.Unauthorized(c, "invalid email or password")
 		default:

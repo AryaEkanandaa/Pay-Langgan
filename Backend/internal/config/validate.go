@@ -27,6 +27,8 @@ func (c *Config) Validate() (warnings []string, err error) {
 	}
 	if strings.TrimSpace(c.PaymentCredentialEncryptionKey) == "" {
 		problems = append(problems, "PAYMENT_CREDENTIAL_ENCRYPTION_KEY is empty, so gateway credentials cannot be saved")
+	} else if _, vaultErr := c.SecretVault(); vaultErr != nil {
+		problems = append(problems, "PAYMENT_CREDENTIAL_ENCRYPTION_KEY, PAYMENT_CREDENTIAL_KEY_VERSION or PAYMENT_CREDENTIAL_PREVIOUS_KEYS: "+vaultErr.Error())
 	}
 	rls := map[string]string{
 		"RLS_TENANT_DB_USER": c.RLSTenantDBUser, "RLS_TENANT_DB_PASSWORD": c.RLSTenantDBPassword,
@@ -54,6 +56,13 @@ func (c *Config) Validate() (warnings []string, err error) {
 		}
 	}
 	problems = append(problems, c.TenantPools.problems()...)
+	switch c.SuperAdminTOTP {
+	case "", "required":
+	case "optional":
+		problems = append(problems, "SUPER_ADMIN_TOTP=optional: Super Admins can sign in without an authenticator code; set SUPER_ADMIN_TOTP=required")
+	default:
+		problems = append(problems, "SUPER_ADMIN_TOTP must be required or optional")
+	}
 	if !midtransTrialAuthAmountValid(c.MidtransTrialAuthAmount) {
 		problems = append(problems, fmt.Sprintf("MIDTRANS_TRIAL_AUTH_AMOUNT must be a whole number of rupiah between %d and %d", minMidtransTrialAuthAmount, maxMidtransTrialAuthAmount))
 	}

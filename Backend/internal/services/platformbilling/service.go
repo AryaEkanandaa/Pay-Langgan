@@ -219,7 +219,10 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 		Name  string `db:"name"`
 		Email string `db:"email"`
 	}
-	if err := s.db.GetContext(ctx, &payer, `SELECT name,email FROM users WHERE id=$1 AND business_id=$2 AND role='admin'`, userID, businessID); err != nil {
+	// A deactivated admin keeps a token until it expires or is checked, so
+	// this is checked here too, as is a deleted business.
+	if err := s.db.GetContext(ctx, &payer, `SELECT u.name,u.email FROM users u JOIN businesses b ON b.id=u.business_id
+ WHERE u.id=$1 AND u.business_id=$2 AND u.role='admin' AND u.deactivated_at IS NULL AND NOT b.deleted`, userID, businessID); err != nil {
 		return nil, fmt.Errorf("%w: business admin not found", utils.ErrUnauthorized)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)

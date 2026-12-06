@@ -251,6 +251,25 @@ func TestPlatformAdminPostgres(t *testing.T) {
 		if _, err = svc.Reactivate(ctx, bizOne, superOne); !errors.Is(err, ErrNotSuspended) {
 			t.Fatalf("reactivate twice: %v", err)
 		}
+		// A deleted business, or a deactivated user, has no session left.
+		if _, err = owner.Exec(`UPDATE businesses SET deleted=TRUE WHERE id=$1`, bizOne); err != nil {
+			t.Fatal(err)
+		}
+		if err = auth.VerifySession(ctx, adminOne, version); !errors.Is(err, utils.ErrUnauthorized) {
+			t.Fatalf("session of a deleted business: %v", err)
+		}
+		if _, err = owner.Exec(`UPDATE businesses SET deleted=FALSE WHERE id=$1`, bizOne); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = owner.Exec(`UPDATE users SET deactivated_at=NOW() WHERE id=$1`, adminOne); err != nil {
+			t.Fatal(err)
+		}
+		if err = auth.VerifySession(ctx, adminOne, version); !errors.Is(err, utils.ErrUnauthorized) {
+			t.Fatalf("session of a deactivated user: %v", err)
+		}
+		if _, err = owner.Exec(`UPDATE users SET deactivated_at=NULL WHERE id=$1`, adminOne); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	t.Run("mark paid, resolve and extend", func(t *testing.T) {
