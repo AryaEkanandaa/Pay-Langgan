@@ -1,9 +1,9 @@
 // Worker runs the background jobs in one process:
 //
-//	worker [-jobs=renewal,email,payments,platform] [-once] [-at=RFC3339] [-max-conns=N]
+//	worker [-jobs=renewal,email,payments,platform,retention] [-once] [-at=RFC3339] [-max-conns=N]
 //	worker recover-payment -retry-event=ID | -recover-checkout=ID [-session-id=..] | -recover-autopay=ID -request-id=..
 //
-// Each of renewal, payments and platform runs on one replica at a time
+// Each of renewal, payments, platform and retention runs on one replica at a time
 // (PostgreSQL advisory lock), so -jobs can be split over several services.
 package main
 

@@ -21,9 +21,10 @@ type Factory interface {
 // The email job takes its own lock for queueing reminders only; its queues are
 // claimed with SKIP LOCKED and run on every replica.
 var lockKeys = map[string]int64{
-	JobRenewal:  worker.LockRenewal,
-	JobPayments: worker.LockPayments,
-	JobPlatform: worker.LockPlatformBilling,
+	JobRenewal:   worker.LockRenewal,
+	JobPayments:  worker.LockPayments,
+	JobPlatform:  worker.LockPlatformBilling,
+	JobRetention: worker.LockRetention,
 }
 
 // Jobs builds the selected jobs, each wrapped in its advisory lock.

@@ -22,6 +22,7 @@ const (
 	LockPayments        = lockNamespace | 2
 	LockPlatformBilling = lockNamespace | 3
 	LockEmailReminders  = lockNamespace | 4
+	LockRetention       = lockNamespace | 5
 )
 
 // ErrLocked reports that a run was skipped because another process (another

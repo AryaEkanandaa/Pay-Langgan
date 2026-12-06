@@ -68,7 +68,7 @@ func TestExclusiveSkipsWhileAnotherRunHoldsTheLock(t *testing.T) {
 
 func TestLockKeysAreDistinct(t *testing.T) {
 	seen := map[int64]bool{}
-	for _, key := range []int64{LockRenewal, LockPayments, LockPlatformBilling, LockEmailReminders} {
+	for _, key := range []int64{LockRenewal, LockPayments, LockPlatformBilling, LockEmailReminders, LockRetention} {
 		if seen[key] || key>>32 != lockNamespace>>32 {
 			t.Fatalf("lock key %x reused or outside the namespace", key)
 		}

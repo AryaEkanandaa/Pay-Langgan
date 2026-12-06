@@ -12,10 +12,11 @@ import (
 
 func testDefaults() Defaults {
 	return Defaults{MaxOpenConns: 10, Settings: map[string]Settings{
-		JobRenewal:  {Interval: time.Minute, Timeout: 30 * time.Second, Limit: 100},
-		JobEmail:    {Interval: 5 * time.Second, Timeout: 4 * time.Minute, Limit: 20},
-		JobPayments: {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
-		JobPlatform: {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
+		JobRenewal:   {Interval: time.Minute, Timeout: 30 * time.Second, Limit: 100},
+		JobEmail:     {Interval: 5 * time.Second, Timeout: 4 * time.Minute, Limit: 20},
+		JobPayments:  {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
+		JobPlatform:  {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
+		JobRetention: {Interval: 24 * time.Hour, Timeout: 30 * time.Minute, Limit: 500},
 	}}
 }
 
@@ -29,7 +30,9 @@ func TestParseJobs(t *testing.T) {
 		{in: "all", want: AllJobs},
 		{in: "platform, email", want: []string{JobEmail, JobPlatform}},
 		{in: "renewal", want: []string{JobRenewal}},
-		{in: "payments,renewal,platform,email", want: AllJobs},
+		{in: "payments,renewal,platform,email", want: []string{JobRenewal, JobEmail, JobPayments, JobPlatform}},
+		{in: "retention", want: []string{JobRetention}},
+		{in: "retention,payments,renewal,platform,email", want: AllJobs},
 		{in: "emails", err: "unknown job"},
 		{in: "email,", err: "unknown job"},
 		{in: "email,email", err: "listed twice"},
@@ -90,7 +93,7 @@ func TestParseRejectsInvalidCombinations(t *testing.T) {
 		"limit too large on email":     {"-jobs=email", "-limit=101"},
 		"limit too large":              {"-jobs=payments", "-limit=1001"},
 		"negative interval":            {"-jobs=payments", "-interval=-1s"},
-		"pool too small for all jobs":  {"-max-conns=7"},
+		"pool too small for all jobs":  {"-max-conns=9"},
 		"pool too large":               {"-max-conns=101"},
 		"unknown job":                  {"-jobs=billing"},
 		"positional argument":          {"-jobs=email", "extra"},

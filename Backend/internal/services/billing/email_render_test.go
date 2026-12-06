@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,5 +120,28 @@ func TestRenderTrialEmails(t *testing.T) {
 	}
 	if trial := renderer.Last(t).Props["trial"].(map[string]any); trial["billingCycle"] != "monthly" {
 		t.Fatalf("unknown cycle must fall back to monthly: %#v", trial)
+	}
+}
+
+func TestRenderOverdueReminderUsesOverdueText(t *testing.T) {
+	renderer := emailrendertest.New(t)
+	cfg := &config.Config{EmailRendererURL: renderer.URL}
+	// A custom reminder text is written for before the due date.
+	raw := json.RawMessage(`{"emails":{"invoice_due":{"subject":"Segera bayar {{invoice_number}}","message":"Invoice akan jatuh tempo {{due_date}}"}}}`)
+	link := "https://paylanggan.example/invoice/1"
+	if _, err := RenderInvoiceEmail(context.Background(), cfg, KindInvoiceDue, sampleInvoice(), "Kelana", "a@example.com", raw, link, InvoiceRenderOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if call := renderer.Last(t); call.Props["subjectOverride"] != "Segera bayar INV-1" {
+		t.Fatalf("custom reminder before the due date: %#v", call.Props["subjectOverride"])
+	}
+	if _, err := RenderInvoiceEmail(context.Background(), cfg, KindInvoiceDue, sampleInvoice(), "Kelana", "a@example.com", raw, link, InvoiceRenderOptions{Overdue: true}); err != nil {
+		t.Fatal(err)
+	}
+	call := renderer.Last(t)
+	message, _ := call.Props["messageOverride"].(string)
+	if call.Props["subjectOverride"] != "Invoice INV-1 sudah jatuh tempo - Kelana" || !strings.Contains(message, "sudah jatuh tempo pada 22/10/2026") ||
+		strings.Contains(message, "akan jatuh tempo") || !strings.Contains(message, "Rp 218.500") {
+		t.Fatalf("overdue reminder: %#v / %q", call.Props["subjectOverride"], message)
 	}
 }

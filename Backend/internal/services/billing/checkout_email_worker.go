@@ -36,7 +36,7 @@ func reminderEvent(event string) bool {
 	return event == "trial_ending" || event == "invoice_due"
 }
 
-// RunCheckoutEmailBatch sends up to 20 due receipts, payment failure notices,
+// RunCheckoutEmailBatch sends up to cfg.EmailBatchLimit() due receipts, payment failure notices,
 // trial emails and reminders.
 func (s *InvoiceService) RunCheckoutEmailBatch(ctx context.Context, cfg *config.Config) (EmailBatchResult, error) {
 	var result EmailBatchResult
@@ -167,7 +167,8 @@ func (s *InvoiceService) renderCheckoutEmail(ctx context.Context, cfg *config.Co
 	link := job.link
 	switch job.Event {
 	case "invoice_due":
-		return RenderInvoiceEmail(ctx, cfg, KindInvoiceDue, inv, job.Business, job.Recipient, prepared, link, InvoiceRenderOptions{})
+		overdue := inv.DueDate != nil && !inv.DueDate.After(time.Now())
+		return RenderInvoiceEmail(ctx, cfg, KindInvoiceDue, inv, job.Business, job.Recipient, prepared, link, InvoiceRenderOptions{Overdue: overdue})
 	case "payment_failed":
 		var snapshot struct {
 			FailureCode string `json:"failure_code"`

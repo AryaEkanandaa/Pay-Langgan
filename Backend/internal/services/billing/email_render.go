@@ -184,6 +184,11 @@ const (
 const (
 	invoiceDueSubject = "Pengingat invoice {{invoice_number}} - {{business_name}}"
 	invoiceDueMessage = "Halo {{customer_name}}, invoice {{invoice_number}} sebesar {{total}} akan jatuh tempo pada {{due_date}}. Silakan lihat rincian dan lanjutkan pembayaran melalui tautan di bawah. Jika Anda baru menyelesaikan pembayaran, tunggu konfirmasi pembayaran dari PayLanggan."
+	// A reminder sent after the due date (within the grace period) always
+	// uses this text: a business's custom reminder text is written for
+	// before the due date ("akan jatuh tempo").
+	invoiceOverdueSubject = "Invoice {{invoice_number}} sudah jatuh tempo - {{business_name}}"
+	invoiceOverdueMessage = "Halo {{customer_name}}, invoice {{invoice_number}} sebesar {{total}} sudah jatuh tempo pada {{due_date}} dan pembayarannya belum kami terima. Silakan lihat rincian dan lakukan pembayaran melalui tautan di bawah. Jika Anda baru menyelesaikan pembayaran, abaikan email ini dan tunggu konfirmasi pembayaran dari PayLanggan."
 )
 
 // InvoiceRenderOptions carries per-kind extras.
@@ -192,6 +197,9 @@ type InvoiceRenderOptions struct {
 	// PublicActions renders the public invoice page (pay and download
 	// buttons) instead of an email call to action.
 	PublicActions map[string]string
+	// Overdue renders an invoice reminder for an invoice already past its
+	// due date (KindInvoiceDue only).
+	Overdue bool
 }
 
 // RenderInvoiceEmail renders an invoice-based email through the React
@@ -214,6 +222,9 @@ func RenderInvoiceEmail(ctx context.Context, cfg *config.Config, kind string, in
 	case KindInvoiceDue:
 		template = KindInvoiceIssued
 		c := a.copyFor(CopyInvoiceDue)
+		if opts.Overdue {
+			c = EmailCopy{Subject: invoiceOverdueSubject, Message: invoiceOverdueMessage}
+		}
 		if c.Subject == "" {
 			c.Subject = invoiceDueSubject
 		}

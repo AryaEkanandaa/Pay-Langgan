@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
@@ -17,6 +18,7 @@ import (
 	"pay-langgan/internal/services/payment"
 	"pay-langgan/internal/services/platformbilling"
 	"pay-langgan/internal/services/portal"
+	"pay-langgan/internal/services/retention"
 	"pay-langgan/internal/worker"
 	provider "pay-langgan/pkg/payment"
 )
@@ -60,6 +62,7 @@ func (s *services) Job(name string, settings Settings, opts Options) (worker.Job
 			Locker:   s.db,
 			Interval: settings.Interval,
 			Timeout:  settings.Timeout,
+			Logger:   s.logger,
 		}
 		return queues.Job(), nil
 	case JobPayments:
@@ -93,6 +96,8 @@ func (s *services) Job(name string, settings Settings, opts Options) (worker.Job
 			job = failOnCount(job, "failures")
 		}
 		return job, nil
+	case JobRetention:
+		return RetentionJob(retention.NewService(s.db), settings, time.Now)
 	}
 	return worker.Job{}, fmt.Errorf("unknown job %q", name)
 }
@@ -152,6 +157,25 @@ func PlatformJob(runner PlatformRunner, settings Settings) (worker.Job, error) {
 			return attrs, worker.ErrIdle
 		}
 		return attrs, nil
+	}}, nil
+}
+
+// RetentionRunner is the retention pass (see package retention).
+type RetentionRunner interface {
+	Run(ctx context.Context, now time.Time, batch int) (retention.Result, error)
+}
+
+// RetentionJob deletes old data once per interval (a day by default). It
+// also runs right after the worker starts; every step is idempotent.
+func RetentionJob(runner RetentionRunner, settings Settings, now func() time.Time) (worker.Job, error) {
+	if runner == nil || now == nil || settings.Interval <= 0 || settings.Timeout <= 0 || settings.Limit < 1 || settings.Limit > 10000 {
+		return worker.Job{}, fmt.Errorf("retention job requires a runner, clock, positive interval/timeout and limit 1..10000")
+	}
+	return worker.Job{Name: JobRetention, Interval: settings.Interval, Timeout: settings.Timeout, Jitter: true, Run: func(ctx context.Context) ([]any, error) {
+		result, err := runner.Run(ctx, now(), settings.Limit)
+		attrs := []any{"html_cleared", result.HTMLCleared, "deliveries_deleted", result.DeliveriesDeleted,
+			"webhook_logs_deleted", result.WebhookLogsDeleted, "webhook_events_deleted", result.WebhookEventsDeleted}
+		return attrs, err
 	}}, nil
 }
 

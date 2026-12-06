@@ -44,7 +44,7 @@ export const emailCopyKinds: ReadonlyArray<{ kind: EmailCopyKind; label: string;
     defaults: { subject: 'Invoice {{total}} - {{invoice_number}} - {{business_name}}', message: 'Invoice {{invoice_number}} sudah tersedia. Periksa rincian dan selesaikan pembayaran sebelum jatuh tempo.' },
   },
   {
-    kind: 'invoice_due', label: 'Pengingat jatuh tempo', note: 'Dikirim sebelum invoice jatuh tempo bila pengingat email aktif. Pelanggan bisa berhenti menerimanya.',
+    kind: 'invoice_due', label: 'Pengingat jatuh tempo', note: 'Dikirim dalam 24 jam sebelum invoice jatuh tempo bila pengingat email aktif. Bila terlambat, dikirim paling lambat 6 jam setelah jatuh tempo dengan teks bawaan "sudah jatuh tempo". Pelanggan bisa berhenti menerimanya.',
     defaults: { subject: 'Pengingat invoice {{invoice_number}} - {{business_name}}', message: 'Halo {{customer_name}}, invoice {{invoice_number}} sebesar {{total}} akan jatuh tempo pada {{due_date}}. Silakan lihat rincian dan lanjutkan pembayaran melalui tautan di bawah.' },
   },
   {

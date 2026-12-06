@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"pay-langgan/internal/services/platformbilling"
+	"pay-langgan/internal/services/retention"
 	"pay-langgan/internal/worker"
 )
 
@@ -107,7 +108,7 @@ func TestExecuteWrapsSchedulingJobsInTheirLocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	// email takes its own lock for reminders only, inside the job.
-	want := []int64{worker.LockRenewal, worker.LockPayments, worker.LockPlatformBilling}
+	want := []int64{worker.LockRenewal, worker.LockPayments, worker.LockPlatformBilling, worker.LockRetention}
 	if !reflect.DeepEqual(locker.asked, want) {
 		t.Fatalf("locks asked = %x, want %x", locker.asked, want)
 	}
@@ -273,5 +274,39 @@ func TestRecoverPaymentSubcommand(t *testing.T) {
 		if _, err := ParseRecovery(args, fs); err == nil {
 			t.Errorf("expected an error for %v", args)
 		}
+	}
+}
+
+type retentionStub struct {
+	at    time.Time
+	batch int
+	err   error
+}
+
+func (r *retentionStub) Run(_ context.Context, now time.Time, batch int) (retention.Result, error) {
+	r.at, r.batch = now, batch
+	return retention.Result{HTMLCleared: 3, WebhookEventsDeleted: 1}, r.err
+}
+
+func TestRetentionJob(t *testing.T) {
+	stub := &retentionStub{}
+	clock := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	job, err := RetentionJob(stub, Settings{Interval: 24 * time.Hour, Timeout: 30 * time.Minute, Limit: 250}, func() time.Time { return clock })
+	if err != nil || job.Name != JobRetention || job.Interval != 24*time.Hour || job.Timeout != 30*time.Minute {
+		t.Fatalf("job = %+v %v", job, err)
+	}
+	attrs, err := job.Run(context.Background())
+	if err != nil || !stub.at.Equal(clock) || stub.batch != 250 {
+		t.Fatalf("run: %v at=%v batch=%d", err, stub.at, stub.batch)
+	}
+	if !reflect.DeepEqual(attrs, []any{"html_cleared", int64(3), "deliveries_deleted", int64(0), "webhook_logs_deleted", int64(0), "webhook_events_deleted", int64(1)}) {
+		t.Fatalf("attrs = %v", attrs)
+	}
+	stub.err = errors.New("statement timeout")
+	if _, err := job.Run(context.Background()); err == nil {
+		t.Fatal("errors must reach the loop")
+	}
+	if _, err := RetentionJob(stub, Settings{Interval: time.Hour, Timeout: time.Minute, Limit: 0}, time.Now); err == nil {
+		t.Fatal("limit 0 must be rejected")
 	}
 }

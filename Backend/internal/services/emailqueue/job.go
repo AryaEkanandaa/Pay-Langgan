@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -32,6 +33,9 @@ type Queues struct {
 	// pass over all queues; zero keeps the defaults below.
 	Interval time.Duration
 	Timeout  time.Duration
+	// Logger, when set, receives a line for every reminder pass that queued
+	// reminders and a warning when invoice reminders were missed.
+	Logger *slog.Logger
 }
 
 const (
@@ -41,6 +45,9 @@ const (
 	// not aborted by it (the mailer finishes the conversation) and every
 	// claimed job keeps its own lease, so a timeout never causes a resend.
 	runTimeout = 4 * time.Minute
+	// missedLookback bounds how far back the first reminder pass counts
+	// missed invoice reminders.
+	missedLookback = 24 * time.Hour
 )
 
 // Job returns the "email" worker job. Reminders are queued at most once a
@@ -59,7 +66,9 @@ func (q Queues) Job() worker.Job {
 		timeout = q.Timeout
 	}
 	var mu sync.Mutex
-	var lastReminders time.Time
+	// lastReminders is when reminders were last due here; lastQueued is the
+	// end of the last pass that ran (missed reminders are counted from it).
+	var lastReminders, lastQueued time.Time
 	return worker.Job{Name: "email", Interval: interval, Timeout: timeout, Quiet: true, Jitter: true,
 		Run: func(ctx context.Context) ([]any, error) {
 			if q.Config.EmailDeliveryMode == "disabled" {
@@ -73,7 +82,27 @@ func (q Queues) Job() worker.Job {
 			}
 			mu.Unlock()
 			if due {
-				queue := func(ctx context.Context) error { return q.Invoices.QueueDueReminders(ctx, now()) }
+				queue := func(ctx context.Context) error {
+					at := now()
+					mu.Lock()
+					since := lastQueued
+					mu.Unlock()
+					// The first pass of a process also counts reminders missed
+					// while no worker ran (up to a day back; a restart within
+					// that day may count some of them again).
+					if since.IsZero() {
+						since = at.Add(-missedLookback)
+					}
+					result, err := q.Invoices.QueueReminders(ctx, at, since)
+					if err != nil {
+						return err
+					}
+					mu.Lock()
+					lastQueued = at
+					mu.Unlock()
+					q.logReminders(result)
+					return nil
+				}
 				var err error
 				if q.Locker != nil {
 					err = worker.WithLock(ctx, q.Locker, worker.LockEmailReminders, queue)
@@ -111,4 +140,17 @@ func (q Queues) Job() worker.Job {
 			}
 			return attrs, nil
 		}}
+}
+
+func (q Queues) logReminders(result billing.ReminderResult) {
+	if q.Logger == nil {
+		return
+	}
+	if result.Trials > 0 || result.Invoices > 0 {
+		q.Logger.Info("email_reminders_queued", "trial_ending", result.Trials, "invoice_due", result.Invoices, "invoice_overdue", result.Overdue)
+	}
+	if result.Missed > 0 {
+		q.Logger.Warn("invoice_reminders_missed", "count", result.Missed,
+			"note", "invoice reminder window closed without a reminder (worker not running or reminders queued too late)")
+	}
 }

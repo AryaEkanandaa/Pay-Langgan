@@ -25,10 +25,11 @@ func DefaultsFrom(w config.Worker) Defaults {
 		return Settings{Interval: j.Interval, Timeout: j.Timeout, Limit: j.Limit}
 	}
 	return Defaults{MaxOpenConns: w.MaxOpenConns, Settings: map[string]Settings{
-		JobRenewal:  settings(w.Renewal),
-		JobEmail:    settings(w.Email),
-		JobPayments: settings(w.Payments),
-		JobPlatform: settings(w.Platform),
+		JobRenewal:   settings(w.Renewal),
+		JobEmail:     settings(w.Email),
+		JobPayments:  settings(w.Payments),
+		JobPlatform:  settings(w.Platform),
+		JobRetention: settings(w.Retention),
 	}}
 }
 

@@ -17,15 +17,17 @@ const (
 	JobEmail    = "email"
 	JobPayments = "payments"
 	JobPlatform = "platform"
+	// JobRetention deletes old email bodies, deliveries and webhook rows.
+	JobRetention = "retention"
 )
 
 // AllJobs lists every job in the order a one-off run executes them: invoices
 // are created before emails are sent.
-var AllJobs = []string{JobRenewal, JobEmail, JobPayments, JobPlatform}
+var AllJobs = []string{JobRenewal, JobEmail, JobPayments, JobPlatform, JobRetention}
 
 // maxLimit is the largest batch limit each job accepts (as in config.Worker;
 // for email it is per queue and pass).
-var maxLimit = map[string]int{JobRenewal: 10000, JobEmail: 100, JobPayments: 1000, JobPlatform: 1000}
+var maxLimit = map[string]int{JobRenewal: 10000, JobEmail: 100, JobPayments: 1000, JobPlatform: 1000, JobRetention: 10000}
 
 // ParseJobs turns a comma-separated -jobs value into job names in canonical
 // order. An empty value or "all" selects every job; unknown or repeated names

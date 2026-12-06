@@ -12,7 +12,7 @@ func clearWorkerEnv(t *testing.T) {
 	for _, key := range []string{"WORKER_DB_MAX_OPEN_CONNS", "BILLING_INTERVAL", "BILLING_BATCH_TIMEOUT", "BILLING_BATCH_LIMIT"} {
 		t.Setenv(key, "")
 	}
-	for _, job := range []string{"RENEWAL", "EMAIL", "PAYMENTS", "PLATFORM"} {
+	for _, job := range []string{"RENEWAL", "EMAIL", "PAYMENTS", "PLATFORM", "RETENTION"} {
 		for _, field := range []string{"INTERVAL", "TIMEOUT", "LIMIT"} {
 			t.Setenv("WORKER_"+job+"_"+field, "")
 		}
@@ -26,7 +26,8 @@ func TestWorkerDefaults(t *testing.T) {
 		t.Fatalf("defaults must be valid: %v %v", w.problems(), w.warnings())
 	}
 	if w.Effective().MaxOpenConns != 10 || w.Renewal != DefaultWorker.Renewal || w.Email != DefaultWorker.Email ||
-		w.Payments != DefaultWorker.Payments || w.Platform != DefaultWorker.Platform {
+		w.Payments != DefaultWorker.Payments || w.Platform != DefaultWorker.Platform ||
+		w.Retention != (WorkerJob{Interval: 24 * time.Hour, Timeout: 30 * time.Minute, Limit: 500}) {
 		t.Fatalf("unexpected defaults: %+v", w)
 	}
 }
@@ -40,12 +41,15 @@ func TestWorkerReadsEveryJob(t *testing.T) {
 	t.Setenv("WORKER_EMAIL_LIMIT", "50")
 	t.Setenv("WORKER_PAYMENTS_TIMEOUT", "5m")
 	t.Setenv("WORKER_PLATFORM_LIMIT", "200")
+	t.Setenv("WORKER_RETENTION_INTERVAL", "12h")
+	t.Setenv("WORKER_RETENTION_LIMIT", "1000")
 	w := loadWorker()
 	if p := w.problems(); len(p) != 0 {
 		t.Fatal(p)
 	}
 	if w.MaxOpenConns != 16 || w.Renewal.Interval != 2*time.Minute || w.Renewal.Limit != 500 || w.Renewal.Timeout != 30*time.Second ||
-		w.Email.Interval != 10*time.Second || w.Email.Limit != 50 || w.Payments.Timeout != 5*time.Minute || w.Platform.Limit != 200 {
+		w.Email.Interval != 10*time.Second || w.Email.Limit != 50 || w.Payments.Timeout != 5*time.Minute || w.Platform.Limit != 200 ||
+		w.Retention.Interval != 12*time.Hour || w.Retention.Limit != 1000 {
 		t.Fatalf("settings not read: %+v", w)
 	}
 	if (&Config{Worker: w}).EmailBatchLimit() != 50 {
@@ -67,6 +71,8 @@ func TestWorkerInvalidValuesAreReportedAndReplaced(t *testing.T) {
 		{"WORKER_PLATFORM_TIMEOUT", "2h", "WORKER_PLATFORM_TIMEOUT"},
 		{"WORKER_PLATFORM_LIMIT", "abc", "WORKER_PLATFORM_LIMIT"},
 		{"BILLING_BATCH_LIMIT", "0", "WORKER_RENEWAL_LIMIT"},
+		{"WORKER_RETENTION_INTERVAL", "30s", "WORKER_RETENTION_INTERVAL"},
+		{"WORKER_RETENTION_LIMIT", "10001", "WORKER_RETENTION_LIMIT"},
 	} {
 		t.Run(tt.key+"="+tt.value, func(t *testing.T) {
 			clearWorkerEnv(t)

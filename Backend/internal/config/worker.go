@@ -18,7 +18,7 @@ type WorkerJob struct {
 
 // Worker holds the settings of cmd/worker, read from WORKER_<JOB>_INTERVAL,
 // WORKER_<JOB>_TIMEOUT and WORKER_<JOB>_LIMIT (JOB = RENEWAL, EMAIL,
-// PAYMENTS, PLATFORM) and WORKER_DB_MAX_OPEN_CONNS. Invalid values are kept
+// PAYMENTS, PLATFORM, RETENTION) and WORKER_DB_MAX_OPEN_CONNS. Invalid values are kept
 // as invalidSetting so ValidateWorker can report them; use Effective.
 type Worker struct {
 	MaxOpenConns int
@@ -26,6 +26,8 @@ type Worker struct {
 	Email        WorkerJob
 	Payments     WorkerJob
 	Platform     WorkerJob
+	// Retention deletes old data once a day; Limit is the batch size.
+	Retention WorkerJob
 	// legacyBilling lists the BILLING_* variables that were used because the
 	// matching WORKER_RENEWAL_* variable is unset.
 	legacyBilling []string
@@ -38,6 +40,7 @@ var DefaultWorker = Worker{
 	Email:        WorkerJob{Interval: 5 * time.Second, Timeout: 4 * time.Minute, Limit: 20},
 	Payments:     WorkerJob{Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
 	Platform:     WorkerJob{Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
+	Retention:    WorkerJob{Interval: 24 * time.Hour, Timeout: 30 * time.Minute, Limit: 500},
 }
 
 // workerJobBounds are the accepted ranges of each job's settings.
@@ -52,6 +55,7 @@ var workerJobBounds = []struct {
 	{"EMAIL", func(w *Worker) *WorkerJob { return &w.Email }, 100, time.Second},
 	{"PAYMENTS", func(w *Worker) *WorkerJob { return &w.Payments }, 1000, 5 * time.Second},
 	{"PLATFORM", func(w *Worker) *WorkerJob { return &w.Platform }, 1000, 5 * time.Second},
+	{"RETENTION", func(w *Worker) *WorkerJob { return &w.Retention }, 10000, time.Minute},
 }
 
 // maxWorkerTimeout keeps a hung run from blocking a job for hours.

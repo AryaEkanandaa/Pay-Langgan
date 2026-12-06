@@ -102,12 +102,17 @@ func (s *InvoiceService) CustomerEmailPreview(ctx context.Context, business, sou
 		return "", "", err
 	}
 	var subject, body sql.NullString
-	err = s.db.QueryRowContext(ctx, `SELECT rendered_subject,rendered_html FROM `+table+` WHERE id=$1 AND business_id=$2`, id, business).Scan(&subject, &body)
+	var sent bool
+	err = s.db.QueryRowContext(ctx, `SELECT rendered_subject,rendered_html,sent_at IS NOT NULL FROM `+table+` WHERE id=$1 AND business_id=$2`, id, business).Scan(&subject, &body, &sent)
 	if err == sql.ErrNoRows {
 		return "", "", utils.ErrNotFound
 	}
 	if err != nil {
 		return "", "", err
+	}
+	if !body.Valid && sent {
+		// The retention job clears sent bodies after 90 days.
+		return "", "", fmt.Errorf("%w: isi email ini tidak lagi tersimpan; isi email yang sudah dikirim dihapus otomatis setelah 90 hari", utils.ErrConflict)
 	}
 	if !body.Valid {
 		return "", "", fmt.Errorf("%w: preview tersedia setelah email diproses", utils.ErrConflict)
