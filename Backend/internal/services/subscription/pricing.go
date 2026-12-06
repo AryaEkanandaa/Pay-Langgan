@@ -84,11 +84,8 @@ func (s *SubscriptionPricingService) CalculatePreview(businessID string, req mod
 		if coup == nil {
 			return nil, fmt.Errorf("coupon not found")
 		}
-		if coup.ExpiresAt != nil && coup.ExpiresAt.Before(time.Now()) {
-			return nil, fmt.Errorf("coupon has expired")
-		}
-		if coup.MaxUsage != nil && coup.UsedCount >= *coup.MaxUsage {
-			return nil, fmt.Errorf("coupon usage limit exceeded")
+		if err := coup.Usable(time.Now()); err != nil {
+			return nil, err
 		}
 
 		switch coup.DiscountType {

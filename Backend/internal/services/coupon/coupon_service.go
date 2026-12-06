@@ -1,6 +1,7 @@
 package coupon
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/repositories/coupon"
+	"pay-langgan/internal/repositories/pricing"
 	"pay-langgan/internal/utils"
 )
 
@@ -42,17 +44,29 @@ func (s *CouponService) GetByID(id string, businessID string) (*models.Coupon, e
 }
 
 func (s *CouponService) Create(businessID string, req models.CreateCouponRequest, actorID string) (*models.Coupon, error) {
+	c, _, err := s.create(businessID, req, false, actorID)
+	return c, err
+}
+
+// CreatePending creates a coupon that cannot be used until an admin approves
+// it, and files its approval request in the same transaction. Used when
+// sales creates a coupon.
+func (s *CouponService) CreatePending(businessID string, req models.CreateCouponRequest, actorID string) (*models.Coupon, *models.PricingApproval, error) {
+	return s.create(businessID, req, true, actorID)
+}
+
+func (s *CouponService) create(businessID string, req models.CreateCouponRequest, pending bool, actorID string) (*models.Coupon, *models.PricingApproval, error) {
 	req.Code = strings.TrimSpace(req.Code)
-	if err := validateCoupon(req.Code, req.DiscountType, req.DiscountValue, req.MaxUsage, req.ExpiresAt); err != nil {
-		return nil, err
+	if err := Validate(req.Code, req.DiscountType, req.DiscountValue, req.MaxUsage, req.ExpiresAt); err != nil {
+		return nil, nil, err
 	}
 
 	existing, err := s.couponRepo.FindByCode(businessID, req.Code)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if existing != nil {
-		return nil, utils.ErrConflict
+		return nil, nil, utils.ErrConflict
 	}
 
 	c := &models.Coupon{
@@ -64,14 +78,41 @@ func (s *CouponService) Create(businessID string, req models.CreateCouponRequest
 		ExpiresAt:     req.ExpiresAt,
 	}
 
-	err = s.couponRepo.Create(c, audit.Entry(businessID, actorID, "create_coupon", "coupon", "", nil, models.JSONMap{"code": c.Code}))
+	entries := []models.AuditLog{audit.Entry(businessID, actorID, "create_coupon", "coupon", "", nil, models.JSONMap{"code": c.Code})}
+	var approval *models.PricingApproval
+	var then func(q audit.Execer, id string) error
+	if pending {
+		c.ApprovalStatus = models.ApprovalPending
+		after, err := json.Marshal(c.PricingOf())
+		if err != nil {
+			return nil, nil, err
+		}
+		approval = &models.PricingApproval{
+			BusinessID: businessID,
+			EntityType: models.PricingEntityCoupon,
+			Change:     models.PricingChange{Kind: models.PricingChangeCreate, Label: c.Code, After: after},
+		}
+		if actorID != "" {
+			approval.RequestedBy = &actorID
+		}
+		then = func(q audit.Execer, id string) error {
+			approval.EntityID = &id
+			return pricing.Insert(q, approval)
+		}
+		entries = append(entries, audit.Entry(businessID, actorID, "request_pricing_change", "coupon", "", nil,
+			models.JSONMap{"kind": models.PricingChangeCreate, "label": c.Code, "after": c.PricingOf()}))
+	}
+	err = s.couponRepo.CreateThen(c, then, entries...)
 	if err != nil {
 		if errors.Is(err, coupon.ErrDuplicate) {
-			return nil, utils.ErrConflict
+			return nil, nil, utils.ErrConflict
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	return c, nil
+	if approval != nil {
+		approval.Status = models.ApprovalPending
+	}
+	return c, approval, nil
 }
 
 func (s *CouponService) Update(id string, businessID string, req models.UpdateCouponRequest, actorID string) (*models.Coupon, error) {
@@ -81,6 +122,9 @@ func (s *CouponService) Update(id string, businessID string, req models.UpdateCo
 	}
 	if c == nil {
 		return nil, utils.ErrNotFound
+	}
+	if c.ApprovalStatus == models.ApprovalRejected {
+		return nil, ErrRejected
 	}
 	before := c.Code
 
@@ -97,22 +141,12 @@ func (s *CouponService) Update(id string, businessID string, req models.UpdateCo
 		}
 		c.Code = req.Code
 	}
-	if req.DiscountType != "" {
-		if req.DiscountType != "percentage" && req.DiscountType != "fixed" {
-			return nil, utils.ErrBadRequest
-		}
-		c.DiscountType = req.DiscountType
+	next, err := NextPricing(c.PricingOf(), req)
+	if err != nil {
+		return nil, err
 	}
-	if req.DiscountValue > 0 {
-		c.DiscountValue = req.DiscountValue
-	}
-	if req.MaxUsage != nil {
-		c.MaxUsage = req.MaxUsage
-	}
-	if req.ExpiresAt != nil {
-		c.ExpiresAt = req.ExpiresAt
-	}
-	if err := validateCoupon(c.Code, c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt); err != nil {
+	c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt = next.DiscountType, next.DiscountValue, next.MaxUsage, next.ExpiresAt
+	if err := Validate(c.Code, c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt); err != nil {
 		return nil, err
 	}
 	if len(c.Code) > 50 || (c.MaxUsage != nil && *c.MaxUsage < c.UsedCount) {
@@ -141,7 +175,32 @@ func (s *CouponService) Delete(id string, businessID string, actorID string) err
 	return s.couponRepo.Delete(id, businessID, audit.Entry(businessID, actorID, "delete_coupon", "coupon", id, models.JSONMap{"code": c.Code}, nil))
 }
 
-func validateCoupon(code, discountType string, discountValue float64, maxUsage *int, expiresAt *time.Time) error {
+// ErrRejected means the coupon was rejected by an admin; it can only be deleted.
+var ErrRejected = errors.New("Kupon ini ditolak admin dan tidak bisa diubah. Hapus lalu buat kupon baru.")
+
+// NextPricing returns the discount after an update request: empty or zero
+// fields keep the current value.
+func NextPricing(cur models.CouponPricing, req models.UpdateCouponRequest) (models.CouponPricing, error) {
+	if req.DiscountType != "" {
+		if req.DiscountType != "percentage" && req.DiscountType != "fixed" {
+			return cur, utils.ErrBadRequest
+		}
+		cur.DiscountType = req.DiscountType
+	}
+	if req.DiscountValue > 0 {
+		cur.DiscountValue = req.DiscountValue
+	}
+	if req.MaxUsage != nil {
+		cur.MaxUsage = req.MaxUsage
+	}
+	if req.ExpiresAt != nil {
+		cur.ExpiresAt = req.ExpiresAt
+	}
+	return cur, nil
+}
+
+// Validate checks the fields of a coupon.
+func Validate(code, discountType string, discountValue float64, maxUsage *int, expiresAt *time.Time) error {
 	if code == "" {
 		return utils.ErrBadRequest
 	}

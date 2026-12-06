@@ -5,10 +5,10 @@ import { useConfirmAction } from '../../hooks/useConfirmAction'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import DataTable, { tableCell, tableRow } from '../../components/ui/DataTable'
 import EmptyState from '../../components/ui/EmptyState'
-import ErrorMessage from '../../components/ui/ErrorMessage'
+import ErrorMessage, { NoticeMessage } from '../../components/ui/ErrorMessage'
 import Pagination from '../../components/ui/Pagination'
 import SearchInput from '../../components/ui/SearchInput'
-import StatusStamp, { type StampTone } from '../../components/ui/StatusStamp'
+import StatusStamp from '../../components/ui/StatusStamp'
 import SubmitButton from '../../components/ui/SubmitButton'
 import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
@@ -22,19 +22,10 @@ import {
   type CouponPayload,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { couponHasPendingChange, couponStatus, pendingApprovalLabel, savedPricingNotice } from '../../lib/pricingApproval'
 import CouponFormModal from './CouponFormModal'
 
 const PAGE_SIZE = 10
-
-function couponStatus(coupon: Coupon): { label: string; tone: StampTone } {
-  if (coupon.expires_at && new Date(coupon.expires_at).getTime() < Date.now()) {
-    return { label: 'Kedaluwarsa', tone: 'void' }
-  }
-  if (coupon.max_usage !== null && coupon.used_count >= coupon.max_usage) {
-    return { label: 'Habis', tone: 'waiting' }
-  }
-  return { label: 'Aktif', tone: 'paid' }
-}
 
 export default function KuponPage() {
   const { auth } = useAuth()
@@ -48,6 +39,7 @@ export default function KuponPage() {
   const [error, setError] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const loadCoupons = useCallback(async () => {
     if (!token) return
@@ -89,11 +81,10 @@ export default function KuponPage() {
 
   async function handleSubmit(payload: CouponPayload) {
     if (!token) return
-    if (editingCoupon) {
-      await updateCoupon(token, editingCoupon.id, payload)
-    } else {
-      await createCoupon(token, payload)
-    }
+    const saved = editingCoupon
+      ? await updateCoupon(token, editingCoupon.id, payload)
+      : await createCoupon(token, payload)
+    setNotice(savedPricingNotice(saved))
     await loadCoupons()
   }
 
@@ -135,6 +126,7 @@ export default function KuponPage() {
       />
 
       <ErrorMessage message={error} className="mb-4" />
+      <NoticeMessage message={notice} className="mb-4" />
 
       <DataTable
         loading={isLoading}
@@ -164,9 +156,20 @@ export default function KuponPage() {
                   ? new Date(coupon.expires_at).toLocaleDateString('id-ID')
                   : 'Tidak ada'}
               </td>
-              <td className={tableCell}><StatusStamp tone={status.tone}>{status.label}</StatusStamp></td>
+              <td className={tableCell}>
+                <span className="flex flex-wrap gap-1.5">
+                  <StatusStamp tone={status.tone}>{status.label}</StatusStamp>
+                  {couponHasPendingChange(coupon) && (
+                    <span title="Perubahan diskon menunggu persetujuan admin; diskon lama tetap berlaku.">
+                      <StatusStamp tone="waiting">{pendingApprovalLabel}</StatusStamp>
+                    </span>
+                  )}
+                </span>
+              </td>
               <td className={`${tableCell} whitespace-nowrap text-right`}>
-                <TextButton onClick={() => openEditModal(coupon)} className="mr-3">Edit</TextButton>
+                {coupon.approval_status !== 'rejected' && (
+                  <TextButton onClick={() => openEditModal(coupon)} className="mr-3">Edit</TextButton>
+                )}
                 <TextButton tone="danger" onClick={() => handleDelete(coupon)}>Hapus</TextButton>
               </td>
             </tr>

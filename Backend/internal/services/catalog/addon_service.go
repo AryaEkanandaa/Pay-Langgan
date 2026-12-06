@@ -45,24 +45,36 @@ func (s *AddOnService) GetByID(id string, businessID string) (*models.AddOn, err
 }
 
 func (s *AddOnService) Create(businessID string, req models.CreateAddOnRequest, actorID string) (*models.AddOn, error) {
+	addOn, _, err := s.create(businessID, req, false, actorID)
+	return addOn, err
+}
+
+// CreatePending creates an add-on that cannot be sold until an admin
+// approves it, and files its approval request in the same transaction. Used
+// when sales creates an add-on.
+func (s *AddOnService) CreatePending(businessID string, req models.CreateAddOnRequest, actorID string) (*models.AddOn, *models.PricingApproval, error) {
+	return s.create(businessID, req, true, actorID)
+}
+
+func (s *AddOnService) create(businessID string, req models.CreateAddOnRequest, pending bool, actorID string) (*models.AddOn, *models.PricingApproval, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
 	}
 	if req.Price <= 0 {
-		return nil, utils.ErrBadRequest
+		return nil, nil, utils.ErrBadRequest
 	}
 	if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
-		return nil, utils.ErrBadRequest
+		return nil, nil, utils.ErrBadRequest
 	}
 	if len(req.Name) > 100 {
-		return nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
 	}
 	if req.Attachment == "" {
 		req.Attachment = models.AttachmentOptional
 	}
 	if !models.IsAttachment(req.Attachment) {
-		return nil, fmt.Errorf("%w: invalid attachment", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: invalid attachment", utils.ErrBadRequest)
 	}
 
 	// The add-on belongs to a service. A product, when given, decides the
@@ -71,30 +83,30 @@ func (s *AddOnService) Create(businessID string, req models.CreateAddOnRequest, 
 	serviceID := req.ServiceID
 	if req.ProductID != "" {
 		if !utils.IsID(req.ProductID) {
-			return nil, utils.ErrBadRequest
+			return nil, nil, utils.ErrBadRequest
 		}
 		product, err := s.productRepo.FindByIDAndBusinessID(req.ProductID, businessID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if product == nil {
-			return nil, utils.ErrNotFound
+			return nil, nil, utils.ErrNotFound
 		}
 		if serviceID != "" && serviceID != product.ServiceID {
-			return nil, fmt.Errorf("%w: product belongs to another service", utils.ErrBadRequest)
+			return nil, nil, fmt.Errorf("%w: product belongs to another service", utils.ErrBadRequest)
 		}
 		serviceID = product.ServiceID
 		attachments = append(attachments, models.AddOnAttachment{ProductID: product.ID, Attachment: req.Attachment})
 	}
 	if !utils.IsID(serviceID) {
-		return nil, fmt.Errorf("%w: service_id is required", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: service_id is required", utils.ErrBadRequest)
 	}
 	service, err := s.serviceRepo.FindByIDAndBusinessID(serviceID, businessID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if service == nil {
-		return nil, utils.ErrNotFound
+		return nil, nil, utils.ErrNotFound
 	}
 
 	addOn := &models.AddOn{
@@ -109,11 +121,22 @@ func (s *AddOnService) Create(businessID string, req models.CreateAddOnRequest, 
 	if req.VisibleInCheckout != nil {
 		addOn.VisibleInCheckout = *req.VisibleInCheckout
 	}
-	err = s.addOnRepo.Create(addOn, attachments, audit.Entry(businessID, actorID, "create_add_on", "add_on", "", nil, models.JSONMap{"name": addOn.Name}))
-	if err != nil {
-		return nil, err
+	entries := []models.AuditLog{audit.Entry(businessID, actorID, "create_add_on", "add_on", "", nil, models.JSONMap{"name": addOn.Name})}
+	var approval *models.PricingApproval
+	var then func(q audit.Execer, id string) error
+	if pending {
+		addOn.ApprovalStatus = models.ApprovalPending
+		approval, then, err = newItemRequest(businessID, models.PricingEntityAddOn, addOn.Name, addOn.PricingOf(), actorID)
+		if err != nil {
+			return nil, nil, err
+		}
+		entries = append(entries, audit.Entry(businessID, actorID, "request_pricing_change", "add_on", "", nil,
+			models.JSONMap{"kind": models.PricingChangeCreate, "label": addOn.Name, "after": addOn.PricingOf()}))
 	}
-	return addOn, nil
+	if err = s.addOnRepo.CreateThen(addOn, attachments, then, entries...); err != nil {
+		return nil, nil, err
+	}
+	return addOn, approval, nil
 }
 
 func (s *AddOnService) Update(id string, businessID string, req models.UpdateAddOnRequest, actorID string) (*models.AddOn, error) {
@@ -123,6 +146,9 @@ func (s *AddOnService) Update(id string, businessID string, req models.UpdateAdd
 	}
 	if addOn == nil {
 		return nil, utils.ErrNotFound
+	}
+	if addOn.ApprovalStatus == models.ApprovalRejected {
+		return nil, ErrRejected
 	}
 	before := addOn.Name
 

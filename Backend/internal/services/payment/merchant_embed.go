@@ -166,7 +166,7 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
  FROM merchant_embed_sites es JOIN businesses b ON b.id=es.business_id
  JOIN services sv ON sv.business_id=b.id JOIN products pr ON pr.service_id=sv.id JOIN plans p ON p.product_id=pr.id
  WHERE es.public_id=$1 AND es.revoked_at IS NULL AND b.status='active' AND b.deleted=FALSE AND pr.status='active'
- AND pr.archived_at IS NULL AND p.archived_at IS NULL
+ AND pr.archived_at IS NULL AND p.archived_at IS NULL AND p.approval_status='approved'
  AND (p.public_id=$2 OR p.id::text=$2) AND p.billing_cycle IN ('monthly','yearly')`, siteID, planID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, utils.ErrNotFound
@@ -203,7 +203,7 @@ func (s *MerchantIntegrationService) QuoteEmbedPlan(ctx context.Context, siteID,
 	}
 	preview.AddOns = []CheckoutAddOnOption{}
 	err = s.db.SelectContext(ctx, &preview.AddOns, `SELECT a.id,a.name,a.price,pa.attachment FROM product_add_ons pa JOIN add_ons a ON a.id=pa.add_on_id
- WHERE pa.product_id=$1 AND a.billing_cycle=$2 AND a.archived_at IS NULL AND (a.visible_in_checkout OR pa.attachment='mandatory')
+ WHERE pa.product_id=$1 AND a.billing_cycle=$2 AND a.archived_at IS NULL AND a.approval_status='approved' AND (a.visible_in_checkout OR pa.attachment='mandatory')
  ORDER BY CASE pa.attachment WHEN 'mandatory' THEN 0 WHEN 'recommended' THEN 1 ELSE 2 END, a.created_at, a.id`, owner.ProductID, preview.BillingCycle)
 	if err != nil {
 		return nil, err

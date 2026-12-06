@@ -34,7 +34,7 @@ type CheckoutAddOnOption struct {
 func withMandatoryAddOns(ctx context.Context, db sqlx.QueryerContext, productID, cycle string, options []CheckoutAddOn) ([]CheckoutAddOn, error) {
 	var ids []string
 	err := sqlx.SelectContext(ctx, db, &ids, `SELECT a.id FROM product_add_ons pa JOIN add_ons a ON a.id=pa.add_on_id
- WHERE pa.product_id=$1 AND pa.attachment='mandatory' AND a.billing_cycle=$2 AND a.archived_at IS NULL ORDER BY a.created_at, a.id`, productID, cycle)
+ WHERE pa.product_id=$1 AND pa.attachment='mandatory' AND a.billing_cycle=$2 AND a.archived_at IS NULL AND a.approval_status='approved' ORDER BY a.created_at, a.id`, productID, cycle)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ type checkoutCatalogPlan struct {
 }
 
 // ErrCouponUnavailable is the one answer for a coupon code that does not
-// exist, has expired or is used up, so public pages cannot tell which codes
+// exist, waits for admin approval, has expired or is used up, so public pages cannot tell which codes
 // a business has.
 var ErrCouponUnavailable = fmt.Errorf("%w: kode kupon tidak dapat digunakan", utils.ErrBadRequest)
 
@@ -101,7 +101,7 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		query := `SELECT a.id,a.name,a.price,pa.attachment FROM add_ons a JOIN product_add_ons pa ON pa.add_on_id=a.id
  JOIN products pr ON pr.id=pa.product_id JOIN services sv ON sv.id=pr.service_id
  WHERE a.id=$1 AND pa.product_id=$2 AND a.billing_cycle=$3 AND sv.business_id=$4 AND pr.status='active'
- AND pr.archived_at IS NULL AND a.archived_at IS NULL AND (a.visible_in_checkout OR pa.attachment='mandatory')`
+ AND pr.archived_at IS NULL AND a.archived_at IS NULL AND a.approval_status='approved' AND (a.visible_in_checkout OR pa.attachment='mandatory')`
 		if lock {
 			query += " FOR SHARE OF a"
 		}
@@ -129,7 +129,7 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 			Used    int        `db:"used_count"`
 			Expires *time.Time `db:"expires_at"`
 		}
-		query := `SELECT id,code,discount_type,discount_value,max_usage,used_count,expires_at FROM coupons WHERE business_id=$1 AND code=$2`
+		query := `SELECT id,code,discount_type,discount_value,max_usage,used_count,expires_at FROM coupons WHERE business_id=$1 AND code=$2 AND approval_status='approved'`
 		if lock {
 			query += " FOR UPDATE"
 		}

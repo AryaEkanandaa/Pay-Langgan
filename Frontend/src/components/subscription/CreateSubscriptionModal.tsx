@@ -16,7 +16,7 @@ import {
   type SubscriptionDetail,
   type SubscriptionPreview,
 } from '../../lib/api'
-import { addOnsForPlan, attachmentLabels } from '../../lib/catalog'
+import { addOnsForPlan, attachmentLabels, isSellable } from '../../lib/catalog'
 import { formatCurrency } from '../../lib/format'
 import StatusStamp from '../ui/StatusStamp'
 import ErrorMessage from '../ui/ErrorMessage'
@@ -60,8 +60,9 @@ export default function CreateSubscriptionModal({ open, token, onClose, onCreate
   }, [open, token])
 
   const searchCustomers = useCallback(async (query: string) => (await listCustomers(token, { limit: 8, search: query || undefined })).items, [token])
-  // Archived plans keep their subscriptions but cannot start new ones.
-  const searchPlans = useCallback(async (query: string) => (await listPlans(token, { limit: 20, search: query || undefined })).items.filter((item) => !item.archived_at).slice(0, 8), [token])
+  // Archived plans keep their subscriptions but cannot start new ones; plans
+  // waiting for (or refused) admin approval cannot be used at all.
+  const searchPlans = useCallback(async (query: string) => (await listPlans(token, { limit: 20, search: query || undefined })).items.filter(isSellable).slice(0, 8), [token])
 
   // Add-ons attached to the plan's product; mandatory ones are always included (at least 1).
   const availableAddOns = useMemo(() => addOnsForPlan(addOns, plan), [addOns, plan])

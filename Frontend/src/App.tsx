@@ -15,6 +15,7 @@ const PelangganPage = lazyPage(() => import('./pages/dashboard/PelangganPage'))
 const LanggananPage = lazyPage(() => import('./pages/dashboard/LanggananPage'))
 const KatalogPage = lazyPage(() => import('./pages/dashboard/KatalogPage'))
 const KuponPage = lazyPage(() => import('./pages/dashboard/KuponPage'))
+const PersetujuanHargaPage = lazyPage(() => import('./pages/dashboard/PersetujuanHargaPage'))
 const PengaturanPage = lazyPage(() => import('./pages/dashboard/PengaturanPage'))
 const PlatformAdminPage = lazyPage(() => import('./pages/dashboard/PlatformAdminPage'))
 const PlatformBusinessesPage = lazyPage(() => import('./pages/platform/PlatformBusinessesPage'))
@@ -76,6 +77,7 @@ function App() {
             <Route path="langganan" element={page(<LanggananPage />)} />
             <Route path="katalog" element={page(<KatalogPage />)} />
             <Route path="kupon" element={page(<KuponPage />)} />
+            <Route path="persetujuan-harga" element={page(<PersetujuanHargaPage />)} />
           </Route>
           <Route element={<RequireRole roles={['admin', 'sales', 'finance']} fallback="/dashboard" />}>
             <Route path="invoices" element={page(<InvoicePage />)} />

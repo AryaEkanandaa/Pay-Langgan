@@ -24,6 +24,7 @@ var Actions = map[string]bool{
 	"archive_product": true, "restore_product": true, "archive_plan": true, "restore_plan": true,
 	"archive_add_on": true, "restore_add_on": true, "attach_add_on": true, "detach_add_on": true,
 	"create_coupon": true, "update_coupon": true, "delete_coupon": true,
+	"request_pricing_change": true, "approve_pricing_change": true, "reject_pricing_change": true,
 	"change_user_role": true, "deactivate_user": true,
 	"update_payment_gateway": true, "delete_payment_gateway": true,
 	"resume_platform_auto_renew": true, "cancel_platform_auto_renew": true,

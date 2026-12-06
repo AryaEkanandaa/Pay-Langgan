@@ -3,9 +3,11 @@ package catalog
 import (
 	"errors"
 
+	pricinghttp "pay-langgan/internal/handlers/pricing"
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/services/catalog"
+	pricingsvc "pay-langgan/internal/services/pricing"
 	"pay-langgan/internal/utils"
 
 	"github.com/labstack/echo/v4"
@@ -13,6 +15,8 @@ import (
 
 type PlanHandler struct {
 	planService *catalog.PlanService
+	// Approvals routes sales users' price changes to an admin.
+	Approvals *pricingsvc.ApprovalService
 }
 
 func NewPlanHandler(planService *catalog.PlanService) *PlanHandler {
@@ -59,6 +63,14 @@ func (h *PlanHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
+	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
+		plan, approval, err := h.Approvals.CreatePlan(businessID, req, middlewares.GetUserID(c))
+		if err != nil {
+			return pricinghttp.RespondError(c, err, "product not found", "failed to create plan")
+		}
+		return pricinghttp.RespondSaved(c, true, "Plan created successfully", plan, approval)
+	}
+
 	plan, err := h.planService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
@@ -85,8 +97,19 @@ func (h *PlanHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
+	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
+		plan, approval, err := h.Approvals.UpdatePlan(id, businessID, req, middlewares.GetUserID(c))
+		if err != nil {
+			return pricinghttp.RespondError(c, err, "plan not found", "failed to update plan")
+		}
+		return pricinghttp.RespondSaved(c, false, "Plan updated successfully", plan, approval)
+	}
+
 	plan, err := h.planService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
+		if errors.Is(err, catalog.ErrRejected) {
+			return utils.Conflict(c, err.Error())
+		}
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "plan not found")
 		}

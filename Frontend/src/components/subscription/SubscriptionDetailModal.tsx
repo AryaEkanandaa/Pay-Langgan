@@ -28,6 +28,7 @@ import {
   type SubscriptionDetail,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { isSellable } from '../../lib/catalog'
 import { providerLabel } from '../../lib/paymentLabels'
 import { paymentStamp, subscriptionStamp } from '../../lib/statusStamps'
 import ErrorMessage from '../ui/ErrorMessage'
@@ -133,7 +134,7 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
   const availableAddOns = useMemo(() => {
     if (!detail?.plan) return []
     const attached = new Set((detail.add_ons ?? []).map((item) => item.add_on_id))
-    return addOns.filter((addOn) => !addOn.archived_at && addOn.billing_cycle === detail.plan?.billing_cycle && addOn.attachments.some((link) => link.product_id === detail.product?.id) && !attached.has(addOn.id))
+    return addOns.filter((addOn) => isSellable(addOn) && addOn.billing_cycle === detail.plan?.billing_cycle && addOn.attachments.some((link) => link.product_id === detail.product?.id) && !attached.has(addOn.id))
   }, [addOns, detail])
 
   const editable = canEdit && detail !== null && detail.status !== 'cancelled'

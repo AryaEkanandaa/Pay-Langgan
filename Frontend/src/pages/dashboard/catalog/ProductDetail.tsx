@@ -38,7 +38,9 @@ import AttachAddOnModal from './AttachAddOnModal'
 import PlanFormModal from './PlanFormModal'
 import ProductFormModal from './ProductFormModal'
 import { attachmentTone, dashedButton, iconButton, perCycle } from './catalogStyles'
-import ErrorMessage from '../../../components/ui/ErrorMessage'
+import ErrorMessage, { NoticeMessage } from '../../../components/ui/ErrorMessage'
+import { savedPricingNotice } from '../../../lib/pricingApproval'
+import CatalogApprovalBadge from '../../../components/dashboard/CatalogApprovalBadge'
 import { textButtonClass } from '../../../components/ui/buttonStyles'
 
 const dangerIcon = `${iconButton} hover:text-void dark:hover:text-red-300`
@@ -86,6 +88,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
   const [attaching, setAttaching] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [pricingNotice, setPricingNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const removal = useConfirmAction<Removal>()
 
@@ -203,6 +206,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
       )}
 
       <ErrorMessage message={message} className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 dark:border-red-400/30 dark:bg-red-400/10" />
+      <NoticeMessage message={pricingNotice} />
 
       <Section title="Harga" hint="Setiap plan adalah satu pilihan harga. Pelanggan berlangganan ke salah satunya.">
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -216,7 +220,10 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="min-w-0 truncate text-[14px] font-semibold text-ink">{plan.name}</p>
-                  {archived && <StatusStamp tone="muted">Diarsipkan</StatusStamp>}
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                    <CatalogApprovalBadge item={plan} />
+                    {archived && <StatusStamp tone="muted">Diarsipkan</StatusStamp>}
+                  </span>
                 </div>
                 <p className="mt-2 flex flex-wrap items-baseline gap-x-1 text-ink">
                   <span className="text-[22px] font-bold tabular-nums">{formatCurrency(plan.price)}</span>
@@ -230,19 +237,24 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                   </button>
                   {canWrite && (
                     <>
-                      <button type="button" className={iconButton} onClick={() => setPlanForm({ plan })} aria-label={`Edit plan ${plan.name}`} title="Edit">
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className={iconButton}
-                        disabled={busy === plan.id}
-                        onClick={() => void quick(plan.id, () => setCatalogArchived(token, 'plans', plan.id, !archived), 'Gagal mengubah arsip plan.')}
-                        aria-label={`${archived ? 'Pulihkan' : 'Arsipkan'} plan ${plan.name}`}
-                        title={archived ? 'Pulihkan' : 'Arsipkan'}
-                      >
-                        {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-                      </button>
+                      {/* A plan refused by an admin can only be deleted. */}
+                      {plan.approval_status !== 'rejected' && (
+                        <>
+                          <button type="button" className={iconButton} onClick={() => setPlanForm({ plan })} aria-label={`Edit plan ${plan.name}`} title="Edit">
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className={iconButton}
+                            disabled={busy === plan.id}
+                            onClick={() => void quick(plan.id, () => setCatalogArchived(token, 'plans', plan.id, !archived), 'Gagal mengubah arsip plan.')}
+                            aria-label={`${archived ? 'Pulihkan' : 'Arsipkan'} plan ${plan.name}`}
+                            title={archived ? 'Pulihkan' : 'Arsipkan'}
+                          >
+                            {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+                          </button>
+                        </>
+                      )}
                       {plan.subscription_count === 0 && (
                         <button
                           type="button"
@@ -289,6 +301,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                       <p className="text-[14px] font-medium text-ink">{addOn.name}</p>
                       {!canWrite && <StatusStamp tone={attachmentTone[attachment]}>{attachmentLabels[attachment]}</StatusStamp>}
                       {!addOn.visible_in_checkout && <StatusStamp tone="muted">Disembunyikan dari checkout</StatusStamp>}
+                      <CatalogApprovalBadge item={addOn} />
                       {unusable.has(addOn.id) && (
                         <StatusStamp tone="waiting">Tidak ada plan {(billingCycleLabel[addOn.billing_cycle] ?? addOn.billing_cycle).toLowerCase()}</StatusStamp>
                       )}
@@ -318,9 +331,11 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                           ))}
                         </Select>
                       </div>
-                      <button type="button" className={iconButton} onClick={() => setAddOnForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
-                        <Pencil size={15} />
-                      </button>
+                      {addOn.approval_status !== 'rejected' && (
+                        <button type="button" className={iconButton} onClick={() => setAddOnForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
+                          <Pencil size={15} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={dangerIcon}
@@ -369,8 +384,8 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
             billing_cycle: values.billing_cycle,
             trial_days: Number(values.trial_days) || 0,
           }
-          if (planForm?.plan) await updatePlan(token, planForm.plan.id, payload)
-          else await createPlan(token, payload)
+          const saved = planForm?.plan ? await updatePlan(token, planForm.plan.id, payload) : await createPlan(token, payload)
+          setPricingNotice(savedPricingNotice(saved))
           await onChanged()
         }}
       />
@@ -402,8 +417,10 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
             billing_cycle: values.billing_cycle,
             visible_in_checkout: values.visible_in_checkout,
           }
-          if (addOnForm?.addOn) await updateAddOn(token, addOnForm.addOn.id, payload)
-          else await createAddOn(token, { ...payload, product_id: product.id, attachment: values.attachment })
+          const saved = addOnForm?.addOn
+            ? await updateAddOn(token, addOnForm.addOn.id, payload)
+            : await createAddOn(token, { ...payload, product_id: product.id, attachment: values.attachment })
+          setPricingNotice(savedPricingNotice(saved))
           await onChanged()
         }}
       />

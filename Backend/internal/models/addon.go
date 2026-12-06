@@ -18,17 +18,22 @@ func IsAttachment(kind string) bool {
 
 // AddOn belongs to a service and is offered on the products it is attached to.
 type AddOn struct {
-	VisibleInCheckout bool              `db:"visible_in_checkout" json:"visible_in_checkout"`
-	ID                string            `db:"id" json:"id"`
-	ServiceID         string            `db:"service_id" json:"service_id"`
-	Name              string            `db:"name" json:"name"`
-	Price             float64           `db:"price" json:"price"`
-	BillingCycle      string            `db:"billing_cycle" json:"billing_cycle"`
-	Meta              JSONMap           `db:"meta" json:"meta"`
-	ArchivedAt        *time.Time        `db:"archived_at" json:"archived_at"`
-	SubscriptionCount int               `db:"subscription_count" json:"subscription_count"`
-	Attachments       []AddOnAttachment `db:"-" json:"attachments"`
-	CreatedAt         time.Time         `db:"created_at" json:"created_at"`
+	VisibleInCheckout bool       `db:"visible_in_checkout" json:"visible_in_checkout"`
+	ID                string     `db:"id" json:"id"`
+	ServiceID         string     `db:"service_id" json:"service_id"`
+	Name              string     `db:"name" json:"name"`
+	Price             float64    `db:"price" json:"price"`
+	BillingCycle      string     `db:"billing_cycle" json:"billing_cycle"`
+	Meta              JSONMap    `db:"meta" json:"meta"`
+	ArchivedAt        *time.Time `db:"archived_at" json:"archived_at"`
+	SubscriptionCount int        `db:"subscription_count" json:"subscription_count"`
+	// ApprovalStatus is pending for an item created by sales until an admin
+	// approves it; only approved items can be sold.
+	ApprovalStatus string `db:"approval_status" json:"approval_status"`
+	// PendingPricing reports an open request to change the price.
+	PendingPricing bool              `db:"pending_pricing" json:"pending_pricing"`
+	Attachments    []AddOnAttachment `db:"-" json:"attachments"`
+	CreatedAt      time.Time         `db:"created_at" json:"created_at"`
 }
 
 // AddOnAttachment says that an add-on is offered on a product, and how.

@@ -19,10 +19,13 @@ func NewAddOnRepository(db *database.DB) *AddOnRepository {
 	return &AddOnRepository{db: db}
 }
 
-// addOnColumns counts subscriptions that are not cancelled and still carry the add-on.
-const addOnColumns = `a.id, a.service_id, a.name, a.price, a.billing_cycle, a.visible_in_checkout, a.meta, a.archived_at, a.created_at,
+// addOnColumns counts subscriptions that are not cancelled and still carry the
+// add-on, and reports an open price change request. Queries join services s.
+const addOnColumns = `a.id, a.service_id, a.name, a.price, a.billing_cycle, a.visible_in_checkout, a.meta, a.archived_at, a.approval_status, a.created_at,
 	(SELECT COUNT(*) FROM subscription_add_ons sa JOIN subscriptions su ON su.id = sa.subscription_id
-		WHERE sa.add_on_id = a.id AND su.status <> 'cancelled') AS subscription_count`
+		WHERE sa.add_on_id = a.id AND su.status <> 'cancelled') AS subscription_count,
+	EXISTS (SELECT 1 FROM pricing_approvals pa WHERE pa.business_id = s.business_id AND pa.entity_type = 'add_on'
+		AND pa.entity_id = a.id AND pa.status = 'pending') AS pending_pricing`
 
 func (r *AddOnRepository) FindAllByBusinessID(businessID string, page, limit int, search string) ([]models.AddOn, int, error) {
 	where := ` FROM add_ons a JOIN services s ON s.id = a.service_id WHERE s.business_id = $1`
@@ -95,7 +98,7 @@ func (r *AddOnRepository) FindByIDAndBusinessID(id string, businessID string) (*
 // FindByID reads an add-on without its attachments or counts.
 func (r *AddOnRepository) FindByID(id string) (*models.AddOn, error) {
 	var addOn models.AddOn
-	err := r.db.Get(&addOn, `SELECT id, service_id, name, price, billing_cycle, visible_in_checkout, meta, archived_at, created_at
+	err := r.db.Get(&addOn, `SELECT id, service_id, name, price, billing_cycle, visible_in_checkout, meta, archived_at, approval_status, created_at
 		FROM add_ons WHERE id = $1`, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -106,8 +109,8 @@ func (r *AddOnRepository) FindByID(id string) (*models.AddOn, error) {
 	return &addOn, nil
 }
 
-// FindForProduct returns the add-ons offered on a product: attached to it and
-// not archived. Hidden add-ons are included; callers decide where they apply.
+// FindForProduct returns the add-ons offered on a product: attached to it,
+// approved and not archived. Hidden add-ons are included; callers decide where they apply.
 func (r *AddOnRepository) FindForProduct(q sqlxQueryer, productID, businessID string) ([]models.ProductAddOn, error) {
 	var items []models.ProductAddOn
 	err := q.Select(&items, productAddOnsQuery, productID, businessID)
@@ -123,6 +126,7 @@ const productAddOnsQuery = `SELECT a.id, a.name, a.price, a.billing_cycle, a.vis
 	JOIN products p ON p.id = pa.product_id
 	JOIN services s ON s.id = p.service_id
 	WHERE pa.product_id = $1 AND s.business_id = $2 AND a.service_id = p.service_id AND a.archived_at IS NULL
+	  AND a.approval_status = 'approved'
 	ORDER BY CASE pa.attachment WHEN 'mandatory' THEN 0 WHEN 'recommended' THEN 1 ELSE 2 END, a.created_at, a.id`
 
 // sqlxQueryer is satisfied by both the pool and a transaction.
@@ -131,14 +135,23 @@ type sqlxQueryer interface {
 }
 
 func (r *AddOnRepository) Create(addOn *models.AddOn, attachments []models.AddOnAttachment, entries ...models.AuditLog) error {
+	return r.CreateThen(addOn, attachments, nil, entries...)
+}
+
+// CreateThen creates the add-on and runs then in the same transaction with
+// the new add-on ID (used to file the approval request of a pending add-on).
+func (r *AddOnRepository) CreateThen(addOn *models.AddOn, attachments []models.AddOnAttachment, then func(q audit.Execer, id string) error, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
 		if addOn.Meta == nil {
 			addOn.Meta = make(models.JSONMap)
 		}
-		query := `INSERT INTO add_ons (service_id, name, price, billing_cycle, visible_in_checkout, meta, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, (NOW() AT TIME ZONE 'UTC'))
+		if addOn.ApprovalStatus == "" {
+			addOn.ApprovalStatus = models.ApprovalApproved
+		}
+		query := `INSERT INTO add_ons (service_id, name, price, billing_cycle, visible_in_checkout, meta, approval_status, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
-		err := q.QueryRow(query, addOn.ServiceID, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.VisibleInCheckout, addOn.Meta).
+		err := q.QueryRow(query, addOn.ServiceID, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.VisibleInCheckout, addOn.Meta, addOn.ApprovalStatus).
 			Scan(&addOn.ID, &addOn.CreatedAt)
 		if err != nil {
 			return "", fmt.Errorf("create add-on: %w", err)
@@ -150,6 +163,11 @@ func (r *AddOnRepository) Create(addOn *models.AddOn, attachments []models.AddOn
 			}
 			item.AddOnID = addOn.ID
 			addOn.Attachments = append(addOn.Attachments, item)
+		}
+		if then != nil {
+			if err = then(q, addOn.ID); err != nil {
+				return "", err
+			}
 		}
 		return addOn.ID, nil
 	})
@@ -165,6 +183,9 @@ func (r *AddOnRepository) Update(addOn *models.AddOn, entries ...models.AuditLog
 		_, err := q.Exec(query, addOn.Name, addOn.Price, addOn.BillingCycle, addOn.Meta, addOn.VisibleInCheckout, addOn.ID)
 		if err != nil {
 			return "", fmt.Errorf("update add-on: %w", err)
+		}
+		if err = refreshCreateRequest(q, models.PricingEntityAddOn, addOn.ID, addOn.Name, addOn.PricingOf()); err != nil {
+			return "", err
 		}
 		return addOn.ID, nil
 	})

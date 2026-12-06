@@ -176,7 +176,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	var plan checkoutCatalogPlan
 	err = tx.GetContext(ctx, &plan, `SELECT p.product_id,p.name,p.price,p.billing_cycle,p.trial_days FROM plans p
  JOIN products pr ON pr.id=p.product_id JOIN services sv ON sv.id=pr.service_id
- WHERE p.id=$1 AND sv.business_id=$2 AND pr.status='active' AND pr.archived_at IS NULL AND p.archived_at IS NULL FOR SHARE OF p,pr`, req.PlanID, businessID)
+ WHERE p.id=$1 AND sv.business_id=$2 AND pr.status='active' AND pr.archived_at IS NULL AND p.archived_at IS NULL AND p.approval_status='approved' FOR SHARE OF p,pr`, req.PlanID, businessID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, utils.ErrNotFound
 	}
@@ -302,8 +302,12 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 		if _, err = tx.ExecContext(ctx, `INSERT INTO subscription_coupons(subscription_id,coupon_id) VALUES($1,$2)`, subscriptionID, couponID); err != nil {
 			return nil, err
 		}
-		if _, err = tx.ExecContext(ctx, `UPDATE coupons SET used_count=used_count+1 WHERE id=$1`, couponID); err != nil {
+		used, err := tx.ExecContext(ctx, `UPDATE coupons SET used_count=used_count+1 WHERE id=$1 AND approval_status='approved'`, couponID)
+		if err != nil {
 			return nil, err
+		}
+		if n, err := used.RowsAffected(); err != nil || n != 1 {
+			return nil, ErrCouponUnavailable
 		}
 	}
 	var invoiceID *string

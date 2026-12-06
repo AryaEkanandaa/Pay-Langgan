@@ -73,6 +73,9 @@ func (h *SubscriptionHandler) Create(c echo.Context) error {
 
 	detail, err := h.subscriptionService.Create(businessID, userID, req)
 	if err != nil {
+		if errors.Is(err, models.ErrCouponUnusable) {
+			return utils.BadRequest(c, err.Error())
+		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, "customer_id and plan_id are required")
 		}

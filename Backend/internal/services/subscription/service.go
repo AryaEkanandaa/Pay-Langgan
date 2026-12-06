@@ -171,11 +171,8 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 		if coup == nil {
 			return nil, fmt.Errorf("coupon %s not found", req.CouponCode)
 		}
-		if coup.ExpiresAt != nil && coup.ExpiresAt.Before(time.Now()) {
-			return nil, fmt.Errorf("coupon has expired")
-		}
-		if coup.MaxUsage != nil && coup.UsedCount >= *coup.MaxUsage {
-			return nil, fmt.Errorf("coupon usage limit exceeded")
+		if err := coup.Usable(time.Now()); err != nil {
+			return nil, err
 		}
 
 		subCpn := &models.SubscriptionCoupon{

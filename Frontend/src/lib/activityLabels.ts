@@ -9,6 +9,7 @@ export const activityGroups: Array<{ value: string; label: string; actions: stri
   { value: 'invoice', label: 'Invoice lunas', actions: ['mark_invoice_paid'] },
   { value: 'catalog', label: 'Katalog', actions: ['create_service', 'update_service', 'delete_service', 'create_product', 'update_product', 'delete_product', 'create_plan', 'update_plan', 'delete_plan', 'create_add_on', 'update_add_on', 'delete_add_on', 'archive_product', 'restore_product', 'archive_plan', 'restore_plan', 'archive_add_on', 'restore_add_on', 'attach_add_on', 'detach_add_on'] },
   { value: 'coupon', label: 'Kupon', actions: ['create_coupon', 'update_coupon', 'delete_coupon'] },
+  { value: 'pricing', label: 'Persetujuan harga', actions: ['request_pricing_change', 'approve_pricing_change', 'reject_pricing_change'] },
   { value: 'team', label: 'Tim', actions: ['change_user_role', 'deactivate_user'] },
   { value: 'email', label: 'Email pelanggan', actions: ['queue_invoice_email', 'retry_customer_email', 'update_email_reminders', 'customer_unsubscribed_reminders', 'remove_email_suppression'] },
   { value: 'branding', label: 'Logo bisnis', actions: ['update_business_logo', 'remove_business_logo'] },
@@ -96,6 +97,18 @@ export function activityDescription(entry: AuditLogEntry) {
     case 'create_coupon': return `membuat kupon${quoted(text(next.code))}`
     case 'update_coupon': return `mengubah kupon${quoted(text(next.code) || text(prev.code))}`
     case 'delete_coupon': return `menghapus kupon${quoted(text(prev.code))}`
+    case 'request_pricing_change':
+    case 'approve_pricing_change':
+    case 'reject_pricing_change': {
+      const verb = { request: 'mengajukan', approve: 'menyetujui', reject: 'menolak' }[entry.action.split('_')[0]]
+      const label = text(next.label)
+      if (next.kind === 'create') {
+        const noun = entry.entity_type === 'coupon' ? 'kupon' : catalogNames[entry.entity_type] ?? 'item'
+        return `${verb} ${noun} baru${quoted(label)}`
+      }
+      const kind = entry.entity_type === 'coupon' ? 'diskon kupon' : `harga ${catalogNames[entry.entity_type] ?? 'item'}`
+      return `${verb} perubahan ${kind}${quoted(label)}`
+    }
     case 'change_user_role': {
       const name = text(next.name) || text(prev.name) || 'anggota'
       const before = roleNames[text(prev.role) as UserRole]

@@ -3,9 +3,11 @@ package catalog
 import (
 	"errors"
 
+	pricinghttp "pay-langgan/internal/handlers/pricing"
 	"pay-langgan/internal/middlewares"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/services/catalog"
+	pricingsvc "pay-langgan/internal/services/pricing"
 	"pay-langgan/internal/utils"
 
 	"github.com/labstack/echo/v4"
@@ -13,6 +15,8 @@ import (
 
 type AddOnHandler struct {
 	addOnService *catalog.AddOnService
+	// Approvals routes sales users' price changes to an admin.
+	Approvals *pricingsvc.ApprovalService
 }
 
 func NewAddOnHandler(addOnService *catalog.AddOnService) *AddOnHandler {
@@ -59,6 +63,14 @@ func (h *AddOnHandler) Create(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
+	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
+		addOn, approval, err := h.Approvals.CreateAddOn(businessID, req, middlewares.GetUserID(c))
+		if err != nil {
+			return pricinghttp.RespondError(c, err, "product not found", "failed to create add-on")
+		}
+		return pricinghttp.RespondSaved(c, true, "Add-on created successfully", addOn, approval)
+	}
+
 	addOn, err := h.addOnService.Create(businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrBadRequest) {
@@ -85,8 +97,19 @@ func (h *AddOnHandler) Update(c echo.Context) error {
 		return utils.BadRequest(c, "invalid request body")
 	}
 
+	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
+		addOn, approval, err := h.Approvals.UpdateAddOn(id, businessID, req, middlewares.GetUserID(c))
+		if err != nil {
+			return pricinghttp.RespondError(c, err, "add-on not found", "failed to update add-on")
+		}
+		return pricinghttp.RespondSaved(c, false, "Add-on updated successfully", addOn, approval)
+	}
+
 	addOn, err := h.addOnService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
+		if errors.Is(err, catalog.ErrRejected) {
+			return utils.Conflict(c, err.Error())
+		}
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "add-on not found")
 		}

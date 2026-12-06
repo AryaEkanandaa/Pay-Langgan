@@ -552,6 +552,10 @@ export interface Plan {
   archived_at: string | null
   /** Subscriptions (not cancelled) on this plan. */
   subscription_count: number
+  /** A plan created by sales is pending until an admin approves it; rejected ones cannot be used. */
+  approval_status?: ApprovalStatus
+  /** A price change by sales waits for an admin's approval. */
+  pending_pricing?: boolean
   created_at: string
 }
 
@@ -607,6 +611,10 @@ export interface AddOn {
   archived_at: string | null
   /** Subscriptions (not cancelled) carrying this add-on. */
   subscription_count: number
+  /** An add-on created by sales is pending until an admin approves it; rejected ones cannot be used. */
+  approval_status?: ApprovalStatus
+  /** A price change by sales waits for an admin's approval. */
+  pending_pricing?: boolean
   attachments: AddOnAttachment[]
   created_at: string
 }
@@ -929,6 +937,10 @@ export interface Coupon {
   used_count: number
   expires_at: string | null
   created_at: string
+  /** A coupon created by sales is pending, and unusable, until an admin approves it. */
+  approval_status?: ApprovalStatus
+  /** A discount change by sales waits for an admin's approval. */
+  pending_pricing?: boolean
 }
 
 export interface CouponPayload {
@@ -973,6 +985,72 @@ export async function updateCoupon(token: string, id: string, payload: Partial<C
 
 export async function deleteCoupon(token: string, id: string) {
   await request<null>(`/api/v1/coupons/${id}`, { method: 'DELETE', token })
+}
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
+export type PricingEntityType = 'coupon' | 'plan' | 'add_on'
+
+/** Money fields of a plan, add-on or coupon in a pricing request. */
+export interface PricingValues {
+  price?: number
+  billing_cycle?: string
+  trial_days?: number
+  discount_type?: 'percentage' | 'fixed'
+  discount_value?: number
+  max_usage?: number | null
+  expires_at?: string | null
+}
+
+/** A money change made by sales, applied only when an admin approves it. */
+export interface PricingApproval {
+  id: string
+  entity_type: PricingEntityType
+  entity_id: string | null
+  change: {
+    /** create: a new coupon waiting to be usable; update: new values for an existing item. */
+    kind: 'create' | 'update'
+    label: string
+    before?: PricingValues
+    after: PricingValues
+  }
+  status: ApprovalStatus
+  requested_by: string | null
+  requested_by_name: string | null
+  decided_by: string | null
+  decided_by_name: string | null
+  decided_at: string | null
+  created_at: string
+  /** The item's current name or coupon code; null once it was deleted. */
+  entity_name: string | null
+}
+
+export async function listPricingApprovals(token: string, params: ListParams & { status?: ApprovalStatus | '' } = {}): Promise<ListResult<PricingApproval>> {
+  const { data, meta } = await request<PricingApproval[] | null>('/api/v1/pricing-approvals', {
+    token,
+    query: { page: params.page, limit: params.limit, status: params.status },
+  })
+  const items = data ?? []
+  return { items, page: meta?.page ?? params.page ?? 1, limit: meta?.limit ?? params.limit ?? 20, total: meta?.total ?? items.length }
+}
+
+/** Asks an admin to set new money values of an existing plan, add-on or coupon. */
+export async function requestPricingChange(token: string, entityType: PricingEntityType, entityId: string, after: PricingValues) {
+  const { data } = await request<PricingApproval>('/api/v1/pricing-approvals', {
+    method: 'POST',
+    token,
+    body: { entity_type: entityType, entity_id: entityId, after },
+  })
+  return data
+}
+
+export async function approvePricingApproval(token: string, id: string) {
+  const { data } = await request<PricingApproval>(`/api/v1/pricing-approvals/${id}/approve`, { method: 'POST', token })
+  return data
+}
+
+export async function rejectPricingApproval(token: string, id: string) {
+  const { data } = await request<PricingApproval>(`/api/v1/pricing-approvals/${id}/reject`, { method: 'POST', token })
+  return data
 }
 
 export type SubscriptionStatus = 'pending' | 'trial' | 'active' | 'paused' | 'cancelled'

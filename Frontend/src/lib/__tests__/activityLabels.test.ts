@@ -44,6 +44,17 @@ describe('activity sentences', () => {
     expect(activityGroupOf('set_autopay')).toBe('subscription')
   })
 
+  it('describes pricing approval actions', () => {
+    const request = { ...entry('request_pricing_change', { kind: 'update', label: 'Pro' }), entity_type: 'plan' }
+    expect(activityDescription(request)).toBe('mengajukan perubahan harga plan Pro')
+    expect(activityDescription({ ...entry('approve_pricing_change', { kind: 'create', label: 'HEMAT10' }), entity_type: 'coupon' })).toBe('menyetujui kupon baru HEMAT10')
+    expect(activityDescription({ ...entry('reject_pricing_change', { kind: 'update', label: 'HEMAT10' }), entity_type: 'coupon' })).toBe('menolak perubahan diskon kupon HEMAT10')
+    expect(activityDescription({ ...entry('approve_pricing_change', { kind: 'update', label: 'Seats' }), entity_type: 'add_on' })).toBe('menyetujui perubahan harga add-on Seats')
+    expect(activityDescription({ ...entry('request_pricing_change', { kind: 'create', label: 'Basic' }), entity_type: 'plan' })).toBe('mengajukan plan baru Basic')
+    expect(activityDescription({ ...entry('reject_pricing_change', { kind: 'create', label: 'Seats' }), entity_type: 'add_on' })).toBe('menolak add-on baru Seats')
+    expect(activityGroupOf('reject_pricing_change')).toBe('pricing')
+  })
+
   it('formats relative times and day headings', () => {
     const now = new Date('2026-12-03T12:00:00')
     expect(relativeTime(new Date('2026-12-03T11:55:00').toISOString(), now)).toBe('5 menit yang lalu')

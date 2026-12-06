@@ -38,8 +38,10 @@ func (r *PlanRepository) FindAllByBusinessID(businessID string, page, limit int,
 	}
 
 	offset := (page - 1) * limit
-	dataQuery := `SELECT pl.id, pl.public_id, pl.product_id, pl.name, pl.price, pl.billing_cycle, pl.trial_days, pl.meta, pl.archived_at, pl.created_at,
-		(SELECT COUNT(*) FROM subscriptions su WHERE su.plan_id = pl.id AND su.status <> 'cancelled') AS subscription_count
+	dataQuery := `SELECT pl.id, pl.public_id, pl.product_id, pl.name, pl.price, pl.billing_cycle, pl.trial_days, pl.meta, pl.archived_at, pl.approval_status, pl.created_at,
+		(SELECT COUNT(*) FROM subscriptions su WHERE su.plan_id = pl.id AND su.status <> 'cancelled') AS subscription_count,
+		EXISTS (SELECT 1 FROM pricing_approvals pa WHERE pa.business_id = s.business_id AND pa.entity_type = 'plan'
+			AND pa.entity_id = pl.id AND pa.status = 'pending') AS pending_pricing
 		FROM plans pl
 		JOIN products p ON p.id = pl.product_id
 		JOIN services s ON s.id = p.service_id
@@ -66,8 +68,10 @@ func (r *PlanRepository) FindAllByBusinessID(businessID string, page, limit int,
 }
 
 func (r *PlanRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Plan, error) {
-	query := `SELECT pl.id, pl.public_id, pl.product_id, pl.name, pl.price, pl.billing_cycle, pl.trial_days, pl.meta, pl.archived_at, pl.created_at,
-		(SELECT COUNT(*) FROM subscriptions su WHERE su.plan_id = pl.id AND su.status <> 'cancelled') AS subscription_count
+	query := `SELECT pl.id, pl.public_id, pl.product_id, pl.name, pl.price, pl.billing_cycle, pl.trial_days, pl.meta, pl.archived_at, pl.approval_status, pl.created_at,
+		(SELECT COUNT(*) FROM subscriptions su WHERE su.plan_id = pl.id AND su.status <> 'cancelled') AS subscription_count,
+		EXISTS (SELECT 1 FROM pricing_approvals pa WHERE pa.business_id = s.business_id AND pa.entity_type = 'plan'
+			AND pa.entity_id = pl.id AND pa.status = 'pending') AS pending_pricing
 		FROM plans pl
 		JOIN products p ON p.id = pl.product_id
 		JOIN services s ON s.id = p.service_id
@@ -84,7 +88,7 @@ func (r *PlanRepository) FindByIDAndBusinessID(id string, businessID string) (*m
 }
 
 func (r *PlanRepository) FindByID(id string) (*models.Plan, error) {
-	query := `SELECT pl.id, pl.public_id, pl.product_id, pl.name, pl.price, pl.billing_cycle, pl.trial_days, pl.meta, pl.archived_at, pl.created_at,
+	query := `SELECT pl.id, pl.public_id, pl.product_id, pl.name, pl.price, pl.billing_cycle, pl.trial_days, pl.meta, pl.archived_at, pl.approval_status, pl.created_at,
 		(SELECT COUNT(*) FROM subscriptions su WHERE su.plan_id = pl.id AND su.status <> 'cancelled') AS subscription_count
 		FROM plans pl WHERE pl.id = $1`
 	var plan models.Plan
@@ -99,17 +103,31 @@ func (r *PlanRepository) FindByID(id string) (*models.Plan, error) {
 }
 
 func (r *PlanRepository) Create(plan *models.Plan, entries ...models.AuditLog) error {
+	return r.CreateThen(plan, nil, entries...)
+}
+
+// CreateThen creates the plan and runs then in the same transaction with the
+// new plan ID (used to file the approval request of a pending plan).
+func (r *PlanRepository) CreateThen(plan *models.Plan, then func(q audit.Execer, id string) error, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
 		if plan.Meta == nil {
 			plan.Meta = make(models.JSONMap)
 		}
-		query := `INSERT INTO plans (product_id, name, price, billing_cycle, trial_days, meta, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, (NOW() AT TIME ZONE 'UTC'))
+		if plan.ApprovalStatus == "" {
+			plan.ApprovalStatus = models.ApprovalApproved
+		}
+		query := `INSERT INTO plans (product_id, name, price, billing_cycle, trial_days, meta, approval_status, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, public_id, created_at`
-		err := q.QueryRow(query, plan.ProductID, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta).
+		err := q.QueryRow(query, plan.ProductID, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta, plan.ApprovalStatus).
 			Scan(&plan.ID, &plan.PublicID, &plan.CreatedAt)
 		if err != nil {
 			return "", fmt.Errorf("create plan: %w", err)
+		}
+		if then != nil {
+			if err = then(q, plan.ID); err != nil {
+				return "", err
+			}
 		}
 		return plan.ID, nil
 	})
@@ -125,6 +143,9 @@ func (r *PlanRepository) Update(plan *models.Plan, entries ...models.AuditLog) e
 		_, err := q.Exec(query, plan.Name, plan.Price, plan.BillingCycle, plan.TrialDays, plan.Meta, plan.ID)
 		if err != nil {
 			return "", fmt.Errorf("update plan: %w", err)
+		}
+		if err = refreshCreateRequest(q, models.PricingEntityPlan, plan.ID, plan.Name, plan.PricingOf()); err != nil {
+			return "", err
 		}
 		return plan.ID, nil
 	})

@@ -9,7 +9,9 @@ import { addOnUsage, attachmentLabels, isArchived, type CatalogGroup } from '../
 import { formatCurrency } from '../../../lib/format'
 import AddOnFormModal from './AddOnFormModal'
 import { attachmentTone, dashedButton, iconButton, perCycle } from './catalogStyles'
-import ErrorMessage from '../../../components/ui/ErrorMessage'
+import ErrorMessage, { NoticeMessage } from '../../../components/ui/ErrorMessage'
+import { savedPricingNotice } from '../../../lib/pricingApproval'
+import CatalogApprovalBadge from '../../../components/dashboard/CatalogApprovalBadge'
 
 interface ServiceAddOnsProps {
   group: CatalogGroup
@@ -25,6 +27,7 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
   const [form, setForm] = useState<{ addOn: AddOn | null } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const removal = useConfirmAction<AddOn>()
 
   async function toggleArchive(addOn: AddOn) {
@@ -51,6 +54,7 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
       </div>
 
       <ErrorMessage message={message} className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 dark:border-red-400/30 dark:bg-red-400/10" />
+      <NoticeMessage message={notice} />
 
       <section className="glass rounded-[12px] p-5" aria-label="Add-on layanan">
         {group.addOns.length === 0 ? (
@@ -67,6 +71,7 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
                       <p className="text-[14px] font-medium text-ink">{addOn.name}</p>
                       {archived && <StatusStamp tone="muted">Diarsipkan</StatusStamp>}
                       {!addOn.visible_in_checkout && <StatusStamp tone="muted">Disembunyikan dari checkout</StatusStamp>}
+                      <CatalogApprovalBadge item={addOn} />
                     </div>
                     <p className="mt-0.5 text-[12px] text-muted">
                       {formatCurrency(addOn.price)} / {perCycle[addOn.billing_cycle] ?? addOn.billing_cycle}
@@ -93,19 +98,24 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
                   </div>
                   {canWrite && (
                     <div className="flex items-center gap-1">
-                      <button type="button" className={iconButton} onClick={() => setForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className={iconButton}
-                        disabled={busy === addOn.id}
-                        onClick={() => void toggleArchive(addOn)}
-                        aria-label={`${archived ? 'Pulihkan' : 'Arsipkan'} add-on ${addOn.name}`}
-                        title={archived ? 'Pulihkan' : 'Arsipkan'}
-                      >
-                        {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-                      </button>
+                      {/* An add-on refused by an admin can only be deleted. */}
+                      {addOn.approval_status !== 'rejected' && (
+                        <>
+                          <button type="button" className={iconButton} onClick={() => setForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className={iconButton}
+                            disabled={busy === addOn.id}
+                            onClick={() => void toggleArchive(addOn)}
+                            aria-label={`${archived ? 'Pulihkan' : 'Arsipkan'} add-on ${addOn.name}`}
+                            title={archived ? 'Pulihkan' : 'Arsipkan'}
+                          >
+                            {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+                          </button>
+                        </>
+                      )}
                       {addOn.subscription_count === 0 && (
                         <button
                           type="button"
@@ -144,8 +154,8 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
             billing_cycle: values.billing_cycle,
             visible_in_checkout: values.visible_in_checkout,
           }
-          if (form?.addOn) await updateAddOn(token, form.addOn.id, payload)
-          else await createAddOn(token, { ...payload, service_id: group.service.id })
+          const saved = form?.addOn ? await updateAddOn(token, form.addOn.id, payload) : await createAddOn(token, { ...payload, service_id: group.service.id })
+          setNotice(savedPricingNotice(saved))
           await onChanged()
         }}
       />

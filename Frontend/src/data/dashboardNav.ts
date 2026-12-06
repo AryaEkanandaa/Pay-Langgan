@@ -1,5 +1,6 @@
 import {
   Activity,
+  BadgeCheck,
   Building2,
   CreditCard,
   FileText,
@@ -71,6 +72,7 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
     items: [
       { label: 'Katalog', to: '/dashboard/katalog', icon: LayoutGrid, allowedRoles: ['admin', 'sales'] },
       { label: 'Kupon', to: '/dashboard/kupon', icon: Ticket, allowedRoles: ['admin', 'sales'] },
+      { label: 'Persetujuan harga', to: '/dashboard/persetujuan-harga', icon: BadgeCheck, allowedRoles: ['admin', 'sales'] },
     ],
   },
   {

@@ -31,6 +31,7 @@ import (
 	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
 	portalhttp "pay-langgan/internal/handlers/portal"
+	pricinghttp "pay-langgan/internal/handlers/pricing"
 	revenuehttp "pay-langgan/internal/handlers/revenue"
 	subscriptionhttp "pay-langgan/internal/handlers/subscription"
 	"pay-langgan/internal/middlewares"
@@ -41,6 +42,7 @@ import (
 	customerrepo "pay-langgan/internal/repositories/customer"
 	identityrepo "pay-langgan/internal/repositories/identity"
 	paymentrepo "pay-langgan/internal/repositories/payment"
+	pricingrepo "pay-langgan/internal/repositories/pricing"
 	revenuerepo "pay-langgan/internal/repositories/revenue"
 	subscriptionrepo "pay-langgan/internal/repositories/subscription"
 	"pay-langgan/internal/routes"
@@ -55,6 +57,7 @@ import (
 	adminsvc "pay-langgan/internal/services/platformadmin"
 	platformsvc "pay-langgan/internal/services/platformbilling"
 	portalsvc "pay-langgan/internal/services/portal"
+	pricingsvc "pay-langgan/internal/services/pricing"
 	revenuesvc "pay-langgan/internal/services/revenue"
 	subscriptionsvc "pay-langgan/internal/services/subscription"
 	"pay-langgan/internal/services/suppression"
@@ -94,6 +97,7 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 	planService := catalogsvc.NewPlanService(planRepo, productRepo)
 	addOnService := catalogsvc.NewAddOnService(addOnRepo, productRepo, serviceRepo)
 	couponService := couponsvc.NewCouponService(couponRepo)
+	pricingService := pricingsvc.NewApprovalService(pricingrepo.NewApprovalRepository(db), planRepo, addOnRepo, couponRepo, planService, addOnService, couponService)
 	customerService := customersvc.NewCustomerService(customerRepo)
 	subscriptionPricingService := subscriptionsvc.NewSubscriptionPricingService(db, planRepo, addOnRepo, couponRepo)
 	subscriptionService := subscriptionsvc.NewSubscriptionService(db, subRepo, subAddOnRepo, subCpnRepo, auditLogRepo, planRepo, productRepo, serviceRepo, addOnRepo, couponRepo, customerRepo, invoiceRepo)
@@ -125,6 +129,9 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 	planHandler := cataloghttp.NewPlanHandler(planService)
 	addOnHandler := cataloghttp.NewAddOnHandler(addOnService)
 	couponHandler := couponhttp.NewCouponHandler(couponService)
+	planHandler.Approvals = pricingService
+	addOnHandler.Approvals = pricingService
+	couponHandler.Approvals = pricingService
 	customerHandler := customerhttp.NewCustomerHandler(customerService)
 	subscriptionHandler := subscriptionhttp.NewSubscriptionHandler(subscriptionService, subscriptionPricingService)
 	dashboardHandler := revenuehttp.NewDashboardHandler(dashboardService)
@@ -196,6 +203,7 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 		Plan:            planHandler,
 		AddOn:           addOnHandler,
 		Coupon:          couponHandler,
+		Pricing:         &pricinghttp.Handler{Service: pricingService},
 		Customer:        customerHandler,
 		Subscription:    subscriptionHandler,
 		Invoice:         invoiceHandler,

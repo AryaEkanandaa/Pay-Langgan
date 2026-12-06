@@ -51,6 +51,13 @@ const byAttachment = (a: AttachedAddOn, b: AttachedAddOn) =>
 export const isArchived = (item: { archived_at?: string | null }) => Boolean(item.archived_at)
 
 /**
+ * Whether a plan or add-on can be sold: not archived and approved. Items
+ * created by sales wait for an admin; rejected ones can only be deleted.
+ */
+export const isSellable = (item: { archived_at?: string | null; approval_status?: string }) =>
+  !isArchived(item) && (item.approval_status === undefined || item.approval_status === 'approved')
+
+/**
  * Services in name order, each with its products (plans and attached add-ons)
  * and its own add-ons. Archived products, plans and add-ons are left out
  * unless `withArchived` is set.
@@ -131,7 +138,7 @@ export function firstCatalogProduct(groups: CatalogGroup[]): CatalogProduct | nu
  * add-ons of a product that no plan of that product can use.
  */
 export function unusableAddOns(item: CatalogProduct): AddOn[] {
-  const cycles = new Set(item.plans.filter((plan) => !isArchived(plan)).map((plan) => plan.billing_cycle))
+  const cycles = new Set(item.plans.filter(isSellable).map((plan) => plan.billing_cycle))
   return item.addOns.filter(({ addOn }) => !cycles.has(addOn.billing_cycle)).map(({ addOn }) => addOn)
 }
 
@@ -151,14 +158,14 @@ export function addOnUsage(group: CatalogGroup, addOn: AddOn): Array<{ product: 
 
 /**
  * Add-ons a new subscription to `plan` can carry: attached to the plan's
- * product, not archived, same billing cycle; mandatory first. With
+ * product, not archived, approved, same billing cycle; mandatory first. With
  * `checkoutOnly`, add-ons hidden from checkout are left out unless mandatory.
  */
 export function addOnsForPlan(addOns: AddOn[], plan: Pick<Plan, 'product_id' | 'billing_cycle'> | null, checkoutOnly = false): AttachedAddOn[] {
   if (!plan) return []
   return addOns
     .flatMap((addOn) => {
-      if (isArchived(addOn) || addOn.billing_cycle !== plan.billing_cycle) return []
+      if (!isSellable(addOn) || addOn.billing_cycle !== plan.billing_cycle) return []
       const link = (addOn.attachments ?? []).find((item) => item.product_id === plan.product_id)
       if (!link) return []
       if (checkoutOnly && !addOn.visible_in_checkout && link.attachment !== 'mandatory') return []

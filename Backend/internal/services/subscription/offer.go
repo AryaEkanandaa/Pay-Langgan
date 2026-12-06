@@ -25,7 +25,8 @@ type selecter interface {
 }
 
 // loadPlanOffer refuses archived plans and plans of archived products: they
-// stay on existing subscriptions but cannot start new ones.
+// stay on existing subscriptions but cannot start new ones. Plans not
+// approved by an admin (new ones from sales) cannot be sold at all.
 func loadPlanOffer(q selecter, addOnRepo *catalog.AddOnRepository, plan *models.Plan, businessID string) (*planOffer, error) {
 	var productArchived bool
 	err := q.Get(&productArchived, `SELECT pr.archived_at IS NOT NULL FROM products pr WHERE pr.id = $1`, plan.ProductID)
@@ -37,6 +38,9 @@ func loadPlanOffer(q selecter, addOnRepo *catalog.AddOnRepository, plan *models.
 	}
 	if plan.ArchivedAt != nil || productArchived {
 		return nil, fmt.Errorf("%w: plan ini sudah diarsipkan dan tidak bisa dipakai untuk langganan baru", utils.ErrBadRequest)
+	}
+	if plan.ApprovalStatus != models.ApprovalApproved {
+		return nil, fmt.Errorf("%w: plan ini belum disetujui admin dan tidak bisa dipakai untuk langganan", utils.ErrBadRequest)
 	}
 	items, err := addOnRepo.FindForProduct(q, plan.ProductID, businessID)
 	if err != nil {

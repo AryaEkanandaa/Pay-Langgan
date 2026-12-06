@@ -19,6 +19,7 @@ import (
 	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
 	portalhttp "pay-langgan/internal/handlers/portal"
+	pricinghttp "pay-langgan/internal/handlers/pricing"
 	"pay-langgan/internal/handlers/revenue"
 	"pay-langgan/internal/handlers/subscription"
 	"pay-langgan/internal/middlewares"
@@ -38,6 +39,7 @@ type AllHandlers struct {
 	Plan            *catalog.PlanHandler
 	AddOn           *catalog.AddOnHandler
 	Coupon          *coupon.CouponHandler
+	Pricing         *pricinghttp.Handler
 	Customer        *customer.CustomerHandler
 	Subscription    *subscription.SubscriptionHandler
 	Invoice         *billing.InvoiceHandler
@@ -130,6 +132,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	registerIdentityRoutes(protected, h)
 	registerCatalogRoutes(protected, h)
 	registerCouponRoutes(protected, h)
+	registerPricingRoutes(protected, h)
 	registerCustomerRoutes(protected, h)
 	registerSubscriptionRoutes(protected, h)
 	registerBillingRoutes(protected, h)

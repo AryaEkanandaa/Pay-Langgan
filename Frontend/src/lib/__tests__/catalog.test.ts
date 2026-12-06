@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AddOn, AddOnAttachment, Plan, Product, Service } from '../api'
 import {
+  isSellable,
   addOnsForPlan,
   addOnUsage,
   attachableAddOns,
@@ -140,6 +141,21 @@ describe('addOnsForPlan', () => {
     const hidden = [{ ...addOns[0], visible_in_checkout: false }, { ...addOns[2], visible_in_checkout: false }]
     expect(addOnsForPlan(hidden, plans[1], true).map(({ addOn }) => addOn.id)).toEqual(['a3'])
     expect(addOnsForPlan([{ ...addOns[2], archived_at: 'x' }], plans[1])).toEqual([])
+  })
+
+  it('leaves out add-ons waiting for or refused admin approval', () => {
+    expect(addOnsForPlan([{ ...addOns[2], approval_status: 'pending' }, { ...addOns[0], approval_status: 'rejected' }], plans[1])).toEqual([])
+    expect(addOnsForPlan([{ ...addOns[2], approval_status: 'approved' }], plans[1])).toHaveLength(1)
+  })
+})
+
+describe('isSellable', () => {
+  it('sells only approved items that are not archived', () => {
+    expect(isSellable(plans[0])).toBe(true)
+    expect(isSellable({ ...plans[0], approval_status: 'approved' })).toBe(true)
+    expect(isSellable({ ...plans[0], approval_status: 'pending' })).toBe(false)
+    expect(isSellable({ ...plans[0], approval_status: 'rejected' })).toBe(false)
+    expect(isSellable({ ...plans[0], archived_at: 'x', approval_status: 'approved' })).toBe(false)
   })
 })
 

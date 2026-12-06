@@ -2,6 +2,7 @@ package coupon
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 
 	"pay-langgan/internal/database"
@@ -10,6 +11,12 @@ import (
 
 	"github.com/jmoiron/sqlx"
 )
+
+// couponColumns are the columns read into models.Coupon. pending_pricing
+// reports an open request to change the discount of an approved coupon.
+const couponColumns = `id, business_id, code, discount_type, discount_value, max_usage, used_count, expires_at, created_at, approval_status,
+		EXISTS (SELECT 1 FROM pricing_approvals pa WHERE pa.business_id = coupons.business_id AND pa.entity_type = 'coupon'
+			AND pa.entity_id = coupons.id AND pa.status = 'pending' AND pa.change->>'kind' = 'update') AS pending_pricing`
 
 type CouponRepository struct {
 	db *database.DB
@@ -37,7 +44,7 @@ func (r *CouponRepository) FindAll(businessID string, page, limit int, search st
 	}
 
 	offset := (page - 1) * limit
-	dataQuery := `SELECT id, business_id, code, discount_type, discount_value, max_usage, used_count, expires_at, created_at
+	dataQuery := `SELECT ` + couponColumns + `
 		FROM coupons WHERE business_id = $1`
 	dataArgs := []interface{}{businessID}
 	dataIdx := 2
@@ -61,7 +68,7 @@ func (r *CouponRepository) FindAll(businessID string, page, limit int, search st
 }
 
 func (r *CouponRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Coupon, error) {
-	query := `SELECT id, business_id, code, discount_type, discount_value, max_usage, used_count, expires_at, created_at
+	query := `SELECT ` + couponColumns + `
 		FROM coupons WHERE id = $1 AND business_id = $2`
 	var coupon models.Coupon
 	err := r.db.Get(&coupon, query, id, businessID)
@@ -75,7 +82,7 @@ func (r *CouponRepository) FindByIDAndBusinessID(id string, businessID string) (
 }
 
 func (r *CouponRepository) FindByCode(businessID, code string) (*models.Coupon, error) {
-	query := `SELECT id, business_id, code, discount_type, discount_value, max_usage, used_count, expires_at, created_at
+	query := `SELECT ` + couponColumns + `
 		FROM coupons WHERE business_id = $1 AND code = $2`
 	var coupon models.Coupon
 	err := r.db.Get(&coupon, query, businessID, code)
@@ -89,17 +96,31 @@ func (r *CouponRepository) FindByCode(businessID, code string) (*models.Coupon, 
 }
 
 func (r *CouponRepository) Create(coupon *models.Coupon, entries ...models.AuditLog) error {
+	return r.CreateThen(coupon, nil, entries...)
+}
+
+// CreateThen creates the coupon and runs then in the same transaction, with
+// the new coupon ID (used to file the approval request of a pending coupon).
+func (r *CouponRepository) CreateThen(coupon *models.Coupon, then func(q audit.Execer, id string) error, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
-		query := `INSERT INTO coupons (business_id, code, discount_type, discount_value, max_usage, expires_at, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, (NOW() AT TIME ZONE 'UTC'))
+		if coupon.ApprovalStatus == "" {
+			coupon.ApprovalStatus = models.ApprovalApproved
+		}
+		query := `INSERT INTO coupons (business_id, code, discount_type, discount_value, max_usage, expires_at, approval_status, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
-		err := q.QueryRow(query, coupon.BusinessID, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt).
+		err := q.QueryRow(query, coupon.BusinessID, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.ApprovalStatus).
 			Scan(&coupon.ID, &coupon.CreatedAt)
 		if err != nil {
 			if isPGUniqueViolation(err) {
 				return "", fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
 			}
 			return "", fmt.Errorf("create coupon: %w", err)
+		}
+		if then != nil {
+			if err := then(q, coupon.ID); err != nil {
+				return "", err
+			}
 		}
 		return coupon.ID, nil
 	})
@@ -115,6 +136,17 @@ func (r *CouponRepository) Update(coupon *models.Coupon, entries ...models.Audit
 				return "", fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
 			}
 			return "", fmt.Errorf("update coupon: %w", err)
+		}
+		// A coupon still waiting for approval is approved as it stands: keep
+		// its request showing the values an admin will approve.
+		after, err := json.Marshal(coupon.PricingOf())
+		if err != nil {
+			return "", err
+		}
+		if _, err = q.Exec(`UPDATE pricing_approvals SET change = jsonb_set(jsonb_set(change, '{after}', $1::jsonb), '{label}', to_jsonb($2::text))
+			WHERE business_id = $3 AND entity_type = 'coupon' AND entity_id = $4 AND status = 'pending' AND change->>'kind' = 'create'`,
+			string(after), coupon.Code, coupon.BusinessID, coupon.ID); err != nil {
+			return "", fmt.Errorf("refresh coupon approval: %w", err)
 		}
 		return coupon.ID, nil
 	})
@@ -136,7 +168,7 @@ func (r *CouponRepository) UpdateTx(tx *sqlx.Tx, coupon *models.Coupon) error {
 func (r *CouponRepository) IncrementUsageTx(tx *sqlx.Tx, id string, businessID string) error {
 	query := `UPDATE coupons
 		SET used_count = used_count + 1
-		WHERE id = $1 AND business_id = $2
+		WHERE id = $1 AND business_id = $2 AND approval_status = 'approved'
 		  AND (max_usage IS NULL OR used_count < max_usage)`
 	result, err := tx.Exec(query, id, businessID)
 	if err != nil {
