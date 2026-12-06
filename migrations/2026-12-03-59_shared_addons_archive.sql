@@ -50,6 +50,25 @@ ALTER TABLE plans ADD COLUMN archived_at TIMESTAMPTZ;
 ALTER TABLE add_ons ADD COLUMN archived_at TIMESTAMPTZ;
 
 -- +goose Down
+-- Rolling back gives each add-on one product again. Refuse while that would
+-- lose data: add-ons attached to no product are deleted (with their
+-- subscription_add_ons), add-ons on several products keep only the first,
+-- attachment kinds other than 'optional' and archive dates are dropped.
+DO $$
+DECLARE
+    orphans BIGINT; shared BIGINT; kinds BIGINT; archived BIGINT;
+BEGIN
+    SELECT COUNT(*) INTO orphans FROM add_ons a WHERE NOT EXISTS (SELECT 1 FROM product_add_ons pa WHERE pa.add_on_id = a.id);
+    SELECT COUNT(*) INTO shared FROM (SELECT add_on_id FROM product_add_ons GROUP BY add_on_id HAVING COUNT(*) > 1) s;
+    SELECT COUNT(*) INTO kinds FROM product_add_ons WHERE attachment <> 'optional';
+    SELECT (SELECT COUNT(*) FROM add_ons WHERE archived_at IS NOT NULL)
+         + (SELECT COUNT(*) FROM plans WHERE archived_at IS NOT NULL)
+         + (SELECT COUNT(*) FROM products WHERE archived_at IS NOT NULL) INTO archived;
+    IF orphans + shared + kinds + archived > 0 THEN
+        RAISE EXCEPTION 'Cannot roll back migration 59: % add-ons on no product would be deleted, % add-ons on several products, % non-optional attachments and % archived items would lose data',
+            orphans, shared, kinds, archived;
+    END IF;
+END $$;
 ALTER TABLE add_ons DROP COLUMN archived_at;
 ALTER TABLE plans DROP COLUMN archived_at;
 ALTER TABLE products DROP COLUMN archived_at;
