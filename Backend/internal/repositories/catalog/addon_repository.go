@@ -109,6 +109,24 @@ func (r *AddOnRepository) FindByID(id string) (*models.AddOn, error) {
 	return &addOn, nil
 }
 
+// FindByIDs reads several add-ons in one query, keyed by ID, without their
+// attachments or counts. IDs that do not exist are absent from the map.
+func (r *AddOnRepository) FindByIDs(ids []string) (map[string]models.AddOn, error) {
+	found := make(map[string]models.AddOn, len(ids))
+	if len(ids) == 0 {
+		return found, nil
+	}
+	var addOns []models.AddOn
+	if err := r.db.Select(&addOns, `SELECT id, service_id, name, price, billing_cycle, visible_in_checkout, meta, archived_at, approval_status, created_at
+		FROM add_ons WHERE id = ANY($1::uuid[])`, pq.Array(ids)); err != nil {
+		return nil, fmt.Errorf("find add-ons by id: %w", err)
+	}
+	for _, a := range addOns {
+		found[a.ID] = a
+	}
+	return found, nil
+}
+
 // FindForProduct returns the add-ons offered on a product: attached to it,
 // approved and not archived. Hidden add-ons are included; callers decide where they apply.
 func (r *AddOnRepository) FindForProduct(q sqlxQueryer, productID, businessID string) ([]models.ProductAddOn, error) {

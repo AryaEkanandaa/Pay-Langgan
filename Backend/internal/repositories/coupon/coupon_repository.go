@@ -10,6 +10,7 @@ import (
 	"pay-langgan/internal/repositories/audit"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 // couponColumns are the columns read into models.Coupon. pending_pricing
@@ -93,6 +94,24 @@ func (r *CouponRepository) findByID(id string, businessID string, deleted bool) 
 		return nil, fmt.Errorf("find coupon by id: %w", err)
 	}
 	return &coupon, nil
+}
+
+// FindByIDsIncludingDeleted reads several coupons of a business in one query,
+// keyed by ID, deleted ones included. IDs that do not exist are absent.
+func (r *CouponRepository) FindByIDsIncludingDeleted(ids []string, businessID string) (map[string]models.Coupon, error) {
+	found := make(map[string]models.Coupon, len(ids))
+	if len(ids) == 0 {
+		return found, nil
+	}
+	var coupons []models.Coupon
+	if err := r.db.Select(&coupons, `SELECT `+couponColumns+`
+		FROM coupons WHERE id = ANY($1::uuid[]) AND business_id = $2`, pq.Array(ids), businessID); err != nil {
+		return nil, fmt.Errorf("find coupons by id: %w", err)
+	}
+	for _, c := range coupons {
+		found[c.ID] = c
+	}
+	return found, nil
 }
 
 func (r *CouponRepository) FindByCode(businessID, code string) (*models.Coupon, error) {

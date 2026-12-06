@@ -59,13 +59,19 @@ func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, busi
 		}
 
 		product, err := s.productRepo.FindByID(plan.ProductID)
-		if err == nil && product != nil {
+		if err != nil {
+			return nil, err
+		}
+		if product != nil {
 			resp.Product = &models.SubscriptionProductInfo{
 				ID:   product.ID,
 				Name: product.Name,
 			}
 
-			service, _ := s.serviceRepo.FindByID(product.ServiceID)
+			service, err := s.serviceRepo.FindByID(product.ServiceID)
+			if err != nil {
+				return nil, err
+			}
 			if service != nil {
 				resp.Service = &models.SubscriptionServiceInfo{
 					ID:   service.ID,
@@ -75,7 +81,17 @@ func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, busi
 		}
 	}
 
+	// Add-ons and coupons are read with one query each, however many the
+	// subscription has. A missing add-on or coupon leaves its fields empty.
 	addOnItems, err := s.subAddOnRepo.FindBySubscriptionID(sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	addOnIDs := make([]string, 0, len(addOnItems))
+	for _, a := range addOnItems {
+		addOnIDs = append(addOnIDs, a.AddOnID)
+	}
+	addOns, err := s.addOnRepo.FindByIDs(addOnIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -85,8 +101,7 @@ func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, busi
 			AddOnID:  a.AddOnID,
 			Quantity: a.Quantity,
 		}
-		addOn, _ := s.addOnRepo.FindByID(a.AddOnID)
-		if addOn != nil {
+		if addOn, ok := addOns[a.AddOnID]; ok {
 			addOnResp.Name = addOn.Name
 			addOnResp.Price = addOn.Price
 		}
@@ -94,6 +109,15 @@ func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, busi
 	}
 
 	couponItems, err := s.subCpnRepo.FindBySubscriptionID(sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	couponIDs := make([]string, 0, len(couponItems))
+	for _, sc := range couponItems {
+		couponIDs = append(couponIDs, sc.CouponID)
+	}
+	// A deleted coupon still discounts the subscriptions that use it.
+	coupons, err := s.couponRepo.FindByIDsIncludingDeleted(couponIDs, businessID)
 	if err != nil {
 		return nil, err
 	}
@@ -105,9 +129,7 @@ func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, busi
 			DurationCycles:  sc.DurationCycles,
 			RemainingCycles: sc.RemainingCycles,
 		}
-		// A deleted coupon still discounts the subscriptions that use it.
-		coup, _ := s.couponRepo.FindByIDIncludingDeleted(sc.CouponID, businessID)
-		if coup != nil {
+		if coup, ok := coupons[sc.CouponID]; ok {
 			coupResp.Code = coup.Code
 			coupResp.DiscountType = coup.DiscountType
 			coupResp.DiscountValue = coup.DiscountValue
