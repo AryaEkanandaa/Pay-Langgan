@@ -25,6 +25,9 @@ type Queues struct {
 	Portal   *portal.Service
 	// Now is the clock used for reminder scheduling (tests replace it).
 	Now func() time.Time
+	// Locker, when set, lets only one replica queue reminders at a time. The
+	// queues themselves are claimed with SKIP LOCKED and need no lock.
+	Locker worker.Locker
 }
 
 const (
@@ -59,7 +62,15 @@ func (q Queues) Job() worker.Job {
 			}
 			mu.Unlock()
 			if due {
-				if err := q.Invoices.QueueDueReminders(ctx, now()); err != nil {
+				queue := func(ctx context.Context) error { return q.Invoices.QueueDueReminders(ctx, now()) }
+				var err error
+				if q.Locker != nil {
+					err = worker.WithLock(ctx, q.Locker, worker.LockEmailReminders, queue)
+				} else {
+					err = queue(ctx)
+				}
+				// Another replica holding the lock is queueing them this round.
+				if err != nil && !errors.Is(err, worker.ErrLocked) {
 					errs = append(errs, fmt.Errorf("reminders: %w", err))
 				}
 			}

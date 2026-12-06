@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
 	service "pay-langgan/internal/services/platformbilling"
+	"pay-langgan/internal/worker"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -52,9 +54,19 @@ func run() error {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	for {
 		batchCtx, cancel := context.WithTimeout(ctx, *timeout)
-		result, runErr := billing.RunOnce(batchCtx, *limit)
+		// Replicas share one advisory lock: only one runs a batch per round.
+		var result service.BatchResult
+		runErr := worker.WithLock(batchCtx, db, worker.LockPlatformBilling, func(ctx context.Context) error {
+			var err error
+			result, err = billing.RunOnce(ctx, *limit)
+			return err
+		})
 		cancel()
-		if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+		locked := errors.Is(runErr, worker.ErrLocked)
+		if locked {
+			runErr = nil
+			logger.Debug("platform_billing_batch_skipped", "reason", "lock held by another worker")
+		} else if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
 			return err
 		}
 		if runErr != nil {

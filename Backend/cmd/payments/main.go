@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	repo "pay-langgan/internal/repositories/payment"
 	service "pay-langgan/internal/services/payment"
 	"pay-langgan/internal/utils"
+	"pay-langgan/internal/worker"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -77,7 +79,18 @@ func run() error {
 		if *recoverCheckout != "" {
 			return checkout.RecoverCheckout(ctx, *recoverCheckout, *sessionID)
 		}
-		result, err := checkout.RunMaintenance(ctx, *limit)
+		// A one-off batch takes the same lock as the loop, so it never runs
+		// next to a replica's batch.
+		var result service.MaintenanceResult
+		err := worker.WithLock(ctx, db, worker.LockPayments, func(ctx context.Context) error {
+			var runErr error
+			result, runErr = checkout.RunMaintenance(ctx, *limit)
+			return runErr
+		})
+		if errors.Is(err, worker.ErrLocked) {
+			fmt.Fprintln(os.Stderr, "another payment worker is running a batch; nothing done")
+			return nil
+		}
 		if encodeErr := json.NewEncoder(os.Stdout).Encode(result); encodeErr != nil {
 			return encodeErr
 		}
@@ -90,10 +103,11 @@ func run() error {
 		return nil
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	worker, err := service.NewWorker(checkout, logger, *interval, *timeout, *limit)
+	payments, err := service.NewWorker(checkout, logger, *interval, *timeout, *limit)
 	if err != nil {
 		return err
 	}
-	worker.Run(ctx)
+	// Replicas share one advisory lock: only one runs a batch per round.
+	worker.Loop(ctx, logger, worker.Exclusive(db, worker.LockPayments, payments.Job()))
 	return nil
 }

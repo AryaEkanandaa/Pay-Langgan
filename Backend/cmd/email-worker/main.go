@@ -39,6 +39,7 @@ func main() {
 		Invoices: billing.NewInvoiceService(db, repo.NewInvoiceRepository(db)),
 		Auth:     identity.NewAuthService(identityrepo.NewAuthRepository(db), cfg),
 		Portal:   portal.NewService(db, cfg),
+		Locker:   db,
 	}
 	ctx, stop := worker.SignalContext(context.Background())
 	defer stop()

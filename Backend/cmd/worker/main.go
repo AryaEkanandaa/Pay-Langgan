@@ -10,6 +10,7 @@ import (
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/services/billing"
+	"pay-langgan/internal/worker"
 )
 
 func main() {
@@ -22,7 +23,7 @@ func main() {
 
 func run(logger *slog.Logger) error {
 	cfg := config.Load()
-	worker, err := config.LoadBillingWorker()
+	schedule, err := config.LoadBillingWorker()
 	if err != nil {
 		return err
 	}
@@ -33,10 +34,11 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
-	scheduler, err := billing.NewScheduler(billing.NewRenewalService(db), logger, worker.Interval, worker.Timeout, worker.Limit)
+	scheduler, err := billing.NewScheduler(billing.NewRenewalService(db), logger, schedule.Interval, schedule.Timeout, schedule.Limit)
 	if err != nil {
 		return err
 	}
-	scheduler.Run(ctx)
+	// Replicas share one advisory lock: only one renews per round.
+	worker.Loop(ctx, logger, worker.Exclusive(db, worker.LockRenewal, scheduler.Job()))
 	return nil
 }
