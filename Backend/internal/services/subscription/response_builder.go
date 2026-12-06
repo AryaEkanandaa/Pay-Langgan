@@ -98,10 +98,14 @@ func (s *SubscriptionService) buildDetailResponse(sub *models.Subscription, busi
 	}
 	for _, sc := range couponItems {
 		coupResp := models.SubscriptionCouponResponse{
-			ID:       sc.ID,
-			CouponID: sc.CouponID,
+			ID:              sc.ID,
+			CouponID:        sc.CouponID,
+			Duration:        sc.Duration,
+			DurationCycles:  sc.DurationCycles,
+			RemainingCycles: sc.RemainingCycles,
 		}
-		coup, _ := s.couponRepo.FindByIDAndBusinessID(sc.CouponID, businessID)
+		// A deleted coupon still discounts the subscriptions that use it.
+		coup, _ := s.couponRepo.FindByIDIncludingDeleted(sc.CouponID, businessID)
 		if coup != nil {
 			coupResp.Code = coup.Code
 			coupResp.DiscountType = coup.DiscountType

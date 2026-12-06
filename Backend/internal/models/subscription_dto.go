@@ -50,6 +50,9 @@ type SubscriptionPreviewItem struct {
 	Quantity  int     `json:"quantity"`
 	UnitPrice float64 `json:"unit_price"`
 	Subtotal  float64 `json:"subtotal"`
+	// For a discount: how many invoices carry it (once, repeating, forever).
+	DiscountDuration string `json:"discount_duration,omitempty"`
+	DiscountCycles   *int   `json:"discount_cycles,omitempty"`
 }
 
 type SubscriptionDetailResponse struct {
@@ -109,4 +112,9 @@ type SubscriptionCouponResponse struct {
 	Code          string  `json:"code"`
 	DiscountType  string  `json:"discount_type"`
 	DiscountValue float64 `json:"discount_value"`
+	// Duration of the discount on this subscription and the discounted
+	// invoices still left (nil = forever).
+	Duration        string `json:"duration"`
+	DurationCycles  *int   `json:"duration_cycles"`
+	RemainingCycles *int   `json:"remaining_cycles"`
 }

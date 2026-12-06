@@ -18,6 +18,7 @@ import {
 } from '../../lib/api'
 import { addOnsForPlan, attachmentLabels, isSellable } from '../../lib/catalog'
 import { formatCurrency } from '../../lib/format'
+import { discountDurationText } from '../../lib/couponDuration'
 import StatusStamp from '../ui/StatusStamp'
 import ErrorMessage from '../ui/ErrorMessage'
 
@@ -177,6 +178,7 @@ export default function CreateSubscriptionModal({ open, token, onClose, onCreate
                   <label htmlFor="new_subscription_coupon" className="text-[13px] text-body">Kode kupon</label>
                   <input id="new_subscription_coupon" value={couponCode} onChange={(event) => setCouponCode(event.target.value.toUpperCase())} placeholder="Opsional" className="doc-field w-40 rounded-[8px] px-3 py-2 text-[14px] placeholder:normal-case placeholder:text-muted" />
                   {coupon && discount && <span className="tabular text-[13px] font-semibold text-paid">Hemat {formatCurrency(-discount.subtotal)}</span>}
+                  {coupon && discount?.discount_duration && <span className="text-[13px] text-body">{discountDurationText(discount.discount_duration, discount.discount_cycles)}</span>}
                   {coupon && previewError && <span role="alert" className="text-[13px] text-void">{previewError}</span>}
                 </div>
               </div>

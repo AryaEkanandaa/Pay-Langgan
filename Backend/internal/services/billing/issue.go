@@ -17,6 +17,8 @@ type charge struct {
 	Quantity int64  `db:"quantity"`
 	Cents    int64  `db:"cents"`
 	Cycle    string `db:"cycle"`
+	// LinkID is the subscription_coupons row of a discount (empty otherwise).
+	LinkID string `db:"link_id"`
 }
 
 // QuoteCharge and PriceQuote share invoice rounding and discount rules with checkout previews.
@@ -111,19 +113,22 @@ func issueInvoice(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRep
   JOIN customers c ON c.id = s.customer_id WHERE s.id = $1
  ), charges AS (
   SELECT 0 AS position, p.created_at AS created, p.id AS ordering, 'plan' AS kind, p.name, 1::bigint AS quantity,
-   (p.price*100)::bigint AS cents, p.billing_cycle AS cycle
+   (p.price*100)::bigint AS cents, p.billing_cycle AS cycle, '' AS link_id
   FROM owner o JOIN plans p ON p.id = o.plan_id
   UNION ALL
-  SELECT 1, a.created_at, a.id, 'add_on', a.name, sa.quantity::bigint, (a.price*100)::bigint, a.billing_cycle
+  SELECT 1, a.created_at, a.id, 'add_on', a.name, sa.quantity::bigint, (a.price*100)::bigint, a.billing_cycle, ''
   FROM owner o JOIN subscription_add_ons sa ON sa.subscription_id = o.id JOIN add_ons a ON a.id = sa.add_on_id
   UNION ALL
-  SELECT 2, c.created_at, c.id, c.discount_type, 'Coupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, ''
+  SELECT 2, c.created_at, c.id, c.discount_type, 'Coupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, '', sc.id::text
   FROM owner o JOIN subscription_coupons sc ON sc.subscription_id = o.id
   JOIN coupons c ON c.id = sc.coupon_id AND c.business_id = o.business_id
   WHERE ($3 OR sc.applied_at <= $2)
    AND (sc.expired_at IS NULL OR sc.expired_at > $2)
    AND (c.expires_at IS NULL OR c.expires_at > $2)
- ) SELECT kind, name, quantity, cents, cycle FROM charges ORDER BY position, created, ordering`, subscriptionID, start, initial)
+   -- Duration: discounted invoices left on this subscription, or this very
+   -- period already took one (issued again).
+   AND (sc.remaining_cycles IS NULL OR sc.remaining_cycles > 0 OR sc.last_period_start = $2)
+ ) SELECT kind, name, quantity, cents, cycle, link_id FROM charges ORDER BY position, created, ordering`, subscriptionID, start, initial)
 	if err != nil {
 		return nil, fmt.Errorf("load invoice snapshot: %w", err)
 	}
@@ -142,6 +147,9 @@ func issueInvoice(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRep
 		invoice.Status = "paid"
 	}
 	if err := repo.CreateContext(ctx, tx, invoice); err != nil {
+		return nil, err
+	}
+	if err := useDiscountCycles(ctx, tx, charges, start); err != nil {
 		return nil, err
 	}
 	for i, c := range charges {
@@ -176,4 +184,23 @@ func issueInvoice(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRep
 		}
 	}
 	return invoice, nil
+}
+
+// useDiscountCycles takes one discounted invoice from each coupon on this
+// invoice, in the issuing transaction. A period that already took one (the
+// same period issued again) takes nothing more; forever coupons only record
+// the period.
+func useDiscountCycles(ctx context.Context, tx *sqlx.Tx, charges []charge, periodStart time.Time) error {
+	for _, c := range charges {
+		if c.LinkID == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE subscription_coupons SET
+ remaining_cycles = CASE WHEN remaining_cycles IS NULL OR last_period_start IS NOT DISTINCT FROM $2 THEN remaining_cycles ELSE remaining_cycles - 1 END,
+ last_period_start = $2
+ WHERE id = $1`, c.LinkID, periodStart); err != nil {
+			return fmt.Errorf("use coupon duration: %w", err)
+		}
+	}
+	return nil
 }

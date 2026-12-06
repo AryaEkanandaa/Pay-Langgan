@@ -14,7 +14,7 @@ import (
 
 // couponColumns are the columns read into models.Coupon. pending_pricing
 // reports an open request to change the discount of an approved coupon.
-const couponColumns = `id, business_id, code, discount_type, discount_value, max_usage, used_count, expires_at, created_at, approval_status,
+const couponColumns = `id, business_id, code, discount_type, discount_value, max_usage, used_count, expires_at, duration, duration_cycles, deleted_at, created_at, approval_status,
 		EXISTS (SELECT 1 FROM pricing_approvals pa WHERE pa.business_id = coupons.business_id AND pa.entity_type = 'coupon'
 			AND pa.entity_id = coupons.id AND pa.status = 'pending' AND pa.change->>'kind' = 'update') AS pending_pricing`
 
@@ -27,7 +27,7 @@ func NewCouponRepository(db *database.DB) *CouponRepository {
 }
 
 func (r *CouponRepository) FindAll(businessID string, page, limit int, search string) ([]models.Coupon, int, error) {
-	countQuery := `SELECT COUNT(*) FROM coupons WHERE business_id = $1`
+	countQuery := `SELECT COUNT(*) FROM coupons WHERE business_id = $1 AND deleted_at IS NULL`
 	args := []interface{}{businessID}
 	argIdx := 2
 
@@ -45,7 +45,7 @@ func (r *CouponRepository) FindAll(businessID string, page, limit int, search st
 
 	offset := (page - 1) * limit
 	dataQuery := `SELECT ` + couponColumns + `
-		FROM coupons WHERE business_id = $1`
+		FROM coupons WHERE business_id = $1 AND deleted_at IS NULL`
 	dataArgs := []interface{}{businessID}
 	dataIdx := 2
 
@@ -67,9 +67,23 @@ func (r *CouponRepository) FindAll(businessID string, page, limit int, search st
 	return coupons, total, nil
 }
 
+// FindByIDAndBusinessID returns a coupon that is not deleted, or nil.
 func (r *CouponRepository) FindByIDAndBusinessID(id string, businessID string) (*models.Coupon, error) {
+	return r.findByID(id, businessID, false)
+}
+
+// FindByIDIncludingDeleted also returns a deleted coupon: subscriptions that
+// used it still show and keep its discount.
+func (r *CouponRepository) FindByIDIncludingDeleted(id string, businessID string) (*models.Coupon, error) {
+	return r.findByID(id, businessID, true)
+}
+
+func (r *CouponRepository) findByID(id string, businessID string, deleted bool) (*models.Coupon, error) {
 	query := `SELECT ` + couponColumns + `
 		FROM coupons WHERE id = $1 AND business_id = $2`
+	if !deleted {
+		query += ` AND deleted_at IS NULL`
+	}
 	var coupon models.Coupon
 	err := r.db.Get(&coupon, query, id, businessID)
 	if err != nil {
@@ -83,7 +97,7 @@ func (r *CouponRepository) FindByIDAndBusinessID(id string, businessID string) (
 
 func (r *CouponRepository) FindByCode(businessID, code string) (*models.Coupon, error) {
 	query := `SELECT ` + couponColumns + `
-		FROM coupons WHERE business_id = $1 AND code = $2`
+		FROM coupons WHERE business_id = $1 AND code = $2 AND deleted_at IS NULL`
 	var coupon models.Coupon
 	err := r.db.Get(&coupon, query, businessID, code)
 	if err != nil {
@@ -106,10 +120,13 @@ func (r *CouponRepository) CreateThen(coupon *models.Coupon, then func(q audit.E
 		if coupon.ApprovalStatus == "" {
 			coupon.ApprovalStatus = models.ApprovalApproved
 		}
-		query := `INSERT INTO coupons (business_id, code, discount_type, discount_value, max_usage, expires_at, approval_status, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, (NOW() AT TIME ZONE 'UTC'))
+		if coupon.Duration == "" {
+			coupon.Duration = models.CouponOnce
+		}
+		query := `INSERT INTO coupons (business_id, code, discount_type, discount_value, max_usage, expires_at, duration, duration_cycles, approval_status, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, (NOW() AT TIME ZONE 'UTC'))
 			RETURNING id, created_at`
-		err := q.QueryRow(query, coupon.BusinessID, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.ApprovalStatus).
+		err := q.QueryRow(query, coupon.BusinessID, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.Duration, coupon.DurationCycles, coupon.ApprovalStatus).
 			Scan(&coupon.ID, &coupon.CreatedAt)
 		if err != nil {
 			if isPGUniqueViolation(err) {
@@ -128,9 +145,9 @@ func (r *CouponRepository) CreateThen(coupon *models.Coupon, then func(q audit.E
 
 func (r *CouponRepository) Update(coupon *models.Coupon, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
-		query := `UPDATE coupons SET code = $1, discount_type = $2, discount_value = $3, max_usage = $4, expires_at = $5
-			WHERE id = $6 AND business_id = $7`
-		_, err := q.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.ID, coupon.BusinessID)
+		query := `UPDATE coupons SET code = $1, discount_type = $2, discount_value = $3, max_usage = $4, expires_at = $5, duration = $6, duration_cycles = $7
+			WHERE id = $8 AND business_id = $9 AND deleted_at IS NULL`
+		_, err := q.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.Duration, coupon.DurationCycles, coupon.ID, coupon.BusinessID)
 		if err != nil {
 			if isPGUniqueViolation(err) {
 				return "", fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
@@ -153,9 +170,9 @@ func (r *CouponRepository) Update(coupon *models.Coupon, entries ...models.Audit
 }
 
 func (r *CouponRepository) UpdateTx(tx *sqlx.Tx, coupon *models.Coupon) error {
-	query := `UPDATE coupons SET code = $1, discount_type = $2, discount_value = $3, max_usage = $4, expires_at = $5
-		WHERE id = $6 AND business_id = $7`
-	_, err := tx.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.ID, coupon.BusinessID)
+	query := `UPDATE coupons SET code = $1, discount_type = $2, discount_value = $3, max_usage = $4, expires_at = $5, duration = $6, duration_cycles = $7
+		WHERE id = $8 AND business_id = $9 AND deleted_at IS NULL`
+	_, err := tx.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.Duration, coupon.DurationCycles, coupon.ID, coupon.BusinessID)
 	if err != nil {
 		if isPGUniqueViolation(err) {
 			return fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
@@ -168,7 +185,7 @@ func (r *CouponRepository) UpdateTx(tx *sqlx.Tx, coupon *models.Coupon) error {
 func (r *CouponRepository) IncrementUsageTx(tx *sqlx.Tx, id string, businessID string) error {
 	query := `UPDATE coupons
 		SET used_count = used_count + 1
-		WHERE id = $1 AND business_id = $2 AND approval_status = 'approved'
+		WHERE id = $1 AND business_id = $2 AND approval_status = 'approved' AND deleted_at IS NULL
 		  AND (max_usage IS NULL OR used_count < max_usage)`
 	result, err := tx.Exec(query, id, businessID)
 	if err != nil {
@@ -194,12 +211,19 @@ func (r *CouponRepository) DecrementUsageTx(tx *sqlx.Tx, id string, businessID s
 	return nil
 }
 
+// Delete marks the coupon deleted: it disappears from the list and can no
+// longer be applied, while subscriptions that use it keep their discount. Its
+// open approval requests are closed as rejected.
 func (r *CouponRepository) Delete(id string, businessID string, entries ...models.AuditLog) error {
 	return audit.Run(r.db, entries, func(q audit.Execer) (string, error) {
-		query := `DELETE FROM coupons WHERE id = $1 AND business_id = $2`
+		query := `UPDATE coupons SET deleted_at = NOW() WHERE id = $1 AND business_id = $2 AND deleted_at IS NULL`
 		_, err := q.Exec(query, id, businessID)
 		if err != nil {
 			return "", fmt.Errorf("delete coupon: %w", err)
+		}
+		if _, err = q.Exec(`UPDATE pricing_approvals SET status = 'rejected', decided_at = NOW()
+			WHERE business_id = $1 AND entity_type = 'coupon' AND entity_id = $2 AND status = 'pending'`, businessID, id); err != nil {
+			return "", fmt.Errorf("close coupon approvals: %w", err)
 		}
 		return id, nil
 	})

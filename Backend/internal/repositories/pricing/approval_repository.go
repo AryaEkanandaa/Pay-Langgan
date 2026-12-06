@@ -39,7 +39,7 @@ func NewApprovalRepository(db *database.DB) *ApprovalRepository {
 const approvalColumns = `pa.id, pa.business_id, pa.entity_type, pa.entity_id, pa.change, pa.status,
 	pa.requested_by, ru.name AS requested_by_name, pa.decided_by, du.name AS decided_by_name, pa.decided_at, pa.created_at,
 	CASE pa.entity_type
-		WHEN 'coupon' THEN (SELECT c.code FROM coupons c WHERE c.id = pa.entity_id AND c.business_id = pa.business_id)
+		WHEN 'coupon' THEN (SELECT c.code FROM coupons c WHERE c.id = pa.entity_id AND c.business_id = pa.business_id AND c.deleted_at IS NULL)
 		WHEN 'plan' THEN (SELECT pl.name FROM plans pl JOIN products p ON p.id = pl.product_id JOIN services s ON s.id = p.service_id
 			WHERE pl.id = pa.entity_id AND s.business_id = pa.business_id)
 		WHEN 'add_on' THEN (SELECT a.name FROM add_ons a JOIN services s ON s.id = a.service_id
@@ -227,8 +227,8 @@ func apply(ctx context.Context, tx *sqlx.Tx, a *models.PricingApproval) error {
 			models.CouponPricing
 			ApprovalStatus string `db:"approval_status"`
 		}
-		err := tx.GetContext(ctx, &row, `SELECT discount_type, discount_value, max_usage, expires_at, approval_status
-			FROM coupons WHERE id = $1 AND business_id = $2 FOR UPDATE`, id, a.BusinessID)
+		err := tx.GetContext(ctx, &row, `SELECT discount_type, discount_value, max_usage, expires_at, duration, duration_cycles, approval_status
+			FROM coupons WHERE id = $1 AND business_id = $2 AND deleted_at IS NULL FOR UPDATE`, id, a.BusinessID)
 		if err = found(err); err != nil {
 			return err
 		}
@@ -239,16 +239,18 @@ func apply(ctx context.Context, tx *sqlx.Tx, a *models.PricingApproval) error {
 			if err = json.Unmarshal(a.Change.After, &after); err != nil {
 				return fmt.Errorf("decode pricing change: %w", err)
 			}
-			return approveNew(ctx, tx, "coupons", id, row.ApprovalStatus, row.CouponPricing.Equal(after))
+			return approveNew(ctx, tx, "coupons", id, row.ApprovalStatus, row.CouponPricing.Equal(after.WithDurationOf(row.CouponPricing)))
 		}
 		if err = decode(a.Change, &before, &after); err != nil {
 			return err
 		}
+		// Requests filed before coupons had a duration keep the current one.
+		before, after = before.WithDurationOf(row.CouponPricing), after.WithDurationOf(row.CouponPricing)
 		if row.ApprovalStatus != models.ApprovalApproved || !row.CouponPricing.Equal(before) {
 			return ErrStale
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE coupons SET discount_type = $1, discount_value = $2, max_usage = $3, expires_at = $4 WHERE id = $5`,
-			after.DiscountType, after.DiscountValue, after.MaxUsage, after.ExpiresAt, id)
+		_, err = tx.ExecContext(ctx, `UPDATE coupons SET discount_type = $1, discount_value = $2, max_usage = $3, expires_at = $4, duration = $5, duration_cycles = $6 WHERE id = $7`,
+			after.DiscountType, after.DiscountValue, after.MaxUsage, after.ExpiresAt, after.Duration, after.DurationCycles, id)
 		return wrap(err, "apply coupon discount")
 	}
 	return fmt.Errorf("unknown pricing entity %q", a.EntityType)

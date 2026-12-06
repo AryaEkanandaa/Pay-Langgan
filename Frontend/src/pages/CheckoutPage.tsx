@@ -13,6 +13,7 @@ import MidtransCardForm from '../components/payment/MidtransCardForm'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { ApiError, getPublicCheckout, cancelPublicCheckout, verifyMidtransCard, verifyMidtransTrialCard, startPublicCheckout, getEmbedPlan, createEmbedCheckout, type PublicCheckout, type StartedCheckout, type EmbedPlanPreview, type EmbedCheckoutOrder, type CheckoutAddOnSelection } from '../lib/api'
 import { formatCurrency } from '../lib/format'
+import { discountDurationText } from '../lib/couponDuration'
 import { buttonClass } from '../components/ui/buttonStyles'
 import ErrorMessage from '../components/ui/ErrorMessage'
 
@@ -499,7 +500,7 @@ export default function CheckoutPage() {
             {step === 1 && <section className="mt-4 space-y-4">
               <div className="rounded-2xl border border-border bg-white/70 p-5"><h2 className="text-lg font-semibold">{details.plan_name}</h2>{preview && <p className="mt-1 text-sm text-body">{preview.billing_cycle === 'yearly' ? 'Langganan tahunan' : 'Langganan bulanan'}</p>}
                 {checkout?.items?.map((item, index) => <div key={index} className="mt-4 flex justify-between gap-4 text-sm"><span className="text-body">{item.type === 'discount' ? 'Kupon / diskon: ' : item.type === 'add_on' ? 'Add-on: ' : ''}{item.description}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span><span className="shrink-0 font-medium">{formatCurrency(item.subtotal)}</span></div>)}
-                {!token && preview?.items?.filter((item) => item.type !== 'plan').map((item, index) => <div key={index} className="mt-3 flex justify-between gap-4 text-sm"><span>{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span><span>{formatCurrency(item.subtotal)}</span></div>)}
+                {!token && preview?.items?.filter((item) => item.type !== 'plan').map((item, index) => <div key={index} className="mt-3 flex justify-between gap-4 text-sm"><span>{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}{item.type === 'discount' && item.discount_duration && <span className="block text-xs text-body">{discountDurationText(item.discount_duration, item.discount_cycles)}</span>}</span><span>{formatCurrency(item.subtotal)}</span></div>)}
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4"><span className="text-sm text-body">{isTrialRegistration ? 'Harga setelah trial' : 'Total pembayaran'}</span><strong className="text-xl">{formatCurrency(details.amount)}</strong></div>
                 {isTrialRegistration && <div className="mt-4 rounded-xl bg-brand/10 p-3 text-sm"><strong>Trial gratis {checkout?.trial_days ?? preview?.trial_days} hari · Bayar hari ini Rp 0</strong><p className="mt-2 text-body">Daftarkan kartu untuk memulai trial. Biaya paket tidak ditagihkan hari ini. Kupon berlaku selama belum kedaluwarsa.</p></div>}
               </div>

@@ -28,6 +28,7 @@ import {
   type SubscriptionDetail,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { remainingDiscountText } from '../../lib/couponDuration'
 import { isSellable } from '../../lib/catalog'
 import { providerLabel } from '../../lib/paymentLabels'
 import { paymentStamp, subscriptionStamp } from '../../lib/statusStamps'
@@ -292,7 +293,10 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
                       <ul className="mt-1">
                         {(detail.coupons ?? []).map((item) => (
                           <li key={item.id} className="doc-line flex items-center justify-between gap-4 border-b py-2.5 text-[14px]">
-                            <span className="font-semibold text-ink">{item.code}</span>
+                            <span>
+                              <span className="block font-semibold text-ink">{item.code}</span>
+                              <span className="block text-[13px] text-body">{remainingDiscountText(item.duration, item.remaining_cycles)}</span>
+                            </span>
                             <span className="flex items-center gap-4">
                               <span className="tabular text-paid">{item.discount_type === 'percentage' ? `Diskon ${item.discount_value}%` : `Diskon ${formatCurrency(item.discount_value)}`}</span>
                               {editable && <button type="button" className={removeButton} onClick={() => removeConfirm.ask({ kind: 'coupon', id: item.coupon_id, name: item.code })}>Lepas</button>}

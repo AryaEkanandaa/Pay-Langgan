@@ -97,7 +97,8 @@ func (s *SubscriptionService) RemoveCoupon(id string, businessID string, userID 
 		return nil, utils.ErrNotFound
 	}
 
-	coup, err := s.couponRepo.FindByIDAndBusinessID(couponID, businessID)
+	// A deleted coupon can still be taken off a subscription.
+	coup, err := s.couponRepo.FindByIDIncludingDeleted(couponID, businessID)
 	if err != nil {
 		return nil, fmt.Errorf("find coupon: %w", err)
 	}

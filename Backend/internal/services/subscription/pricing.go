@@ -71,7 +71,8 @@ func (s *SubscriptionPricingService) CalculatePreview(businessID string, req mod
 			return nil, err
 		}
 		name := fmt.Sprintf("Coupon %s (%s)", req.CouponCode, coup.DiscountType)
-		items = append(items, models.SubscriptionPreviewItem{Type: "discount", Name: name, Quantity: 1})
+		items = append(items, models.SubscriptionPreviewItem{Type: "discount", Name: name, Quantity: 1,
+			DiscountDuration: coup.Duration, DiscountCycles: coup.DurationCycles})
 		charges = append(charges, billingsvc.QuoteCharge{Kind: coup.DiscountType, Name: name, Quantity: 1, Cents: toCents(coup.DiscountValue)})
 	}
 

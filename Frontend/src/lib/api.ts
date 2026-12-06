@@ -1,4 +1,5 @@
 import type { EmailCopyKind } from './emailCopy'
+import type { CouponDuration } from './couponDuration'
 // VITE_API_URL is required for production builds (checked in vite.config.ts);
 // the localhost fallback only applies to `npm run dev`.
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '')
@@ -954,6 +955,10 @@ export interface Coupon {
   max_usage: number | null
   used_count: number
   expires_at: string | null
+  /** How many invoices of a subscription carry the discount. */
+  duration: CouponDuration
+  /** Number of discounted invoices; only for repeating. */
+  duration_cycles: number | null
   created_at: string
   /** A coupon created by sales is pending, and unusable, until an admin approves it. */
   approval_status?: ApprovalStatus
@@ -967,6 +972,8 @@ export interface CouponPayload {
   discount_value: number
   max_usage?: number | null
   expires_at?: string | null
+  duration?: CouponDuration
+  duration_cycles?: number | null
 }
 
 export async function listCoupons(token: string, params: ListParams = {}): Promise<ListResult<Coupon>> {
@@ -1017,6 +1024,8 @@ export interface PricingValues {
   discount_value?: number
   max_usage?: number | null
   expires_at?: string | null
+  duration?: CouponDuration
+  duration_cycles?: number | null
 }
 
 /** A money change made by sales, applied only when an admin approves it. */
@@ -1119,6 +1128,10 @@ export interface SubscriptionDetail extends Subscription {
     code: string
     discount_type: string
     discount_value: number
+    duration: CouponDuration
+    duration_cycles: number | null
+    /** Discounted invoices still left on this subscription; null = forever. */
+    remaining_cycles: number | null
   }>
 }
 
@@ -1191,7 +1204,13 @@ export interface SubscriptionPreview {
   add_on_amount: number
   discount_amount: number
   total_amount: number
-  items: Array<{ type: string; name: string; quantity: number; unit_price: number; subtotal: number }>
+  items: PreviewItem[]
+}
+
+/** A line of a price preview. A discount says how many invoices carry it. */
+export interface PreviewItem {
+  type: string; name: string; quantity: number; unit_price: number; subtotal: number
+  discount_duration?: CouponDuration; discount_cycles?: number | null
 }
 
 export async function previewSubscription(token: string, payload: SubscriptionPreviewPayload, signal?: AbortSignal) {
@@ -1426,7 +1445,7 @@ export interface EmbedPlanPreview {
   due_now: number; trial_days: number; coupon_code?: string
   /** Mandatory add-ons are always charged; the checkout shows them as included. */
   add_ons: Array<{ id: string; name: string; price: number; attachment?: AddOnAttachmentKind }>
-  items: Array<{ type: string; name: string; quantity: number; subtotal: number }>
+  items: Array<Omit<PreviewItem, 'unit_price'>>
 }
 export interface EmbedCheckoutOrder {
   checkout_url?: string; external_order_id: string; invoice_id: string; invoice_status: string

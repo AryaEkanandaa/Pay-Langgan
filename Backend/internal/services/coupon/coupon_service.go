@@ -60,6 +60,12 @@ func (s *CouponService) create(businessID string, req models.CreateCouponRequest
 	if err := Validate(req.Code, req.DiscountType, req.DiscountValue, req.MaxUsage, req.ExpiresAt); err != nil {
 		return nil, nil, err
 	}
+	if req.Duration == "" {
+		req.Duration = models.CouponOnce
+	}
+	if !models.ValidCouponDuration(req.Duration, req.DurationCycles) {
+		return nil, nil, ErrDuration
+	}
 
 	existing, err := s.couponRepo.FindByCode(businessID, req.Code)
 	if err != nil {
@@ -70,12 +76,14 @@ func (s *CouponService) create(businessID string, req models.CreateCouponRequest
 	}
 
 	c := &models.Coupon{
-		BusinessID:    businessID,
-		Code:          req.Code,
-		DiscountType:  req.DiscountType,
-		DiscountValue: req.DiscountValue,
-		MaxUsage:      req.MaxUsage,
-		ExpiresAt:     req.ExpiresAt,
+		BusinessID:     businessID,
+		Code:           req.Code,
+		DiscountType:   req.DiscountType,
+		DiscountValue:  req.DiscountValue,
+		MaxUsage:       req.MaxUsage,
+		ExpiresAt:      req.ExpiresAt,
+		Duration:       req.Duration,
+		DurationCycles: req.DurationCycles,
 	}
 
 	entries := []models.AuditLog{audit.Entry(businessID, actorID, "create_coupon", "coupon", "", nil, models.JSONMap{"code": c.Code})}
@@ -149,6 +157,7 @@ func (s *CouponService) Update(id string, businessID string, req models.UpdateCo
 		return nil, err
 	}
 	c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt = next.DiscountType, next.DiscountValue, next.MaxUsage, next.ExpiresAt
+	c.Duration, c.DurationCycles = next.Duration, next.DurationCycles
 	if len(c.Code) > 50 || (c.MaxUsage != nil && *c.MaxUsage < c.UsedCount) {
 		return nil, fmt.Errorf("%w: invalid coupon limits", utils.ErrBadRequest)
 	}
@@ -175,6 +184,10 @@ func (s *CouponService) Delete(id string, businessID string, actorID string) err
 	return s.couponRepo.Delete(id, businessID, audit.Entry(businessID, actorID, "delete_coupon", "coupon", id, models.JSONMap{"code": c.Code}, nil))
 }
 
+// ErrDuration is returned for a duration other than once, forever or
+// repeating with 1 to 120 invoices.
+var ErrDuration = fmt.Errorf("%w: durasi kupon harus sekali, berulang 1 sampai %d tagihan, atau selamanya", utils.ErrBadRequest, models.MaxCouponCycles)
+
 // ErrRejected means the coupon was rejected by an admin; it can only be deleted.
 var ErrRejected = errors.New("Kupon ini ditolak admin dan tidak bisa diubah. Hapus lalu buat kupon baru.")
 
@@ -195,6 +208,15 @@ func NextPricing(cur models.CouponPricing, req models.UpdateCouponRequest) (mode
 	}
 	if req.ExpiresAt != nil {
 		cur.ExpiresAt = req.ExpiresAt
+	}
+	if req.Duration != "" {
+		if req.Duration != cur.Duration {
+			cur.DurationCycles = nil
+		}
+		cur.Duration = req.Duration
+	}
+	if cur.Duration == models.CouponRepeating && req.DurationCycles != nil {
+		cur.DurationCycles = req.DurationCycles
 	}
 	return cur, nil
 }
@@ -225,6 +247,9 @@ func ValidateChange(code string, cur, next models.CouponPricing) error {
 	}
 	if (next.DiscountType != cur.DiscountType || next.DiscountValue != cur.DiscountValue) && !utils.ValidDiscount(next.DiscountType, next.DiscountValue) {
 		return utils.ErrDiscount
+	}
+	if !models.ValidCouponDuration(next.Duration, next.DurationCycles) {
+		return ErrDuration
 	}
 	return validateLimits(next.MaxUsage, next.ExpiresAt)
 }

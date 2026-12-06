@@ -182,6 +182,7 @@ func (s *ApprovalService) Request(businessID string, req models.CreatePricingApp
 		if err = decodeStrict(req.After, &after); err != nil {
 			return nil, err
 		}
+		after = after.WithDurationOf(c.PricingOf())
 		if err = validateCouponPricing(c, after); err != nil {
 			return nil, err
 		}
@@ -441,6 +442,9 @@ func validateCouponPricing(c *models.Coupon, p models.CouponPricing) error {
 	if err := couponsvc.ValidateChange(c.Code, c.PricingOf(), p); err != nil {
 		if errors.Is(err, utils.ErrDiscount) {
 			return userError(utils.ErrBadRequest, "Diskon nominal harus rupiah bulat; diskon persen lebih dari 0 sampai 100, paling banyak dua angka desimal.")
+		}
+		if errors.Is(err, couponsvc.ErrDuration) {
+			return userError(utils.ErrBadRequest, "Durasi kupon harus sekali, berulang 1 sampai 120 tagihan, atau selamanya.")
 		}
 		return err
 	}

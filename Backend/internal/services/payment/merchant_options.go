@@ -118,7 +118,8 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		}
 		charges = append(charges, billing.QuoteCharge{Kind: "add_on", Name: addon.Name, Quantity: int64(item.Quantity), Cents: cents, Cycle: plan.BillingCycle})
 	}
-	couponID := ""
+	couponID, couponDuration := "", ""
+	var couponCycles *int
 	if strings.TrimSpace(coupon) != "" {
 		var c struct {
 			ID      string     `db:"id"`
@@ -128,8 +129,12 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 			Max     *int       `db:"max_usage"`
 			Used    int        `db:"used_count"`
 			Expires *time.Time `db:"expires_at"`
+			// Duration is shown in the preview: how many invoices carry the discount.
+			Duration string `db:"duration"`
+			Cycles   *int   `db:"duration_cycles"`
 		}
-		query := `SELECT id,code,discount_type,discount_value,max_usage,used_count,expires_at FROM coupons WHERE business_id=$1 AND code=$2 AND approval_status='approved'`
+		query := `SELECT id,code,discount_type,discount_value,max_usage,used_count,expires_at,duration,duration_cycles FROM coupons
+ WHERE business_id=$1 AND code=$2 AND approval_status='approved' AND deleted_at IS NULL`
 		if lock {
 			query += " FOR UPDATE"
 		}
@@ -149,6 +154,7 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		}
 		charges = append(charges, billing.QuoteCharge{Kind: c.Kind, Name: "Coupon " + c.Code, Quantity: 1, Cents: cents})
 		couponID = c.ID
+		couponDuration, couponCycles = c.Duration, c.Cycles
 	}
 	subtotals, total, err := billing.PriceQuote(charges, plan.BillingCycle)
 	if err != nil {
@@ -163,7 +169,11 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		if kind == "percentage" || kind == "fixed" {
 			kind = "discount"
 		}
-		items = append(items, models.SubscriptionPreviewItem{Type: kind, Name: c.Name, Quantity: int(c.Quantity), UnitPrice: float64(c.Cents) / 100, Subtotal: float64(subtotals[i]) / 100})
+		item := models.SubscriptionPreviewItem{Type: kind, Name: c.Name, Quantity: int(c.Quantity), UnitPrice: float64(c.Cents) / 100, Subtotal: float64(subtotals[i]) / 100}
+		if kind == "discount" {
+			item.DiscountDuration, item.DiscountCycles = couponDuration, couponCycles
+		}
+		items = append(items, item)
 	}
 	return items, float64(total) / 100, couponID, nil
 }

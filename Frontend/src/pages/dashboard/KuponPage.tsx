@@ -22,6 +22,7 @@ import {
   type CouponPayload,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { couponDurationLabel } from '../../lib/couponDuration'
 import { couponHasPendingChange, couponStatus, pendingApprovalLabel, savedPricingNotice } from '../../lib/pricingApproval'
 import CouponFormModal from './CouponFormModal'
 
@@ -131,7 +132,7 @@ export default function KuponPage() {
       <DataTable
         loading={isLoading}
         rowCount={coupons.length}
-        columns={[{ label: 'Kode' }, { label: 'Diskon' }, { label: 'Kuota' }, { label: 'Berlaku sampai' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}
+        columns={[{ label: 'Kode' }, { label: 'Diskon' }, { label: 'Durasi' }, { label: 'Kuota' }, { label: 'Berlaku sampai' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}
         empty={search
           ? <EmptyState title="Tidak ada kupon yang cocok" description="Periksa lagi kode yang Anda cari." />
           : <EmptyState icon={TicketPercent} title="Belum ada kupon" action={<TextButton onClick={openCreateModal}>Tambah kupon pertama</TextButton>} />}
@@ -146,6 +147,7 @@ export default function KuponPage() {
                   ? `${coupon.discount_value}%`
                   : formatCurrency(coupon.discount_value)}
               </td>
+              <td className={`${tableCell} text-body`}>{couponDurationLabel(coupon.duration, coupon.duration_cycles)}</td>
               <td className={`${tableCell} text-body`}>
                 {coupon.max_usage === null
                   ? `${coupon.used_count} / tidak terbatas`
@@ -190,7 +192,7 @@ export default function KuponPage() {
         onClose={deleteConfirm.close}
         onConfirm={() => { void confirmDelete() }}
         title="Hapus kupon?"
-        description={<>Kupon <strong className="text-ink">{deleteConfirm.target?.code}</strong> akan dihapus. Kupon tidak bisa dipakai lagi pada checkout berikutnya. Tindakan ini tidak bisa dibatalkan.</>}
+        description={<>Kupon <strong className="text-ink">{deleteConfirm.target?.code}</strong> akan dihapus dan tidak bisa dipasang lagi ke langganan atau checkout baru. Langganan yang sudah memakainya tetap mendapat diskon sesuai sisa jatahnya. Tindakan ini tidak bisa dibatalkan.</>}
         confirmLabel="Hapus"
         busy={deleteConfirm.busy}
         error={deleteConfirm.error}

@@ -14,7 +14,7 @@ import {
 function coupon(overrides: Partial<Coupon> = {}): Coupon {
   return {
     id: 'c1', business_id: 'b1', code: 'HEMAT10', discount_type: 'percentage', discount_value: 10,
-    max_usage: null, used_count: 0, expires_at: null, created_at: '2026-12-01T00:00:00Z',
+    max_usage: null, used_count: 0, expires_at: null, duration: 'once', duration_cycles: null, created_at: '2026-12-01T00:00:00Z',
     approval_status: 'approved', pending_pricing: false, ...overrides,
   }
 }
@@ -62,6 +62,14 @@ describe('pricing change rows', () => {
     expect(rows.map((row) => row.label)).toEqual(['Diskon', 'Kuota'])
     expect(rows[0].before).toBe('10%')
     expect(rows[1]).toMatchObject({ before: 'Tidak terbatas', after: '5' })
+  })
+
+  it('shows a duration change as one row', () => {
+    const rows = describePricingChange(approval({
+      entity_type: 'coupon',
+      change: { kind: 'update', label: 'HEMAT', before: { discount_type: 'percentage', discount_value: 10, duration: 'forever', duration_cycles: null }, after: { discount_type: 'percentage', discount_value: 10, duration: 'repeating', duration_cycles: 3 } },
+    }))
+    expect(rows).toEqual([{ field: 'duration', label: 'Durasi diskon', before: 'Selamanya', after: '3 tagihan' }])
   })
 
   it('lists every field of a new coupon', () => {

@@ -1,6 +1,7 @@
 import type { StampTone } from '../components/ui/StatusStamp'
 import type { ApprovalStatus, Coupon, PricingApproval, PricingEntityType, PricingValues } from './api'
 import { billingCycleLabel, formatCurrency } from './format'
+import { couponDurationLabel } from './couponDuration'
 
 /** The badge shown on an item whose money change waits for an admin. */
 export const pendingApprovalLabel = 'Menunggu persetujuan'
@@ -46,9 +47,12 @@ const fieldLabels: Record<keyof PricingValues, string> = {
   discount_value: 'Diskon',
   max_usage: 'Kuota',
   expires_at: 'Berlaku sampai',
+  duration: 'Durasi diskon',
+  duration_cycles: 'Jumlah tagihan berdiskon',
 }
 
-const fieldOrder: Array<keyof PricingValues> = ['price', 'billing_cycle', 'trial_days', 'discount_type', 'discount_value', 'max_usage', 'expires_at']
+// duration_cycles shows inside duration ("3 tagihan").
+const fieldOrder: Array<keyof PricingValues> = ['price', 'billing_cycle', 'trial_days', 'discount_type', 'discount_value', 'duration', 'max_usage', 'expires_at']
 
 function formatValue(field: keyof PricingValues, values: PricingValues): string {
   const value = values[field]
@@ -67,6 +71,10 @@ function formatValue(field: keyof PricingValues, values: PricingValues): string 
       return value === null || value === undefined ? 'Tidak terbatas' : String(value)
     case 'expires_at':
       return value ? new Date(String(value)).toLocaleDateString('id-ID', { dateStyle: 'medium' }) : 'Tidak ada'
+    case 'duration':
+      return couponDurationLabel(values.duration, values.duration_cycles)
+    case 'duration_cycles':
+      return value === null || value === undefined ? '' : String(value)
   }
 }
 

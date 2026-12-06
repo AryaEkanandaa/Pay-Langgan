@@ -89,10 +89,21 @@ type AddOnPricing struct {
 
 // CouponPricing are the fields of a coupon that only an admin may change directly.
 type CouponPricing struct {
-	DiscountType  string     `db:"discount_type" json:"discount_type"`
-	DiscountValue float64    `db:"discount_value" json:"discount_value"`
-	MaxUsage      *int       `db:"max_usage" json:"max_usage"`
-	ExpiresAt     *time.Time `db:"expires_at" json:"expires_at"`
+	DiscountType   string     `db:"discount_type" json:"discount_type"`
+	DiscountValue  float64    `db:"discount_value" json:"discount_value"`
+	MaxUsage       *int       `db:"max_usage" json:"max_usage"`
+	ExpiresAt      *time.Time `db:"expires_at" json:"expires_at"`
+	Duration       string     `db:"duration" json:"duration"`
+	DurationCycles *int       `db:"duration_cycles" json:"duration_cycles"`
+}
+
+// WithDurationOf fills a missing duration (a request filed before coupons had
+// one) from cur, so old requests still compare and apply.
+func (c CouponPricing) WithDurationOf(cur CouponPricing) CouponPricing {
+	if c.Duration == "" {
+		c.Duration, c.DurationCycles = cur.Duration, cur.DurationCycles
+	}
+	return c
 }
 
 // Equal reports whether both coupons give the same discount.
@@ -104,6 +115,9 @@ func (c CouponPricing) Equal(o CouponPricing) bool {
 		return false
 	}
 	if (c.ExpiresAt == nil) != (o.ExpiresAt == nil) || c.ExpiresAt != nil && !c.ExpiresAt.Equal(*o.ExpiresAt) {
+		return false
+	}
+	if c.Duration != o.Duration || (c.DurationCycles == nil) != (o.DurationCycles == nil) || c.DurationCycles != nil && *c.DurationCycles != *o.DurationCycles {
 		return false
 	}
 	return true
@@ -121,7 +135,8 @@ func (a *AddOn) PricingOf() AddOnPricing {
 
 // PricingOf returns the money fields of a coupon.
 func (c *Coupon) PricingOf() CouponPricing {
-	return CouponPricing{DiscountType: c.DiscountType, DiscountValue: c.DiscountValue, MaxUsage: c.MaxUsage, ExpiresAt: c.ExpiresAt}
+	return CouponPricing{DiscountType: c.DiscountType, DiscountValue: c.DiscountValue, MaxUsage: c.MaxUsage, ExpiresAt: c.ExpiresAt,
+		Duration: c.Duration, DurationCycles: c.DurationCycles}
 }
 
 // CreatePricingApprovalRequest asks for new money values of an existing plan,

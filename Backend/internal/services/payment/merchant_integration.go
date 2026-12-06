@@ -314,7 +314,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 		if _, err = tx.ExecContext(ctx, `INSERT INTO subscription_coupons(subscription_id,coupon_id) VALUES($1,$2)`, subscriptionID, couponID); err != nil {
 			return nil, err
 		}
-		used, err := tx.ExecContext(ctx, `UPDATE coupons SET used_count=used_count+1 WHERE id=$1 AND approval_status='approved'`, couponID)
+		used, err := tx.ExecContext(ctx, `UPDATE coupons SET used_count=used_count+1 WHERE id=$1 AND approval_status='approved' AND deleted_at IS NULL`, couponID)
 		if err != nil {
 			return nil, err
 		}
