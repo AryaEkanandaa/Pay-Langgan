@@ -76,6 +76,8 @@ type Config struct {
 	XenditReturnBaseURL string
 	CheckoutTTL         time.Duration
 	AutopayEnabled      bool
+
+	TenantPools TenantPools
 }
 
 func Load() *Config {
@@ -149,6 +151,7 @@ func Load() *Config {
 		XenditReturnBaseURL: getEnv("XENDIT_RETURN_BASE_URL", "https://paylanggan.example"),
 		CheckoutTTL:         getDuration("CHECKOUT_TTL", 24*time.Hour),
 		AutopayEnabled:      getBool("AUTOPAY_ENABLED", false),
+		TenantPools:         loadTenantPools(),
 	}
 }
 

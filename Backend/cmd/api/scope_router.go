@@ -10,8 +10,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,16 +41,17 @@ type tenantBuild struct {
 	err  error
 }
 
-const (
-	defaultTenantIdleTTL  = 10 * time.Minute
-	defaultTenantMaxPools = 50
-)
+// errTenantPoolsFull is returned when hardMaxTenants pools are open and all
+// of them are serving requests, so no pool can be closed to make room.
+var errTenantPoolsFull = errors.New("all tenant database pools are busy")
 
 // A tenant app owns a pool whose startup options permanently bind every
 // connection to one business. Pools are never reassigned to another business.
-// Idle pools are closed after tenantIdleTTL, and at most maxTenants idle pools
-// are kept, so memory and PostgreSQL connections do not grow with every
-// business that has ever visited.
+// Idle pools are closed after idleTTL. Opening a pool beyond maxTenants first
+// closes the least recently used idle pool; busy pools are kept, so the count
+// may grow past maxTenants under load, but never past hardMaxTenants. Then a
+// request for another business gets 503 until a pool is free, so memory and
+// PostgreSQL connections stay bounded however many businesses send requests.
 type scopeRouter struct {
 	cfg      *config.Config
 	resolver *database.DB
@@ -66,35 +65,24 @@ type scopeRouter struct {
 	building   map[string]*tenantBuild
 	idleTTL    time.Duration
 	maxTenants int
-	stop       chan struct{}
-	stopOnce   sync.Once
+	// hardMaxTenants counts open pools and pools being opened.
+	hardMaxTenants int
+	pools          config.TenantPools
+	stop           chan struct{}
+	stopOnce       sync.Once
 	// newTenant is replaceable in tests.
 	newTenant func(businessID string) (*tenantApp, error)
 }
 
 func newScopeRouter(cfg *config.Config, resolver, billing *database.DB, identity, worker, platform http.Handler) *scopeRouter {
+	pools := cfg.TenantPools.Effective()
 	s := &scopeRouter{cfg: cfg, resolver: resolver, billing: billing, identity: identity, worker: worker,
 		platform: platform, tenants: make(map[string]*tenantApp), building: make(map[string]*tenantBuild),
-		idleTTL:    envDuration("TENANT_POOL_IDLE_TTL", defaultTenantIdleTTL),
-		maxTenants: envInt("TENANT_POOL_MAX", defaultTenantMaxPools),
-		stop:       make(chan struct{})}
+		idleTTL: pools.IdleTTL, maxTenants: pools.Max, hardMaxTenants: pools.HardMax, pools: pools,
+		stop: make(chan struct{})}
 	s.newTenant = s.openTenant
 	go s.evictLoop()
 	return s
-}
-
-func envDuration(key string, fallback time.Duration) time.Duration {
-	if value, err := time.ParseDuration(os.Getenv(key)); err == nil && value > 0 {
-		return value
-	}
-	return fallback
-}
-
-func envInt(key string, fallback int) int {
-	if value, err := strconv.Atoi(os.Getenv(key)); err == nil && value > 0 {
-		return value
-	}
-	return fallback
 }
 
 func (s *scopeRouter) close() {
@@ -108,7 +96,8 @@ func (s *scopeRouter) close() {
 }
 
 func (s *scopeRouter) openTenant(businessID string) (*tenantApp, error) {
-	db, err := database.NewTenant(s.cfg.DBHost, s.cfg.DBPort, s.cfg.RLSTenantDBUser, s.cfg.RLSTenantDBPassword, s.cfg.DBName, s.cfg.DBSSLMode, businessID)
+	db, err := database.NewTenant(s.cfg.DBHost, s.cfg.DBPort, s.cfg.RLSTenantDBUser, s.cfg.RLSTenantDBPassword, s.cfg.DBName, s.cfg.DBSSLMode, businessID,
+		s.pools.MaxOpenConns, s.pools.MaxIdleConns)
 	if err != nil {
 		return nil, err
 	}
@@ -141,13 +130,22 @@ func (s *scopeRouter) acquire(businessID string) (*tenantApp, error) {
 			}
 			continue
 		}
+		// Make room before opening: close idle pools down to maxTenants,
+		// and refuse when even then the hard limit is reached.
+		evicted := s.makeRoomLocked()
+		if len(s.tenants)+len(s.building) >= s.hardMaxTenants {
+			s.mu.Unlock()
+			closeTenants(evicted)
+			return nil, errTenantPoolsFull
+		}
 		pending := &tenantBuild{done: make(chan struct{})}
 		s.building[businessID] = pending
 		s.mu.Unlock()
+		closeTenants(evicted)
 
 		tenant, err := s.newTenant(businessID)
 
-		var evicted []*tenantApp
+		evicted = nil
 		s.mu.Lock()
 		delete(s.building, businessID)
 		if err == nil {
@@ -170,12 +168,12 @@ func (s *scopeRouter) release(tenant *tenantApp) {
 	tenant.active.Add(-1)
 }
 
-// makeRoomLocked removes the least recently used idle tenants while the cache
-// is full. Busy tenants are never removed, so the cache may briefly exceed
-// maxTenants under heavy load instead of failing requests.
+// makeRoomLocked removes the least recently used idle tenants while open and
+// opening pools reach maxTenants. Busy tenants are never removed, so the
+// count may exceed maxTenants under load, up to hardMaxTenants (acquire).
 func (s *scopeRouter) makeRoomLocked() []*tenantApp {
 	var evicted []*tenantApp
-	for len(s.tenants) >= s.maxTenants {
+	for len(s.tenants)+len(s.building) >= s.maxTenants {
 		oldestID := ""
 		var oldest int64
 		for id, tenant := range s.tenants {
@@ -257,6 +255,12 @@ func (s *scopeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if businessID != "" {
 		started := time.Now()
 		tenant, err := s.acquire(businessID)
+		if errors.Is(err, errTenantPoolsFull) {
+			log.Printf("scope router: %s %s: refused, %d tenant database pools are all busy",
+				r.Method, utils.RedactPath(r.URL.Path), s.hardMaxTenants)
+			writeTenantPoolsFull(w)
+			return
+		}
 		if err != nil {
 			log.Printf("scope router: %s %s: tenant database for business %s unavailable after %s: %v",
 				r.Method, utils.RedactPath(r.URL.Path), businessID, time.Since(started).Round(time.Millisecond), err)
@@ -280,6 +284,14 @@ func writeRouterError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "message": message})
+}
+
+// writeTenantPoolsFull answers a request refused with errTenantPoolsFull.
+// The pools free up as soon as running requests finish, so the client may
+// retry shortly.
+func writeTenantPoolsFull(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "5")
+	writeRouterError(w, http.StatusServiceUnavailable, "Server sedang melayani terlalu banyak bisnis sekaligus. Coba lagi beberapa detik lagi.")
 }
 
 func tokenDigest(value string) string {

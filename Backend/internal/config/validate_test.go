@@ -15,6 +15,7 @@ func validProductionConfig() *Config {
 		EmailDeliveryMode: "smtp", EmailRendererURL: "http://127.0.0.1:3101", DBHost: "localhost", DBSSLMode: "disable",
 		AssetStorage: "s3", S3Endpoint: "s3.example.com", S3Bucket: "assets", S3AccessKeyID: "a", S3SecretAccessKey: "s",
 		PublicAssetURL: "https://assets.example.com",
+		TenantPools:    DefaultTenantPools,
 	}
 }
 

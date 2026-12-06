@@ -53,6 +53,7 @@ func (c *Config) Validate() (warnings []string, err error) {
 			warnings = append(warnings, key+" should be the public HTTPS address of the deployed site")
 		}
 	}
+	problems = append(problems, c.TenantPools.problems()...)
 	if _, proxyErr := utils.ParseTrustedProxies(c.TrustedProxies); proxyErr != nil {
 		problems = append(problems, proxyErr.Error())
 	}

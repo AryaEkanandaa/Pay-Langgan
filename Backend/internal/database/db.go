@@ -51,7 +51,8 @@ func (d *DB) Close() error {
 // authenticated business. It is intentionally not reused for another business.
 // PostgreSQL sets app.business_id before any query, including queries that do
 // not accept a context.Context and transactions opened inside repositories.
-func NewTenant(host, port, user, password, dbname, sslmode, businessID string) (*DB, error) {
+// maxOpen and maxIdle size the pool (config.TenantPools).
+func NewTenant(host, port, user, password, dbname, sslmode, businessID string, maxOpen, maxIdle int) (*DB, error) {
 	if !validScopeID(businessID) {
 		return nil, fmt.Errorf("invalid business id for database scope")
 	}
@@ -65,8 +66,8 @@ func NewTenant(host, port, user, password, dbname, sslmode, businessID string) (
 	// connection instead of opening a new PostgreSQL session for each query.
 	// Idle connections are closed after a short time, so inactive businesses
 	// do not hold connections.
-	db.SetMaxOpenConns(3)
-	db.SetMaxIdleConns(2)
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(maxIdle)
 	db.SetConnMaxIdleTime(2 * time.Minute)
 	return db, nil
 }
