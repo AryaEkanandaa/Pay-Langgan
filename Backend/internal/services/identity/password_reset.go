@@ -97,7 +97,8 @@ const resetLinkMinutes = 15
 // platformBrand is the renderer brand of platform (non-business) emails.
 var platformBrand = map[string]string{"name": "PayLanggan", "brandColor": "#3B4EFF"}
 
-// RunPasswordResetBatch sends up to 20 queued password reset emails.
+// RunPasswordResetBatch sends up to cfg.EmailBatchLimit() queued password
+// reset emails (WORKER_EMAIL_LIMIT, default 20).
 func (s *AuthService) RunPasswordResetBatch(ctx context.Context) error {
 	if s.cfg.EmailDeliveryMode == "disabled" {
 		return nil
@@ -109,7 +110,7 @@ func (s *AuthService) RunPasswordResetBatch(ctx context.Context) error {
 	if err = s.authRepo.CleanPasswordResets(ctx); err != nil {
 		return err
 	}
-	for i := 0; i < 20 && ctx.Err() == nil; i++ {
+	for i := 0; i < s.cfg.EmailBatchLimit() && ctx.Err() == nil; i++ {
 		job, err := s.authRepo.ClaimPasswordReset(ctx)
 		if err != nil || job == nil {
 			return err

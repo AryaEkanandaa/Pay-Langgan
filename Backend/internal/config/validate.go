@@ -19,6 +19,25 @@ func (c *Config) IsProduction() bool {
 // problems that must stop the API in production and warnings that should be
 // logged. Outside production every problem is reported as a warning so local
 // development keeps working with the defaults.
+// ValidateWorker checks the settings cmd/worker reads, with the same rule as
+// Validate: in production problems stop the worker, elsewhere they are
+// returned as warnings and the defaults are used (Worker.Effective).
+func (c *Config) ValidateWorker() (warnings []string, err error) {
+	var problems []string
+	if strings.TrimSpace(c.RLSWorkerDBUser) == "" || strings.TrimSpace(c.RLSWorkerDBPassword) == "" {
+		problems = append(problems, "RLS_WORKER_DB_USER and RLS_WORKER_DB_PASSWORD are required")
+	}
+	problems = append(problems, c.Worker.problems()...)
+	warnings = append(warnings, c.Worker.warnings()...)
+	if !c.IsProduction() {
+		return append(problems, warnings...), nil
+	}
+	if len(problems) > 0 {
+		return warnings, errors.New("invalid production worker configuration: " + strings.Join(problems, "; "))
+	}
+	return warnings, nil
+}
+
 func (c *Config) Validate() (warnings []string, err error) {
 	var problems []string
 	secret := strings.TrimSpace(c.JWTSecret)

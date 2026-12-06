@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"time"
 
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
@@ -18,23 +17,19 @@ import (
 // -recover-autopay=ID -request-id=..
 const RecoverCommand = "recover-payment"
 
-// LoadDefaults reads the job settings from the environment. Call config.Load
-// first so Backend/.env is loaded.
-func LoadDefaults() (Defaults, error) {
-	renewal, err := config.LoadBillingWorker()
-	if err != nil {
-		return Defaults{}, err
+// DefaultsFrom turns the worker configuration (WORKER_* variables, already
+// checked by ValidateWorker) into the settings flags may override.
+func DefaultsFrom(w config.Worker) Defaults {
+	w = w.Effective()
+	settings := func(j config.WorkerJob) Settings {
+		return Settings{Interval: j.Interval, Timeout: j.Timeout, Limit: j.Limit}
 	}
-	maxConns, err := config.LoadWorkerMaxOpenConns()
-	if err != nil {
-		return Defaults{}, err
-	}
-	return Defaults{MaxOpenConns: maxConns, Settings: map[string]Settings{
-		JobRenewal:  {Interval: renewal.Interval, Timeout: renewal.Timeout, Limit: renewal.Limit},
-		JobEmail:    {},
-		JobPayments: {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
-		JobPlatform: {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
-	}}, nil
+	return Defaults{MaxOpenConns: w.MaxOpenConns, Settings: map[string]Settings{
+		JobRenewal:  settings(w.Renewal),
+		JobEmail:    settings(w.Email),
+		JobPayments: settings(w.Payments),
+		JobPlatform: settings(w.Platform),
+	}}
 }
 
 // Main runs the worker command line. args excludes the program name.
@@ -53,16 +48,25 @@ func runMain(args []string, preset Preset, output io.Writer) error {
 		return runRecovery(recovery)
 	}
 	cfg := config.Load()
-	defaults, err := LoadDefaults()
-	if err != nil {
-		return err
-	}
-	opts, recovery, err := Parse(args, preset, defaults, output)
+	opts, recovery, err := Parse(args, preset, DefaultsFrom(cfg.Worker), output)
 	if err != nil {
 		return err
 	}
 	if recovery.active() {
 		return runRecovery(recovery)
+	}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	warnings, err := cfg.ValidateWorker()
+	if err != nil {
+		return err
+	}
+	for _, warning := range warnings {
+		logger.Warn("worker_config_warning", "warning", warning)
+	}
+	// The email queues read their batch size from cfg; apply -limit there.
+	cfg.Worker = cfg.Worker.Effective()
+	if email, ok := opts.Settings[JobEmail]; ok {
+		cfg.Worker.Email.Limit = email.Limit
 	}
 	ctx, stop := worker.SignalContext(context.Background())
 	defer stop()
@@ -71,7 +75,6 @@ func runMain(args []string, preset Preset, output io.Writer) error {
 		return err
 	}
 	defer db.Close()
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	logger.Info("worker_starting", "jobs", opts.Jobs, "once", opts.Once, "max_open_conns", opts.MaxOpenConns)
 	return Execute(ctx, logger, opts, db, &services{cfg: cfg, db: db, logger: logger})
 }

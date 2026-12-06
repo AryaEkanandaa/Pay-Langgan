@@ -57,7 +57,7 @@ func (s *Service) RunEmailBatch(ctx context.Context) error {
 			return err
 		}
 	}
-	for count := 0; count < 20 && ctx.Err() == nil; count++ {
+	for count := 0; count < s.cfg.EmailBatchLimit() && ctx.Err() == nil; count++ {
 		var job portalEmailJob
 		ok, err := delivery.Claim(ctx, s.db, spec, "id,recipient,nonce,token_hash,attempts,site_id", &job)
 		if err != nil || !ok {

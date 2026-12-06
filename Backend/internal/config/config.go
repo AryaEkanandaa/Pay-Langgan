@@ -91,6 +91,8 @@ type Config struct {
 	AutopayEnabled      bool
 
 	TenantPools TenantPools
+	// Worker configures cmd/worker (see worker.go and ValidateWorker).
+	Worker Worker
 }
 
 func Load() *Config {
@@ -169,6 +171,7 @@ func Load() *Config {
 		CheckoutTTL:         getDuration("CHECKOUT_TTL", 24*time.Hour),
 		AutopayEnabled:      getBool("AUTOPAY_ENABLED", false),
 		TenantPools:         loadTenantPools(),
+		Worker:              loadWorker(),
 	}
 }
 

@@ -106,7 +106,7 @@ func (s *InvoiceService) RunEmailBatch(ctx context.Context, cfg *config.Config) 
 	if err := delivery.Expire(ctx, s.db, spec, "failed"); err != nil {
 		return result, err
 	}
-	for count := 0; count < 20 && ctx.Err() == nil; count++ {
+	for count := 0; count < cfg.EmailBatchLimit() && ctx.Err() == nil; count++ {
 		var job invoiceEmailJob
 		ok, err := delivery.Claim(ctx, s.db, spec, "id,invoice_id,business_id,business_name,customer_name,recipient,settings,token_nonce,public_token,public_token_hash,attempts", &job)
 		if err != nil || !ok {

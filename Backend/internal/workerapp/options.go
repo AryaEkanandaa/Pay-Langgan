@@ -23,8 +23,9 @@ const (
 // are created before emails are sent.
 var AllJobs = []string{JobRenewal, JobEmail, JobPayments, JobPlatform}
 
-// maxLimit is the largest batch limit each job accepts (0: no limit setting).
-var maxLimit = map[string]int{JobRenewal: 10000, JobEmail: 0, JobPayments: 1000, JobPlatform: 1000}
+// maxLimit is the largest batch limit each job accepts (as in config.Worker;
+// for email it is per queue and pass).
+var maxLimit = map[string]int{JobRenewal: 10000, JobEmail: 100, JobPayments: 1000, JobPlatform: 1000}
 
 // ParseJobs turns a comma-separated -jobs value into job names in canonical
 // order. An empty value or "all" selects every job; unknown or repeated names
@@ -54,7 +55,7 @@ func ParseJobs(value string) ([]string, error) {
 	return jobs, nil
 }
 
-// Settings tunes one job. Zero fields keep the job's built-in default.
+// Settings tunes one job.
 type Settings struct {
 	Interval time.Duration
 	Timeout  time.Duration
@@ -179,12 +180,10 @@ func (o Options) Validate() error {
 	}
 	for _, name := range o.Jobs {
 		s := o.Settings[name]
-		if s.Interval < 0 || s.Timeout < 0 {
+		if s.Interval <= 0 || s.Timeout <= 0 {
 			return fmt.Errorf("job %s: interval and timeout must be positive", name)
 		}
-		if max := maxLimit[name]; max == 0 && s.Limit != 0 {
-			return fmt.Errorf("job %s has no limit setting", name)
-		} else if max > 0 && (s.Limit < 1 || s.Limit > max) {
+		if max := maxLimit[name]; s.Limit < 1 || s.Limit > max {
 			return fmt.Errorf("job %s: limit must be 1..%d", name, max)
 		}
 	}

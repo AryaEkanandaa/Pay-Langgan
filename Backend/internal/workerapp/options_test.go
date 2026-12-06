@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pay-langgan/internal/config"
 )
 
 func testDefaults() Defaults {
 	return Defaults{MaxOpenConns: 10, Settings: map[string]Settings{
 		JobRenewal:  {Interval: time.Minute, Timeout: 30 * time.Second, Limit: 100},
-		JobEmail:    {},
+		JobEmail:    {Interval: 5 * time.Second, Timeout: 4 * time.Minute, Limit: 20},
 		JobPayments: {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
 		JobPlatform: {Interval: time.Minute, Timeout: 2 * time.Minute, Limit: 50},
 	}}
@@ -85,7 +87,7 @@ func TestParseRejectsInvalidCombinations(t *testing.T) {
 		"at with another job":          {"-jobs=renewal,email", "-at=2026-01-01T00:00:00Z"},
 		"at with default jobs":         {"-at=2026-01-01T00:00:00Z"},
 		"bad at":                       {"-jobs=renewal", "-at=yesterday"},
-		"limit on email":               {"-jobs=email", "-limit=5"},
+		"limit too large on email":     {"-jobs=email", "-limit=101"},
 		"limit too large":              {"-jobs=payments", "-limit=1001"},
 		"negative interval":            {"-jobs=payments", "-interval=-1s"},
 		"pool too small for all jobs":  {"-max-conns=7"},
@@ -161,5 +163,21 @@ func TestPaymentsPresetAcceptsRecoveryFlags(t *testing.T) {
 		if _, _, err := Parse(args, preset, testDefaults(), io.Discard); err == nil {
 			t.Errorf("expected invalid recovery arguments for %v", args)
 		}
+	}
+}
+
+func TestDefaultsFromConfig(t *testing.T) {
+	w := config.DefaultWorker
+	w.MaxOpenConns = 12
+	w.Payments.Limit = 0 // invalid: falls back to the default
+	w.Email.Limit = 30
+	d := DefaultsFrom(w)
+	if d.MaxOpenConns != 12 || d.Settings[JobPayments].Limit != 50 || d.Settings[JobEmail].Limit != 30 ||
+		d.Settings[JobRenewal] != (Settings{Interval: time.Minute, Timeout: 30 * time.Second, Limit: 100}) {
+		t.Fatalf("defaults = %+v", d)
+	}
+	opts, _, err := Parse([]string{"-jobs=email", "-limit=40"}, Preset{}, d, io.Discard)
+	if err != nil || opts.Settings[JobEmail].Limit != 40 {
+		t.Fatalf("flag must override the environment: %+v %v", opts.Settings, err)
 	}
 }
