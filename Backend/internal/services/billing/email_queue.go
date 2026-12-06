@@ -58,11 +58,12 @@ func queueInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string, manua
 	// A requeue keeps the link the customer may already have while it is
 	// valid and goes to the same address. Otherwise it gets a new nonce; the
 	// worker writes the new hash when it renders the email.
-	_, err = tx.ExecContext(ctx, `INSERT INTO invoice_email_deliveries(invoice_id,business_id,business_name,customer_name,recipient,settings,token_nonce) VALUES($1,$2,$3,$4,$5,$6,$7)
- ON CONFLICT(invoice_id) DO UPDATE SET status='queued',attempts=0,last_error=NULL,rendered_subject=NULL,rendered_html=NULL,next_attempt_at=NOW(),
+	_, err = tx.ExecContext(ctx, `INSERT INTO email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,token_nonce)
+ SELECT 'invoice_issued',i.id,i.subscription_id,$2::uuid,$3::text,$4::text,$5::text,$6::jsonb,$7::bytea FROM invoices i WHERE i.id=$1::uuid
+ ON CONFLICT(event_type,invoice_id) DO UPDATE SET status='queued',attempts=0,last_error=NULL,rendered_subject=NULL,rendered_html=NULL,next_attempt_at=NOW(),
  business_name=EXCLUDED.business_name,customer_name=EXCLUDED.customer_name,recipient=EXCLUDED.recipient,settings=EXCLUDED.settings,
- `+keepLinkSQL("invoice_email_deliveries", "invoice_email_deliveries.recipient=EXCLUDED.recipient", "EXCLUDED.token_nonce")+`,expires_at=NOW()+INTERVAL '90 days'
- WHERE invoice_email_deliveries.status IN ('failed','previewed','cancelled')`, invoiceID, owner.BusinessID, owner.BusinessName, owner.CustomerName, owner.Recipient, string(owner.Settings), nonce)
+ `+keepLinkSQL("email_deliveries", "email_deliveries.recipient=EXCLUDED.recipient", "EXCLUDED.token_nonce")+`,expires_at=NOW()+INTERVAL '90 days'
+ WHERE email_deliveries.status IN ('failed','previewed','cancelled')`, invoiceID, owner.BusinessID, owner.BusinessName, owner.CustomerName, owner.Recipient, string(owner.Settings), nonce)
 	return err
 }
 
@@ -116,7 +117,7 @@ func (s *InvoiceService) EmailStatus(ctx context.Context, id string, businessID 
 		return nil, err
 	}
 	var result InvoiceEmailStatus
-	rows, err := s.db.QueryxContext(ctx, `SELECT status,recipient,attempts,last_error,sent_at FROM invoice_email_deliveries WHERE invoice_id=$1 AND business_id=$2`, id, businessID)
+	rows, err := s.db.QueryxContext(ctx, `SELECT status,recipient,attempts,last_error,sent_at FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1 AND business_id=$2`, id, businessID)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +139,8 @@ func (s *InvoiceService) PublicEmailInvoice(ctx context.Context, token string) (
 	var id string
 	var businessID string
 	var settings json.RawMessage
-	err := s.db.QueryRowContext(ctx, `SELECT invoice_id,business_id,settings FROM invoice_email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW()
- UNION ALL SELECT invoice_id,business_id,settings FROM checkout_email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW() AND event_type IN ('payment_succeeded','invoice_due','payment_failed') LIMIT 1`, hash).Scan(&id, &businessID, &settings)
+	err := s.db.QueryRowContext(ctx, `SELECT invoice_id,business_id,settings FROM email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW()
+ AND event_type IN ('invoice_issued','payment_succeeded','invoice_due','payment_failed')`, hash).Scan(&id, &businessID, &settings)
 	if err != nil {
 		return "", "", nil, utils.ErrNotFound
 	}
@@ -152,7 +153,7 @@ func (s *InvoiceService) EmailSettings(ctx context.Context, businessID string, n
 
 // Preview the queued/sent snapshot, not a business appearance edited afterwards.
 func (s *InvoiceService) EmailPreviewSettings(ctx context.Context, id string, businessID string, name, customer *string, raw *json.RawMessage) error {
-	err := s.db.QueryRowContext(ctx, `SELECT business_name,customer_name,settings FROM invoice_email_deliveries WHERE invoice_id=$1 AND business_id=$2`, id, businessID).Scan(name, customer, raw)
+	err := s.db.QueryRowContext(ctx, `SELECT business_name,customer_name,settings FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1 AND business_id=$2`, id, businessID).Scan(name, customer, raw)
 	if err == sql.ErrNoRows {
 		return s.EmailSettings(ctx, businessID, name, raw)
 	}

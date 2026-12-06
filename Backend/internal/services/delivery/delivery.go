@@ -1,6 +1,6 @@
 // Package delivery is the shared driver for the outgoing email queues
-// (invoice, checkout, customer portal and password reset). Every queue keeps
-// its own table; the driver owns claiming, leasing, retry backoff, error
+// (invoice, checkout, customer portal and password reset). Invoice and
+// checkout emails share email_deliveries (see Spec.Scope); the driver owns claiming, leasing, retry backoff, error
 // classification and final state writes so all queues behave the same way.
 package delivery
 
@@ -32,6 +32,12 @@ type Spec struct {
 	From string
 	// Filter adds conditions to the claim query (for example expiry).
 	Filter string
+	// Scope limits a queue to part of a shared table: one comparison that
+	// starts with an unqualified column name, such as
+	// "event_type='invoice_issued'" (the claim prefixes it with q.). It
+	// applies to the claim and to every table-wide update (sweep, expiry).
+	// Empty means the whole table.
+	Scope string
 	// ClearOnFinal is an extra SET clause applied when a job reaches a final
 	// state, for example "nonce=NULL" to forget a secret.
 	ClearOnFinal string
@@ -39,12 +45,14 @@ type Spec struct {
 	HasSentAt bool
 }
 
-// Specs for the four queues. Link emails (portal and password reset) expire
-// after 15 minutes, so they retry quickly and give up early.
+// Specs for the four queues. Invoice emails and checkout emails share
+// email_deliveries and are told apart by event_type. Link emails (portal and
+// password reset) expire after 15 minutes, so they retry quickly and give up
+// early.
 var (
-	InvoiceEmails = Spec{Table: "invoice_email_deliveries", MaxAttempts: 8, Lease: 5 * time.Minute,
+	InvoiceEmails = Spec{Table: "email_deliveries", Scope: "event_type='invoice_issued'", MaxAttempts: 8, Lease: 5 * time.Minute,
 		BaseDelay: time.Minute, MaxDelay: 6 * time.Hour, Filter: "AND q.expires_at>NOW()", HasSentAt: true}
-	CheckoutEmails = Spec{Table: "checkout_email_deliveries", MaxAttempts: 8, Lease: 5 * time.Minute,
+	CheckoutEmails = Spec{Table: "email_deliveries", Scope: "event_type<>'invoice_issued'", MaxAttempts: 8, Lease: 5 * time.Minute,
 		BaseDelay: time.Minute, MaxDelay: 6 * time.Hour, Filter: "AND q.expires_at>NOW()", HasSentAt: true}
 	PortalLinks = Spec{Table: "customer_portal_requests", MaxAttempts: 4, Lease: 2 * time.Minute,
 		BaseDelay: 30 * time.Second, MaxDelay: 4 * time.Minute,
@@ -129,6 +137,22 @@ func (s Spec) Backoff(attempts int) time.Duration {
 	return delay + time.Duration(rand.Int64N(int64(delay)/5+1))
 }
 
+// scope is the Scope condition as an AND clause, or "".
+func (s Spec) scope() string {
+	if s.Scope == "" {
+		return ""
+	}
+	return " AND (" + s.Scope + ")"
+}
+
+// qualifiedScope is scope() for the claim query, where the table is aliased q.
+func (s Spec) qualifiedScope() string {
+	if s.Scope == "" {
+		return ""
+	}
+	return " AND (q." + s.Scope + ")"
+}
+
 func (s Spec) finalClause() string {
 	if s.ClearOnFinal == "" {
 		return ""
@@ -140,8 +164,8 @@ func (s Spec) finalClause() string {
 // It returns false when nothing is due.
 func Claim(ctx context.Context, db sqlx.QueryerContext, s Spec, returning string, dest any) (bool, error) {
 	query := fmt.Sprintf(`UPDATE %[1]s SET status='sending',attempts=attempts+1,next_attempt_at=NOW()+$2*INTERVAL '1 second'
- WHERE id=(SELECT q.id FROM %[1]s q %[2]s WHERE q.status IN ('queued','sending') AND q.next_attempt_at<=NOW() AND q.attempts<$1 %[3]s
- ORDER BY q.created_at, q.id FOR UPDATE OF q SKIP LOCKED LIMIT 1) RETURNING %[4]s`, s.Table, s.From, s.Filter, returning)
+ WHERE id=(SELECT q.id FROM %[1]s q %[2]s WHERE q.status IN ('queued','sending') AND q.next_attempt_at<=NOW() AND q.attempts<$1 %[3]s%[5]s
+ ORDER BY q.created_at, q.id FOR UPDATE OF q SKIP LOCKED LIMIT 1) RETURNING %[4]s`, s.Table, s.From, s.Filter, returning, s.qualifiedScope())
 	rows, err := db.QueryxContext(ctx, query, s.MaxAttempts, int(s.Lease.Seconds()))
 	if err != nil {
 		return false, err
@@ -203,8 +227,8 @@ func Release(ctx context.Context, db sqlx.ExecerContext, s Spec, id any, attempt
 // Sweep fails jobs whose last lease expired after the final attempt (the
 // worker died mid-send) so they do not stay in 'sending' forever.
 func Sweep(ctx context.Context, db sqlx.ExecerContext, s Spec) error {
-	_, err := db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET status='failed',last_error=$2%s WHERE status IN ('queued','sending') AND attempts>=$1 AND next_attempt_at<=NOW()`,
-		s.Table, s.finalClause()), s.MaxAttempts, CodeAttemptsExhausted)
+	_, err := db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET status='failed',last_error=$2%s WHERE status IN ('queued','sending') AND attempts>=$1 AND next_attempt_at<=NOW()%s`,
+		s.Table, s.finalClause(), s.scope()), s.MaxAttempts, CodeAttemptsExhausted)
 	return err
 }
 
@@ -223,7 +247,7 @@ func Expire(ctx context.Context, db sqlx.ExecerContext, s Spec, status string) e
 	if status != "failed" && status != "cancelled" {
 		return fmt.Errorf("invalid expiry status %q", status)
 	}
-	_, err := db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET status=$1::varchar,last_error=$2%s WHERE status IN ('queued','sending') AND expires_at<=NOW() AND (status='queued' OR next_attempt_at<=NOW())`,
-		s.Table, s.finalClause()), status, CodeLinkExpired)
+	_, err := db.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET status=$1::varchar,last_error=$2%s WHERE status IN ('queued','sending') AND expires_at<=NOW() AND (status='queued' OR next_attempt_at<=NOW())%s`,
+		s.Table, s.finalClause(), s.scope()), status, CodeLinkExpired)
 	return err
 }

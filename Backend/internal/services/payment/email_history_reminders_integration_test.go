@@ -42,7 +42,7 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if err = svc.QueueDueReminders(ctx, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries`) != 0 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued'`) != 0 {
 		t.Fatal("queued without opt-in")
 	}
 	if _, err = svc.SetReminderPreferences(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", true, ""); err != nil {
@@ -71,7 +71,7 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if count(`SELECT count(*) FROM checkout_email_deliveries`) != 2 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued'`) != 2 {
 		t.Fatal("duplicates or ineligible reminders queued")
 	}
 	items, total, err := svc.CustomerEmailHistory(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "", "", "", 1)
@@ -90,10 +90,10 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 		t.Fatal("invalid filter accepted", err)
 	}
 	var trialID, invoiceID string
-	if err = db.Get(&trialID, `SELECT id FROM checkout_email_deliveries WHERE event_type='trial_ending'`); err != nil {
+	if err = db.Get(&trialID, `SELECT id FROM email_deliveries WHERE event_type='trial_ending'`); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&invoiceID, `SELECT id FROM checkout_email_deliveries WHERE event_type='invoice_due'`); err != nil {
+	if err = db.Get(&invoiceID, `SELECT id FROM email_deliveries WHERE event_type='invoice_due'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err = svc.CustomerEmailPreview(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "checkout", trialID); !errors.Is(err, utils.ErrConflict) {
@@ -108,7 +108,7 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if _, err = svc.RunCheckoutEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries WHERE status='previewed' AND sent_at IS NULL AND rendered_html IS NOT NULL`) != 2 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND status='previewed' AND sent_at IS NULL AND rendered_html IS NOT NULL`) != 2 {
 		t.Fatal("preview claimed delivery or missing rendered HTML")
 	}
 	subject, html, err := svc.CustomerEmailPreview(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "checkout", trialID)
@@ -119,7 +119,7 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 		t.Fatal("preview leaked", err)
 	}
 	var nonce []byte
-	if err = db.Get(&nonce, `SELECT token_nonce FROM checkout_email_deliveries WHERE id=$1`, invoiceID); err != nil {
+	if err = db.Get(&nonce, `SELECT token_nonce FROM email_deliveries WHERE event_type<>'invoice_issued' AND id=$1`, invoiceID); err != nil {
 		t.Fatal(err)
 	}
 	token, err := publiclink.Token(cfg.JWTSecret, publiclink.CheckoutEmail, nonce)
@@ -134,7 +134,7 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if err = svc.RetryCustomerEmail(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", "checkout", trialID, ""); !errors.Is(err, utils.ErrConflict) {
 		t.Fatal("retried successful preview", err)
 	}
-	exec(`UPDATE checkout_email_deliveries SET status='failed' WHERE id=$1`, trialID)
+	exec(`UPDATE email_deliveries SET status='failed' WHERE event_type<>'invoice_issued' AND id=$1`, trialID)
 	if err = svc.RetryCustomerEmail(ctx, "262acc66-6817-5440-bee6-6a5fbe4a2aba", "checkout", trialID, ""); !errors.Is(err, utils.ErrConflict) {
 		t.Fatal("tenant retry allowed", err)
 	}
@@ -150,18 +150,18 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if _, err = svc.RunCheckoutEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries WHERE status='cancelled'`) != 1 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND status='cancelled'`) != 1 {
 		t.Fatal("opt-out not honored")
 	}
 	// Re-check payment and trial state immediately before dispatch.
 	exec(`UPDATE businesses SET email_reminders_enabled=TRUE,email_reminders_enabled_at=NOW()-INTERVAL '1 hour' WHERE email_reminders_enabled_at IS NOT NULL;
- UPDATE checkout_email_deliveries SET status='queued',next_attempt_at=NOW(),attempts=0;
+ UPDATE email_deliveries SET status='queued',next_attempt_at=NOW(),attempts=0 WHERE event_type<>'invoice_issued';
  UPDATE invoices SET status='paid' WHERE id='00000000-0000-4000-8000-000000000001';
  UPDATE subscriptions SET status='cancelled' WHERE id='00000000-0000-4000-8000-000000000002';`)
 	if _, err = svc.RunCheckoutEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries WHERE status='cancelled'`) != 2 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND status='cancelled'`) != 2 {
 		t.Fatal("obsolete reminder dispatched")
 	}
 	// Invoice-issued mail shares the history, but stays a separate event.
@@ -185,12 +185,12 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if err = svc.QueueDueReminders(ctx, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries WHERE subscription_id='00000000-0000-4000-8000-000000000006' AND status='failed' AND last_error='invalid_recipient'`) != 1 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND subscription_id='00000000-0000-4000-8000-000000000006' AND status='failed' AND last_error='invalid_recipient'`) != 1 {
 		t.Fatal("invalid recipient starves subsequent reminder batches")
 	}
 	// One-click unsubscribe from a reminder stops reminders for that customer
 	// only, cancels the queued ones and is audited once.
-	exec(`UPDATE checkout_email_deliveries SET status='queued',last_error=NULL,next_attempt_at=NOW() WHERE id=$1`, invoiceID)
+	exec(`UPDATE email_deliveries SET status='queued',last_error=NULL,next_attempt_at=NOW() WHERE event_type<>'invoice_issued' AND id=$1`, invoiceID)
 	if _, ok := billing.UnsubscribeToken(cfg.JWTSecret, trialID); !ok {
 		t.Fatal("unsubscribe token for a delivery")
 	}
@@ -201,20 +201,20 @@ func TestEmailHistoryRemindersPostgres(t *testing.T) {
 	if _, err = svc.UnsubscribeReminders(ctx, trialID); err != nil {
 		t.Fatal("repeated unsubscribe", err)
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries WHERE status='cancelled' AND last_error='customer_unsubscribed'`) != 1 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND status='cancelled' AND last_error='customer_unsubscribed'`) != 1 {
 		t.Fatal("queued reminder of an unsubscribed customer not cancelled")
 	}
 	if count(`SELECT count(*) FROM audit_logs WHERE action='customer_unsubscribed_reminders' AND user_id IS NULL`) != 1 {
 		t.Fatal("unsubscribe audit missing or repeated")
 	}
-	exec(`DELETE FROM checkout_email_deliveries WHERE event_type IN ('trial_ending','invoice_due')`)
+	exec(`DELETE FROM email_deliveries WHERE event_type IN ('trial_ending','invoice_due')`)
 	if err = svc.QueueDueReminders(ctx, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id WHERE s.customer_id='00000000-0000-4000-8000-000000000001'`) != 0 {
+	if count(`SELECT count(*) FROM email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id WHERE e.event_type<>'invoice_issued' AND s.customer_id='00000000-0000-4000-8000-000000000001'`) != 0 {
 		t.Fatal("reminder queued for an unsubscribed customer")
 	}
-	if count(`SELECT count(*) FROM checkout_email_deliveries WHERE subscription_id='00000000-0000-4000-8000-000000000006'`) != 1 {
+	if count(`SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND subscription_id='00000000-0000-4000-8000-000000000006'`) != 1 {
 		t.Fatal("other customers lost their reminders")
 	}
 	if _, err = svc.UnsubscribeReminders(ctx, "00000000-0000-4000-8000-0000000000ff"); !errors.Is(err, utils.ErrNotFound) {

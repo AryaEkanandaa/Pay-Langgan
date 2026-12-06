@@ -99,7 +99,7 @@ func queueCheckoutEmail(ctx context.Context, tx *sqlx.Tx, event string, subscrip
 	if snapshot == nil {
 		snapshot = json.RawMessage(`{}`)
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO checkout_email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,snapshot,token_nonce,status,last_error) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, event, invoiceID, subscriptionID, owner.BusinessID, owner.Business, owner.Customer, owner.Recipient, string(owner.Settings), string(snapshot), nonce, status, lastError)
+	_, err = tx.ExecContext(ctx, `INSERT INTO email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,snapshot,token_nonce,status,last_error) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, event, invoiceID, subscriptionID, owner.BusinessID, owner.Business, owner.Customer, owner.Recipient, string(owner.Settings), string(snapshot), nonce, status, lastError)
 	return err
 }
 

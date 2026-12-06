@@ -77,7 +77,7 @@ type UnsubscribeTarget struct {
 // delivery id, so RLS already limits rows to that business; the query also
 // ties the customer to the delivery's business explicitly.
 const unsubscribeTargetQuery = `SELECT e.business_id,s.customer_id,e.business_name,e.recipient,c.reminder_opt_out_at IS NOT NULL AS opted_out
- FROM checkout_email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id JOIN customers c ON c.id=s.customer_id
+ FROM email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id JOIN customers c ON c.id=s.customer_id
  WHERE e.id=$1 AND c.business_id=e.business_id AND e.event_type IN ('trial_ending','invoice_due')`
 
 // ReminderUnsubscribeTarget looks up the customer of a reminder delivery.
@@ -115,7 +115,7 @@ func (s *InvoiceService) UnsubscribeReminders(ctx context.Context, deliveryID st
 	if _, err = tx.ExecContext(ctx, `UPDATE customers SET reminder_opt_out_at=NOW() WHERE id=$1 AND business_id=$2`, target.CustomerID, businessID); err != nil {
 		return target, err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE checkout_email_deliveries SET status='cancelled',last_error='customer_unsubscribed'
+	if _, err = tx.ExecContext(ctx, `UPDATE email_deliveries SET status='cancelled',last_error='customer_unsubscribed'
  WHERE business_id=$1 AND status='queued' AND event_type IN ('trial_ending','invoice_due')
  AND subscription_id IN (SELECT id FROM subscriptions WHERE customer_id=$2)`, businessID, target.CustomerID); err != nil {
 		return target, err

@@ -93,7 +93,8 @@ func TestRetentionPostgres(t *testing.T) {
 	now := time.Now().UTC()
 	day := 24 * time.Hour
 
-	// Deliveries: one per invoice (invoice_email_deliveries.invoice_id is unique).
+	// Deliveries: one invoice email and one payment confirmation per invoice
+	// (email_deliveries is unique per event_type and invoice_id).
 	type delivery struct {
 		key                string
 		status             string
@@ -118,9 +119,9 @@ func TestRetentionPostgres(t *testing.T) {
 		}
 		mustExec(t, owner, `INSERT INTO invoices(id,subscription_id,invoice_number,amount,status,due_date) VALUES($1,$2,$3,100,'paid',$4)`,
 			invoice, sub, "INV-"+d.key, d.created)
-		mustExec(t, owner, `INSERT INTO invoice_email_deliveries(invoice_id,business_id,business_name,customer_name,recipient,settings,status,created_at,sent_at,expires_at,rendered_html,token_nonce)
- VALUES($1,$2,'Kelana','Customer','customer@kelana.invalid','{}',$3,$4,$5,$6,'<p>'||$7||'</p>',decode(md5(random()::text)||md5(random()::text),'hex'))`, invoice, biz, d.status, d.created, sent, d.expires, d.key)
-		mustExec(t, owner, `INSERT INTO checkout_email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,snapshot,status,created_at,sent_at,expires_at,rendered_html,token_nonce)
+		mustExec(t, owner, `INSERT INTO email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,status,created_at,sent_at,expires_at,rendered_html,token_nonce)
+ VALUES('invoice_issued',$1,$2,$3,'Kelana','Customer','customer@kelana.invalid','{}',$4,$5,$6,$7,'<p>'||$8||'</p>',decode(md5(random()::text)||md5(random()::text),'hex'))`, invoice, sub, biz, d.status, d.created, sent, d.expires, d.key)
+		mustExec(t, owner, `INSERT INTO email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,snapshot,status,created_at,sent_at,expires_at,rendered_html,token_nonce)
  VALUES('payment_succeeded',$1,$2,$3,'Kelana','Customer','customer@kelana.invalid','{}','{}',$4,$5,$6,$7,'<p>'||$8||'</p>',decode(md5(random()::text)||md5(random()::text),'hex'))`, invoice, sub, biz, d.status, d.created, sent, d.expires, d.key)
 	}
 	// Webhook logs (TIMESTAMPTZ) and events (UTC TIMESTAMP).
@@ -140,26 +141,26 @@ func TestRetentionPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// html-old in both tables; sent-year/link-still-valid/sent-under-year
+	// html-old for both events; sent-year/link-still-valid/sent-under-year
 	// were sent over 90 days ago too.
 	want := Result{HTMLCleared: 8, DeliveriesDeleted: 4, WebhookLogsDeleted: 1, WebhookEventsDeleted: 1}
 	if result != want {
 		t.Fatalf("result = %+v, want %+v", result, want)
 	}
-	for _, table := range []string{"invoice_email_deliveries", "checkout_email_deliveries"} {
+	for _, event := range []string{"invoice_issued", "payment_succeeded"} {
 		for _, d := range deliveries {
 			var rows []struct {
 				HTML *string `db:"rendered_html"`
 			}
-			if err := owner.Select(&rows, `SELECT d.rendered_html FROM `+table+` d JOIN invoices i ON i.id=d.invoice_id WHERE i.invoice_number=$1`, "INV-"+d.key); err != nil {
+			if err := owner.Select(&rows, `SELECT d.rendered_html FROM email_deliveries d JOIN invoices i ON i.id=d.invoice_id WHERE d.event_type=$1 AND i.invoice_number=$2`, event, "INV-"+d.key); err != nil {
 				t.Fatal(err)
 			}
 			if kept := len(rows) == 1; kept != d.wantKept {
-				t.Errorf("%s %s kept=%v, want %v", table, d.key, kept, d.wantKept)
+				t.Errorf("%s %s kept=%v, want %v", event, d.key, kept, d.wantKept)
 				continue
 			}
 			if d.wantKept && (rows[0].HTML != nil) != d.wantHTML {
-				t.Errorf("%s %s has html=%v, want %v", table, d.key, rows[0].HTML != nil, d.wantHTML)
+				t.Errorf("%s %s has html=%v, want %v", event, d.key, rows[0].HTML != nil, d.wantHTML)
 			}
 		}
 	}
@@ -184,16 +185,16 @@ func TestRetentionPostgres(t *testing.T) {
 	}
 }
 
-// The retention statements use the partial indexes of migration 74.
+// The retention statements use the partial indexes of migrations 74 and 77.
 func TestRetentionIndexesExistPostgres(t *testing.T) {
 	owner, _ := retentionTestDB(t)
 	var names []string
 	if err := owner.Select(&names, `SELECT indexname FROM pg_indexes WHERE schemaname=current_schema() AND indexname IN
- ('idx_invoice_email_rendered_sent','idx_checkout_email_rendered_sent','idx_invoice_email_finished_created',
-  'idx_checkout_email_finished_created','idx_business_webhook_logs_received','idx_webhook_events_processed_at') ORDER BY 1`); err != nil {
+ ('idx_email_deliveries_rendered_sent','idx_email_deliveries_finished_created',
+  'idx_business_webhook_logs_received','idx_webhook_events_processed_at') ORDER BY 1`); err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 6 {
+	if len(names) != 4 {
 		t.Fatalf("retention indexes = %v", names)
 	}
 }

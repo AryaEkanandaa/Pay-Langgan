@@ -92,7 +92,7 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 				t.Fatalf("idempotency: %+v %v", retry, err)
 			}
 			var n int
-			if err = db.Get(&n, `SELECT count(*) FROM checkout_email_deliveries`); err != nil || n != 0 {
+			if err = db.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued'`); err != nil || n != 0 {
 				t.Fatalf("premature email: %d %v", n, err)
 			}
 			token := strings.TrimPrefix(order.CheckoutURL, "http://localhost:5173/checkout/")
@@ -145,7 +145,7 @@ func TestTrialCardEnrollmentPostgres(t *testing.T) {
 			if err = db.Get(&n, `SELECT count(*) FROM subscription_autopay a JOIN payment_methods pm ON pm.id=a.payment_method_id WHERE a.subscription_id=$1 AND a.enabled=TRUE AND pm.provider=$2`, order.SubscriptionID, name); err != nil || n != 1 {
 				t.Fatalf("enrollment did not enable consented %s debit: %d %v", name, n, err)
 			}
-			if err = db.Get(&n, `SELECT count(*) FROM checkout_email_deliveries WHERE subscription_id=$1`, order.SubscriptionID); err != nil || n != 1 {
+			if err = db.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND subscription_id=$1`, order.SubscriptionID); err != nil || n != 1 {
 				t.Fatalf("confirmation duplicated: %d %v", n, err)
 			}
 		})

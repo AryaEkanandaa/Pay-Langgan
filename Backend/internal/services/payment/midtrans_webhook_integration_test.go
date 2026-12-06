@@ -134,7 +134,7 @@ func TestMidtransWebhookPostgres(t *testing.T) {
 	if err := db.Get(&status, `SELECT status FROM subscriptions WHERE id='00000000-0000-4000-8000-000000000001'`); err != nil || status != "active" {
 		t.Fatalf("Midtrans subscription=%s %v", status, err)
 	}
-	if err := db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001' AND event_type='payment_succeeded'`); err != nil || count != 1 {
+	if err := db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type='payment_succeeded' AND invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || count != 1 {
 		t.Fatalf("Midtrans confirmation count=%d %v", count, err)
 	}
 	if _, err := db.Exec(`DROP TABLE checkout_sessions CASCADE`); err != nil {

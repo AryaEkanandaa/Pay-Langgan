@@ -27,8 +27,8 @@ func TestAutopayOutsideConsentSendsInvoiceEmail(t *testing.T) {
 	}
 	assertDBString(t, db, `SELECT status||':'||failure_code FROM autopay_charges`, "failed:amount_outside_consent")
 	assertDBString(t, db, `SELECT status FROM invoices`, "pending")
-	assertDBString(t, db, `SELECT count(*)::text FROM checkout_email_deliveries WHERE event_type='payment_failed'`, "0")
-	assertDBString(t, db, `SELECT count(*)::text FROM invoice_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001' AND status='queued'`, "1")
+	assertDBString(t, db, `SELECT count(*)::text FROM email_deliveries WHERE event_type='payment_failed'`, "0")
+	assertDBString(t, db, `SELECT count(*)::text FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id='00000000-0000-4000-8000-000000000001' AND status='queued'`, "1")
 	assertDBString(t, db, `SELECT count(*)::text||' '||max(new_value->>'invoice_number')||' '||max(new_value->>'max_amount')||' '||bool_and(user_id IS NULL)::text
  FROM audit_logs WHERE action='autopay_outside_consent' AND entity_type='subscription'`, "1 INV-TEST 100000 true")
 }
@@ -41,8 +41,8 @@ func TestAutopayOutsideConsentRespectsInvoiceEmailSetting(t *testing.T) {
 	if _, err := s.RunMaintenance(context.Background(), 10); err != nil {
 		t.Fatal(err)
 	}
-	assertDBString(t, db, `SELECT count(*)::text FROM checkout_email_deliveries WHERE event_type='payment_failed'`, "0")
-	assertDBString(t, db, `SELECT count(*)::text FROM invoice_email_deliveries`, "0")
+	assertDBString(t, db, `SELECT count(*)::text FROM email_deliveries WHERE event_type='payment_failed'`, "0")
+	assertDBString(t, db, `SELECT count(*)::text FROM email_deliveries WHERE event_type='invoice_issued'`, "0")
 	assertDBString(t, db, `SELECT count(*)::text FROM audit_logs WHERE action='autopay_outside_consent'`, "1")
 }
 

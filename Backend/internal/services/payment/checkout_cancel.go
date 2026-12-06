@@ -183,7 +183,7 @@ func (s *CheckoutService) cancelInvoiceCheckout(ctx context.Context, token strin
 		// An already sending email may be delivered; queued messages must not
 		// announce an invoice that has just been cancelled. They are cancelled
 		// like the worker cancels them, not counted as failed deliveries.
-		if _, err = tx.ExecContext(ctx, `UPDATE invoice_email_deliveries SET status='cancelled',last_error='invoice_not_pending' WHERE invoice_id=$1 AND status='queued'`, r.InvoiceID); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE email_deliveries SET status='cancelled',last_error='invoice_not_pending' WHERE event_type='invoice_issued' AND invoice_id=$1 AND status='queued'`, r.InvoiceID); err != nil {
 			return err
 		}
 	}
@@ -235,8 +235,8 @@ func (s *CheckoutService) cancelExpiredCouponOrders(ctx context.Context, limit i
  FROM (SELECT sc.coupon_id, count(*)::int uses FROM subscription_coupons sc JOIN candidates c ON c.subscription_id=sc.subscription_id GROUP BY sc.coupon_id) q
  WHERE cp.id=q.coupon_id RETURNING cp.id
 ), emails AS (
- UPDATE invoice_email_deliveries e SET status='cancelled',last_error='invoice_not_pending'
- FROM candidates c WHERE e.invoice_id=c.invoice_id AND e.status='queued' RETURNING e.id
+ UPDATE email_deliveries e SET status='cancelled',last_error='invoice_not_pending'
+ FROM candidates c WHERE e.event_type='invoice_issued' AND e.invoice_id=c.invoice_id AND e.status='queued' RETURNING e.id
 ) SELECT COUNT(*) FROM invoices_done`, limit)
 	return cancelled, err
 }

@@ -96,7 +96,7 @@ func IssueInvoiceWithoutEmail(ctx context.Context, tx *sqlx.Tx, repo *billingrep
 // applies.
 func QueueDeferredInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string) error {
 	var exists bool
-	if err := tx.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM invoice_email_deliveries WHERE invoice_id=$1)`, invoiceID); err != nil || exists {
+	if err := tx.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1)`, invoiceID); err != nil || exists {
 		return err
 	}
 	return queueInvoiceEmail(ctx, tx, invoiceID, false)

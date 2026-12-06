@@ -104,11 +104,11 @@ func (s *InvoiceService) deliverCheckoutEmail(ctx context.Context, cfg *config.C
 	if err != nil {
 		return retry(delivery.Permanent("render_failed", err))
 	}
-	if _, err = s.db.ExecContext(ctx, `UPDATE checkout_email_deliveries SET settings=$1 WHERE id=$2 AND status='sending' AND attempts=$3`, string(prepared), job.ID, job.Attempts); err != nil {
+	if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET settings=$1 WHERE id=$2 AND status='sending' AND attempts=$3`, string(prepared), job.ID, job.Attempts); err != nil {
 		return retry(err)
 	}
 	if job.InvoiceID != nil {
-		if job.link, err = s.customerLink(ctx, cfg, "checkout_email_deliveries", publiclink.CheckoutEmail, job.ID, job.Attempts, job.Nonce, job.LegacyToken, job.TokenHash); err != nil {
+		if job.link, err = s.customerLink(ctx, cfg, publiclink.CheckoutEmail, job.ID, job.Attempts, job.Nonce, job.LegacyToken, job.TokenHash); err != nil {
 			return retry(err)
 		}
 	}
@@ -116,7 +116,7 @@ func (s *InvoiceService) deliverCheckoutEmail(ctx context.Context, cfg *config.C
 	if err != nil {
 		return retry(err)
 	}
-	if _, err = s.db.ExecContext(ctx, `UPDATE checkout_email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, rendered.Subject, publiclink.Mask(rendered.HTML), job.ID, job.Attempts); err != nil {
+	if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, rendered.Subject, publiclink.Mask(rendered.HTML), job.ID, job.Attempts); err != nil {
 		return retry(err)
 	}
 	if ctx.Err() != nil {
@@ -141,7 +141,7 @@ func (s *InvoiceService) renderCheckoutEmail(ctx context.Context, cfg *config.Co
 	case "trial_ending":
 		var plan string
 		var endsAt time.Time
-		if err := s.db.QueryRowContext(ctx, `SELECT p.name,s.trial_ends_at FROM checkout_email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id JOIN plans p ON p.id=s.plan_id WHERE e.id=$1`, job.ID).Scan(&plan, &endsAt); err != nil {
+		if err := s.db.QueryRowContext(ctx, `SELECT p.name,s.trial_ends_at FROM email_deliveries e JOIN subscriptions s ON s.id=e.subscription_id JOIN plans p ON p.id=s.plan_id WHERE e.id=$1`, job.ID).Scan(&plan, &endsAt); err != nil {
 			return RenderedEmail{}, err
 		}
 		return RenderTrialEnding(ctx, cfg, job.Business, job.CustomerName, job.Recipient, prepared, plan, endsAt)

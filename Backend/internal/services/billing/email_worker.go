@@ -64,13 +64,13 @@ type invoiceEmailJob struct {
 
 // customerLink rebuilds the invoice link of a claimed email and records its
 // hash so the link resolves once the email is out.
-func (s *InvoiceService) customerLink(ctx context.Context, cfg *config.Config, table, kind, id string, attempts int, nonce []byte, legacy, stored *string) (string, error) {
+func (s *InvoiceService) customerLink(ctx context.Context, cfg *config.Config, kind, id string, attempts int, nonce []byte, legacy, stored *string) (string, error) {
 	token, err := publiclink.Resolve(cfg.JWTSecret, kind, nonce, legacy)
 	if err != nil {
 		return "", delivery.Permanent("render_failed", err)
 	}
 	if hash := publiclink.Hash(token); stored == nil || *stored != hash {
-		if _, err = s.db.ExecContext(ctx, `UPDATE `+table+` SET public_token_hash=$2 WHERE id=$1 AND status='sending' AND attempts=$3`, id, hash, attempts); err != nil {
+		if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET public_token_hash=$2 WHERE id=$1 AND status='sending' AND attempts=$3`, id, hash, attempts); err != nil {
 			return "", err
 		}
 	}
@@ -148,10 +148,10 @@ func (s *InvoiceService) deliverInvoiceEmail(ctx context.Context, cfg *config.Co
 		return retry(delivery.Permanent("render_failed", err))
 	}
 	// Freeze the exact appearance used by the worker for later previews.
-	if _, err = s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET settings=$1 WHERE id=$2 AND status='sending' AND attempts=$3`, string(prepared), job.ID, job.Attempts); err != nil {
+	if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET settings=$1 WHERE id=$2 AND status='sending' AND attempts=$3`, string(prepared), job.ID, job.Attempts); err != nil {
 		return retry(err)
 	}
-	link, err := s.customerLink(ctx, cfg, "invoice_email_deliveries", publiclink.InvoiceEmail, job.ID, job.Attempts, job.Nonce, job.LegacyToken, job.TokenHash)
+	link, err := s.customerLink(ctx, cfg, publiclink.InvoiceEmail, job.ID, job.Attempts, job.Nonce, job.LegacyToken, job.TokenHash)
 	if err != nil {
 		return retry(err)
 	}
@@ -159,7 +159,7 @@ func (s *InvoiceService) deliverInvoiceEmail(ctx context.Context, cfg *config.Co
 	if err != nil {
 		return retry(err)
 	}
-	if _, err = s.db.ExecContext(ctx, `UPDATE invoice_email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, rendered.Subject, publiclink.Mask(rendered.HTML), job.ID, job.Attempts); err != nil {
+	if _, err = s.db.ExecContext(ctx, `UPDATE email_deliveries SET rendered_subject=$1,rendered_html=$2 WHERE id=$3 AND status='sending' AND attempts=$4`, rendered.Subject, publiclink.Mask(rendered.HTML), job.ID, job.Attempts); err != nil {
 		return retry(err)
 	}
 	if ctx.Err() != nil {

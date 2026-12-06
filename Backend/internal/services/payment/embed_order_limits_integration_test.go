@@ -62,7 +62,7 @@ func TestEmbedOrderAbuseLimitsPostgres(t *testing.T) {
 	}
 	emails := func(invoiceID string) (n int) {
 		t.Helper()
-		if err := db.Get(&n, `SELECT COUNT(*) FROM invoice_email_deliveries WHERE invoice_id=$1`, invoiceID); err != nil {
+		if err := db.Get(&n, `SELECT COUNT(*) FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, invoiceID); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -181,7 +181,7 @@ func TestEmbedOrderAbuseLimitsPostgres(t *testing.T) {
 		t.Fatalf("expired coupon order: %+v", state)
 	}
 	var emailStatus string
-	if err = db.Get(&emailStatus, `SELECT status FROM invoice_email_deliveries WHERE invoice_id=$1`, first.InvoiceID); err != nil || emailStatus != "cancelled" {
+	if err = db.Get(&emailStatus, `SELECT status FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, first.InvoiceID); err != nil || emailStatus != "cancelled" {
 		t.Fatalf("queued email of a cancelled order: %s %v", emailStatus, err)
 	}
 	read(other.InvoiceID)

@@ -63,18 +63,12 @@ func tsz(age time.Duration) func(time.Time) any {
 }
 
 var steps = []step{
-	{"invoice_email_html", `UPDATE invoice_email_deliveries SET rendered_html=NULL WHERE id IN (
- SELECT id FROM invoice_email_deliveries WHERE rendered_html IS NOT NULL AND sent_at < $1
- ORDER BY sent_at LIMIT $2 FOR UPDATE SKIP LOCKED)`, tsz(RenderedHTMLAge), func(r *Result) *int64 { return &r.HTMLCleared }},
-	{"checkout_email_html", `UPDATE checkout_email_deliveries SET rendered_html=NULL WHERE id IN (
- SELECT id FROM checkout_email_deliveries WHERE rendered_html IS NOT NULL AND sent_at < $1
+	{"email_html", `UPDATE email_deliveries SET rendered_html=NULL WHERE id IN (
+ SELECT id FROM email_deliveries WHERE rendered_html IS NOT NULL AND sent_at < $1
  ORDER BY sent_at LIMIT $2 FOR UPDATE SKIP LOCKED)`, tsz(RenderedHTMLAge), func(r *Result) *int64 { return &r.HTMLCleared }},
 	// A delivery's public link must have expired too: resending extends it.
-	{"invoice_email_deliveries", `DELETE FROM invoice_email_deliveries WHERE id IN (
- SELECT id FROM invoice_email_deliveries WHERE status NOT IN ('queued', 'sending') AND created_at < $1 AND expires_at < NOW()
- ORDER BY created_at, id LIMIT $2 FOR UPDATE SKIP LOCKED)`, tsz(DeliveryAge), func(r *Result) *int64 { return &r.DeliveriesDeleted }},
-	{"checkout_email_deliveries", `DELETE FROM checkout_email_deliveries WHERE id IN (
- SELECT id FROM checkout_email_deliveries WHERE status NOT IN ('queued', 'sending') AND created_at < $1 AND expires_at < NOW()
+	{"email_deliveries", `DELETE FROM email_deliveries WHERE id IN (
+ SELECT id FROM email_deliveries WHERE status NOT IN ('queued', 'sending') AND created_at < $1 AND expires_at < NOW()
  ORDER BY created_at, id LIMIT $2 FOR UPDATE SKIP LOCKED)`, tsz(DeliveryAge), func(r *Result) *int64 { return &r.DeliveriesDeleted }},
 	{"business_webhook_logs", `DELETE FROM business_webhook_logs WHERE id IN (
  SELECT id FROM business_webhook_logs WHERE received_at < $1

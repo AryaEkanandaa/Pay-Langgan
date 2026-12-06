@@ -122,7 +122,7 @@ func TestApplicationRoleGrants(t *testing.T) {
 	denied("paylanggan_resolver", `SELECT 1 FROM checkout_rate_limits`)
 
 	// Resolver: public links are routed by token hash only (migration 66).
-	for _, table := range []string{"invoice_email_deliveries", "checkout_email_deliveries", "trial_card_sessions"} {
+	for _, table := range []string{"email_deliveries", "trial_card_sessions"} {
 		allowed("paylanggan_resolver", `SELECT business_id FROM `+table+` WHERE public_token_hash=repeat('a',64)`, -1)
 		denied("paylanggan_resolver", `SELECT public_token FROM `+table)
 		denied("paylanggan_resolver", `SELECT token_nonce FROM `+table)

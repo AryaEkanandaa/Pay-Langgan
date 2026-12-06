@@ -239,9 +239,7 @@ func (r *Repository) Health(ctx context.Context) (*Health, error) {
 	}
 	if err := r.db.SelectContext(ctx, &h.EmailFailures, `SELECT b.id AS business_id, b.name AS business_name,
  COUNT(*) AS count, MAX(e.created_at) AS last_at FROM (
-   SELECT business_id, created_at FROM invoice_email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days'
-   UNION ALL
-   SELECT business_id, created_at FROM checkout_email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days'
+   SELECT business_id, created_at FROM email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days'
  ) e JOIN businesses b ON b.id=e.business_id
  GROUP BY b.id, b.name ORDER BY count DESC, b.name LIMIT 20`); err != nil {
 		return nil, fmt.Errorf("health emails: %w", err)
@@ -263,8 +261,7 @@ func (r *Repository) Health(ctx context.Context) (*Health, error) {
  (SELECT COUNT(*) FROM platform_autopay_charges WHERE status='review_required') AS review_charges,
  (SELECT COUNT(*) FROM platform_checkout_sessions WHERE status='review_required' OR (status='creating' AND created_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '15 minutes')) AS stuck_checkouts,
  (SELECT COUNT(*) FROM business_webhook_logs WHERE status='failed' AND received_at >= NOW() - INTERVAL '7 days') AS webhook_failures_7d,
- (SELECT COUNT(*) FROM invoice_email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days')
- + (SELECT COUNT(*) FROM checkout_email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days') AS email_failures_7d`); err != nil {
+ (SELECT COUNT(*) FROM email_deliveries WHERE status='failed' AND created_at >= NOW() - INTERVAL '7 days') AS email_failures_7d`); err != nil {
 		return nil, fmt.Errorf("health counts: %w", err)
 	}
 	return h, nil

@@ -38,9 +38,9 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 	}
 	token := strings.TrimPrefix(order.CheckoutURL, "http://localhost:5173/checkout/")
 	// The invoice email is still waiting in the queue when the order is cancelled.
-	if _, err = db.Exec(`INSERT INTO invoice_email_deliveries(invoice_id,business_id,business_name,customer_name,recipient,settings,public_token)
- VALUES($1,'b4e3c702-c7fa-595f-a950-3a764254372b','Studio Test','Buyer','buyer@example.invalid','{}','queued-invoice-email-token-for-cancel-test')
- ON CONFLICT(invoice_id) DO UPDATE SET status='queued',last_error=NULL`, order.InvoiceID); err != nil {
+	if _, err = db.Exec(`INSERT INTO email_deliveries(event_type,invoice_id,subscription_id,business_id,business_name,customer_name,recipient,settings,public_token)
+ SELECT 'invoice_issued',id,subscription_id,'b4e3c702-c7fa-595f-a950-3a764254372b','Studio Test','Buyer','buyer@example.invalid','{}','queued-invoice-email-token-for-cancel-test' FROM invoices WHERE id=$1
+ ON CONFLICT(event_type,invoice_id) DO UPDATE SET status='queued',last_error=NULL`, order.InvoiceID); err != nil {
 		t.Fatal(err)
 	}
 	started, err := checkout.Start(ctx, token, models.StartCheckoutRequest{Name: req.Customer.Name, Email: req.Customer.Email, Mobile: req.Customer.Mobile})
@@ -73,7 +73,7 @@ func TestCancelMerchantCheckoutReleasesPendingOrder(t *testing.T) {
 		Status    string  `db:"status"`
 		LastError *string `db:"last_error"`
 	}
-	if err = db.Get(&email, `SELECT status,last_error FROM invoice_email_deliveries WHERE invoice_id=$1`, order.InvoiceID); err != nil {
+	if err = db.Get(&email, `SELECT status,last_error FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, order.InvoiceID); err != nil {
 		t.Fatal(err)
 	}
 	if email.Status != "cancelled" || email.LastError == nil || *email.LastError != "invoice_not_pending" {

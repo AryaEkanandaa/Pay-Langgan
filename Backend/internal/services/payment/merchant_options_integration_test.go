@@ -218,7 +218,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if used != 2 {
 		t.Fatalf("coupon consumed again on retry: %d", used)
 	}
-	if err := db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries`); err != nil || count != 2 {
+	if err := db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued'`); err != nil || count != 2 {
 		t.Fatalf("trial+free confirmation count=%d %v", count, err)
 	}
 	// Trial retries and paid replays do not enqueue duplicates; rollback leaves no job.
@@ -235,7 +235,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if err = rollbackTx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || count != 0 {
+	if err = db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND invoice_id='00000000-0000-4000-8000-000000000001'`); err != nil || count != 0 {
 		t.Fatal("confirmation survived payment rollback")
 	}
 	tx, err := db.BeginTxx(ctx, nil)
@@ -254,7 +254,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if _, err = invoiceService.RunCheckoutEmailBatch(ctx, emailCfg); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE status='previewed' AND attempts=1`); err != nil || count != 2 {
+	if err = db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND status='previewed' AND attempts=1`); err != nil || count != 2 {
 		t.Fatalf("confirmation worker count=%d %v", count, err)
 	}
 	var jobs []struct {
@@ -262,7 +262,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 		Event string `db:"event_type"`
 		Nonce []byte `db:"token_nonce"`
 	}
-	if err = db.Select(&jobs, `SELECT id,event_type,token_nonce FROM checkout_email_deliveries`); err != nil {
+	if err = db.Select(&jobs, `SELECT id,event_type,token_nonce FROM email_deliveries WHERE event_type<>'invoice_issued'`); err != nil {
 		t.Fatal(err)
 	}
 	for _, job := range jobs {
@@ -288,7 +288,7 @@ func TestMerchantCheckoutOptionsAndTrial(t *testing.T) {
 	if _, err = invoiceService.RunCheckoutEmailBatch(ctx, emailCfg); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Get(&count, `SELECT count(*) FROM checkout_email_deliveries WHERE attempts=1`); err != nil || count != 2 {
+	if err = db.Get(&count, `SELECT count(*) FROM email_deliveries WHERE event_type<>'invoice_issued' AND attempts=1`); err != nil || count != 2 {
 		t.Fatal("worker replay duplicated confirmations")
 	}
 }

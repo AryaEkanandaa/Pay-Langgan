@@ -62,7 +62,7 @@ func TestInvoiceReminderWindowPostgres(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 	var queued []string
-	if err = db.Select(&queued, `SELECT i.invoice_number FROM checkout_email_deliveries e JOIN invoices i ON i.id=e.invoice_id WHERE e.event_type='invoice_due'`); err != nil {
+	if err = db.Select(&queued, `SELECT i.invoice_number FROM email_deliveries e JOIN invoices i ON i.id=e.invoice_id WHERE e.event_type='invoice_due'`); err != nil {
 		t.Fatal(err)
 	}
 	sort.Strings(queued)
@@ -97,20 +97,20 @@ func TestInvoiceReminderWindowPostgres(t *testing.T) {
 		t.Fatalf("subjects = %#v", subjects)
 	}
 	var previewed int
-	if err = db.Get(&previewed, `SELECT count(*) FROM checkout_email_deliveries WHERE event_type='invoice_due' AND status='previewed'`); err != nil || previewed != 3 {
+	if err = db.Get(&previewed, `SELECT count(*) FROM email_deliveries WHERE event_type='invoice_due' AND status='previewed'`); err != nil || previewed != 3 {
 		t.Fatalf("previewed = %d %v", previewed, err)
 	}
 
 	// A queued reminder whose invoice is now more than 6 hours late is not
 	// sent any more (for example after a long worker outage).
 	exec(`UPDATE invoices SET due_date=(NOW() AT TIME ZONE 'UTC')-INTERVAL '7 hours' WHERE invoice_number='INV-SOON'`)
-	exec(`UPDATE checkout_email_deliveries SET status='queued',next_attempt_at=NOW(),rendered_html=NULL
- WHERE invoice_id=(SELECT id FROM invoices WHERE invoice_number='INV-SOON')`)
+	exec(`UPDATE email_deliveries SET status='queued',next_attempt_at=NOW(),rendered_html=NULL
+ WHERE event_type<>'invoice_issued' AND invoice_id=(SELECT id FROM invoices WHERE invoice_number='INV-SOON')`)
 	if _, err = svc.RunCheckoutEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
 	var status string
-	if err = db.Get(&status, `SELECT e.status FROM checkout_email_deliveries e JOIN invoices i ON i.id=e.invoice_id WHERE i.invoice_number='INV-SOON'`); err != nil || status != "cancelled" {
+	if err = db.Get(&status, `SELECT e.status FROM email_deliveries e JOIN invoices i ON i.id=e.invoice_id WHERE e.event_type<>'invoice_issued' AND i.invoice_number='INV-SOON'`); err != nil || status != "cancelled" {
 		t.Fatalf("stale reminder status = %q %v", status, err)
 	}
 }

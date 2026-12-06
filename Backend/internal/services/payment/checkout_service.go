@@ -272,7 +272,7 @@ func (s *CheckoutService) Get(ctx context.Context, token string) (*models.Public
 func (s *CheckoutService) queueEmbedInvoiceEmail(ctx context.Context, invoiceID string) {
 	var pending bool
 	if err := s.db.GetContext(ctx, &pending, `SELECT EXISTS(SELECT 1 FROM merchant_orders o WHERE o.invoice_id=$1 AND o.external_order_id LIKE 'embed\_%')
- AND NOT EXISTS(SELECT 1 FROM invoice_email_deliveries WHERE invoice_id=$1)`, invoiceID); err != nil {
+ AND NOT EXISTS(SELECT 1 FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1)`, invoiceID); err != nil {
 		slog.Error("embed invoice email check failed", "error", err)
 		return
 	}

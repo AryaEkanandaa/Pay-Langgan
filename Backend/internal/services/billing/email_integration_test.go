@@ -93,11 +93,11 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err = tx.Get(&n, `SELECT count(*) FROM invoice_email_deliveries`); err != nil || n != 1 {
+	if err = tx.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type='invoice_issued'`); err != nil || n != 1 {
 		t.Fatalf("auto queue: %d %v", n, err)
 	}
 	tx.Rollback()
-	db.Get(&n, `SELECT count(*) FROM invoice_email_deliveries`)
+	db.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type='invoice_issued'`)
 	if n != 0 {
 		t.Fatal("job survived invoice rollback")
 	}
@@ -126,7 +126,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	db.Get(&n, `SELECT count(*) FROM invoice_email_deliveries`)
+	db.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type='invoice_issued'`)
 	if n != 1 {
 		t.Fatal("duplicate jobs")
 	}
@@ -149,7 +149,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	// A later settings edit must not change the appearance of a queued email.
 	var previewName, previewCustomer string
 	var snapshot, previewSettings json.RawMessage
-	if err = db.Get(&snapshot, `SELECT settings FROM invoice_email_deliveries WHERE invoice_id=$1`, inv.ID); err != nil {
+	if err = db.Get(&snapshot, `SELECT settings FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, inv.ID); err != nil {
 		t.Fatal(err)
 	}
 	exec(t, `UPDATE businesses SET meta=jsonb_set(meta,'{invoice,footer_note}','"edited after queue"') WHERE id='b4e3c702-c7fa-595f-a950-3a764254372b'`)
@@ -179,7 +179,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		Hash  string  `db:"public_token_hash"`
 		HTML  string  `db:"rendered_html"`
 	}
-	if err = db.Get(&stored, `SELECT public_token,public_token_hash,rendered_html FROM invoice_email_deliveries WHERE invoice_id=$1`, inv.ID); err != nil {
+	if err = db.Get(&stored, `SELECT public_token,public_token_hash,rendered_html FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, inv.ID); err != nil {
 		t.Fatal(err)
 	}
 	if stored.Plain != nil || stored.Hash != publiclink.Hash(token) || strings.Contains(stored.HTML, token) || !strings.Contains(stored.HTML, publiclink.PreviewLink) {
@@ -196,7 +196,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	link := func() linkState {
 		t.Helper()
 		var l linkState
-		if err := db.Get(&l, `SELECT token_nonce,public_token,public_token_hash FROM invoice_email_deliveries WHERE invoice_id=$1`, inv.ID); err != nil {
+		if err := db.Get(&l, `SELECT token_nonce,public_token,public_token_hash FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, inv.ID); err != nil {
 			t.Fatal(err)
 		}
 		return l
@@ -231,7 +231,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if readToken() != token {
 		t.Fatal("re-sent email carries a different link")
 	}
-	exec(t, `UPDATE invoice_email_deliveries SET expires_at=NOW()-INTERVAL '1 second'`)
+	exec(t, `UPDATE email_deliveries SET expires_at=NOW()-INTERVAL '1 second' WHERE event_type='invoice_issued'`)
 	if _, _, _, err = svc.PublicEmailInvoice(ctx, token); !errors.Is(err, utils.ErrNotFound) {
 		t.Fatal("expired link allowed")
 	}
@@ -242,7 +242,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	tx.Commit()
-	db.Get(&n, `SELECT count(*) FROM invoice_email_deliveries`)
+	db.Get(&n, `SELECT count(*) FROM email_deliveries WHERE event_type='invoice_issued'`)
 	if n != 1 {
 		t.Fatal("auto off ignored")
 	}
@@ -259,7 +259,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	// A row from before migration 66 (plaintext token, hash, no nonce) keeps
 	// working, and the worker mails that same token.
 	legacy := strings.Repeat("L", 43)
-	exec(t, `UPDATE invoice_email_deliveries SET token_nonce=NULL,public_token=$1,public_token_hash=$2 WHERE invoice_id=$3`, legacy, publiclink.Hash(legacy), inv.ID)
+	exec(t, `UPDATE email_deliveries SET token_nonce=NULL,public_token=$1,public_token_hash=$2 WHERE event_type='invoice_issued' AND invoice_id=$3`, legacy, publiclink.Hash(legacy), inv.ID)
 	if _, _, _, err = svc.PublicEmailInvoice(ctx, legacy); err != nil {
 		t.Fatal("legacy link broken", err)
 	}
@@ -294,7 +294,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	if *state.LastError != "delivery_failed" {
 		t.Fatalf("failure code: %s", *state.LastError)
 	}
-	exec(t, `UPDATE invoice_email_deliveries SET status='sending',attempts=8,next_attempt_at=NOW()-INTERVAL '1 second'`)
+	exec(t, `UPDATE email_deliveries SET status='sending',attempts=8,next_attempt_at=NOW()-INTERVAL '1 second' WHERE event_type='invoice_issued'`)
 	if _, err = svc.RunEmailBatch(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	}
 	// A paid invoice is never mailed: queueing is refused, and a job queued
 	// before the payment is cancelled by the worker.
-	exec(t, `UPDATE invoice_email_deliveries SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW()`)
+	exec(t, `UPDATE email_deliveries SET status='queued',attempts=0,last_error=NULL,next_attempt_at=NOW() WHERE event_type='invoice_issued'`)
 	exec(t, `UPDATE invoices SET status='paid' WHERE id=$1`, inv.ID)
 	if _, err = svc.QueueEmail(ctx, inv.ID, "b4e3c702-c7fa-595f-a950-3a764254372b", ""); !errors.Is(err, billing.ErrInvoiceNotPending) {
 		t.Fatal("paid invoice queued", err)
@@ -332,7 +332,7 @@ func TestInvoiceEmailPostgres(t *testing.T) {
 	}
 	// A bounce can be lifted by the business (once); a complaint cannot.
 	var deliveryID string
-	if err = db.Get(&deliveryID, `SELECT id FROM invoice_email_deliveries WHERE invoice_id=$1`, inv.ID); err != nil {
+	if err = db.Get(&deliveryID, `SELECT id FROM email_deliveries WHERE event_type='invoice_issued' AND invoice_id=$1`, inv.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err = svc.LiftSuppression(ctx, "262acc66-6817-5440-bee6-6a5fbe4a2aba", "invoice", deliveryID, ""); !errors.Is(err, utils.ErrNotFound) {

@@ -331,8 +331,7 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 			return nil, "", fmt.Errorf("missing invoice token")
 		}
 		hash := tokenDigest(parts[3])
-		id, err := s.lookup(r, `SELECT business_id FROM invoice_email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW()
- UNION ALL SELECT business_id FROM checkout_email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW() LIMIT 1`, hash)
+		id, err := s.lookup(r, `SELECT business_id FROM email_deliveries WHERE public_token_hash=$1 AND expires_at>NOW()`, hash)
 		return nil, id, err
 	case "email-unsubscribe":
 		if len(parts) < 4 {
@@ -342,7 +341,7 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 		if !ok {
 			return nil, "", fmt.Errorf("invalid unsubscribe token")
 		}
-		id, err := s.lookup(r, `SELECT business_id FROM checkout_email_deliveries WHERE id=$1`, deliveryID)
+		id, err := s.lookup(r, `SELECT business_id FROM email_deliveries WHERE id=$1 AND event_type<>'invoice_issued'`, deliveryID)
 		return nil, id, err
 	case "portal":
 		if len(parts) < 4 {
