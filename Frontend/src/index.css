@@ -278,6 +278,7 @@ html.dark .checkout-shell {
   .checkout-header { min-height: 108px; padding-top: 60px; }
   .checkout-actions { flex-direction: column-reverse; align-items: stretch; }
   .checkout-actions > button { justify-content: center; }
+  .checkout-actions > * { flex: none; }
   .checkout-actions > div { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .checkout-step-line > span { transition: none; } }

@@ -148,11 +148,11 @@ func validateMerchantOrder(req MerchantOrderRequest) (MerchantOrderRequest, erro
 	req.AddOns = append([]CheckoutAddOn{}, req.AddOns...)
 	sort.Slice(req.AddOns, func(i, j int) bool { return req.AddOns[i].AddOnID < req.AddOns[j].AddOnID })
 	if !utils.IsID(req.PlanID) || req.ExternalOrderID == "" || len(req.ExternalOrderID) > 100 ||
-		strings.ContainsAny(req.ExternalOrderID, "\r\n") || len(req.Customer.Email) > 100 || len(req.Customer.Mobile) > 20 ||
-		validateCheckoutContact(req.Customer.Name, req.Customer.Email, req.Customer.Mobile) != nil {
+		strings.ContainsAny(req.ExternalOrderID, "\r\n") || len(req.Customer.Email) > 100 || len(req.Customer.Mobile) > 20 {
 		return req, utils.ErrBadRequest
 	}
-	return req, nil
+	// The contact error says which field is wrong; buyers see it in the embed form.
+	return req, validateCheckoutContact(req.Customer.Name, req.Customer.Email, req.Customer.Mobile)
 }
 
 // CreateOrder atomically records an external order, customer, subscription and

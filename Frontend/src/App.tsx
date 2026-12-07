@@ -28,6 +28,7 @@ const PlatformTeamPage = lazyPage(() => import('./pages/platform/PlatformTeamPag
 const InvoicePage = lazyPage(() => import('./pages/dashboard/InvoicePage'))
 const InvoiceCustomizationPage = lazyPage(() => import('./pages/dashboard/InvoiceCustomizationPage'))
 const PlatformBillingRedirect = lazyPage(() => import('./routes/PlatformBillingRedirect'))
+const PlatformCheckoutPage = lazyPage(() => import('./pages/PlatformCheckoutPage'))
 const IntegrationKeysPage = lazyPage(() => import('./pages/dashboard/IntegrationKeysPage'))
 const PaymentGatewayPage = lazyPage(() => import('./pages/dashboard/PaymentGatewayPage'))
 const WebhookLogsPage = lazyPage(() => import('./pages/dashboard/WebhookLogsPage'))
@@ -60,6 +61,10 @@ function App() {
       </Route>
 
       <Route element={<RequireAuth />}>
+        {/* Full-page checkout, outside the dashboard menu like the customer checkout. */}
+        <Route element={<RequireRole roles={['admin']} fallback="/dashboard" />}>
+          <Route path="/dashboard/bayar-paylanggan" element={page(<PlatformCheckoutPage />, 'Memuat pembayaran...')} />
+        </Route>
         <Route path="/dashboard" element={<DashboardLayout />}>
           <Route element={<RequireRole roles={['super_admin']} fallback="/dashboard" />}>
             <Route path="platform" element={page(<PlatformAdminPage />)} />

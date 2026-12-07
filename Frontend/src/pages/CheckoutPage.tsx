@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { AlertCircle, CheckCircle2, Clock3, CreditCard, ShieldCheck, ArrowLeft, ArrowRight } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Clock3, CreditCard, ArrowLeft, ArrowRight } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { XenditComponents, type XenditSubmissionEndEvent } from 'xendit-components-web'
 import Input from '../components/ui/Input'
-import Logo from '../components/ui/Logo'
 import SubmitButton from '../components/ui/SubmitButton'
-import CheckoutStepper from '../components/payment/CheckoutStepper'
+import CheckoutShell from '../components/payment/CheckoutShell'
 import CheckoutOptions from '../components/payment/CheckoutOptions'
-import CheckoutScrollArea from '../components/payment/CheckoutScrollArea'
 import MidtransCardForm from '../components/payment/MidtransCardForm'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { ApiError, getPublicCheckout, cancelPublicCheckout, verifyMidtransCard, verifyMidtransTrialCard, startPublicCheckout, getEmbedPlan, createEmbedCheckout, type PublicCheckout, type StartedCheckout, type EmbedPlanPreview, type EmbedCheckoutOrder, type CheckoutAddOnSelection } from '../lib/api'
@@ -481,12 +479,17 @@ export default function CheckoutPage() {
   const currentStep = isPaid || trialComplete || completedOrder ? 4 : step
   const backButton = <button type="button" disabled={isStarting || isSubmitting || isAuthenticating || isVerifying} onClick={() => setStep((value) => Math.max(1, value - 1))} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold disabled:opacity-40"><ArrowLeft size={16} />Kembali</button>
   return (
-    <main className="checkout-shell flex h-dvh min-h-0 flex-col overflow-hidden text-ink">
-      <header className="checkout-header relative z-20 shrink-0 border-b border-border bg-white/80 px-6 py-4 dark:bg-slate-900">
-        <div className="mx-auto max-w-lg"><Logo /></div>
-      </header>
-      <div className="checkout-stepper-header z-10 shrink-0"><div className="mx-auto max-w-lg px-6"><CheckoutStepper currentStep={currentStep} skipCard={Boolean(completedOrder)} /></div></div>
-      <CheckoutScrollArea step={currentStep}>
+    <>
+    <CheckoutShell step={currentStep} skipCard={Boolean(completedOrder)} note={isTrialRegistration ? 'Data kartu diproses oleh penyedia pembayaran' : 'Pembayaran terlindungi'} actions={<>
+          {!isLoading && details && !isPaid && !trialComplete && !completedOrder && !isUnavailable && <div className="checkout-actions flex items-center gap-3">
+            {step > 1 && backButton}
+            {step === 1 && <SubmitButton type="button" onClick={() => setStep(2)} disabled={!token && (quoteBusy || Boolean(quoteError))} className="w-full justify-center gap-2">Lanjut<ArrowRight size={16} /></SubmitButton>}
+            {step === 2 && <SubmitButton type="submit" form="checkout-customer-form" disabled={isStarting || (!token && (quoteBusy || Boolean(quoteError)))} className="flex-1 justify-center gap-2">{isStarting ? 'Menyiapkan...' : 'Lanjut'}<ArrowRight size={16} /></SubmitButton>}
+            {step === 3 && session?.provider === 'xendit' && !isAuthenticating && !isVerifying && <SubmitButton type="button" onClick={handlePay} disabled={!isCardReady || isSubmitting} className="flex-1 justify-center gap-2"><CreditCard size={17} />{isSubmitting ? 'Memproses...' : isTrialRegistration ? 'Verifikasi kartu dan mulai trial' : `Bayar ${formatCurrency(details.amount)}`}</SubmitButton>}
+            <div ref={setCardActions} className="min-w-0 flex-1 empty:hidden" />
+          </div>}
+          {!isLoading && !isPaid && !trialComplete && !completedOrder && !isUnavailable && <button type="button" disabled={isStarting || isSubmitting || isAuthenticating || isVerifying || isCancelling} onClick={() => { setCancelError(null); setCancelDialogOpen(true) }} className="mx-auto mt-2 block rounded-lg px-3 py-1 text-xs font-semibold text-body underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40">Batalkan checkout</button>}
+    </>}>
         {isLoading ? <p role="status">Memuat informasi pembayaran...</p> : (error || quoteError) && !details ? <p role="alert" className="text-red-600">{error || quoteError}</p> : completedOrder ? (
           <section className="space-y-5 py-6 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={48} /><h1 className="font-display text-2xl font-bold">{completedOrder.subscription_status === 'trial' ? 'Trial berhasil dimulai' : 'Langganan berhasil dibuat'}</h1><p className="font-semibold">{details?.plan_name}</p>{completedOrder.subscription_status === 'trial' && completedOrder.trial_ends_at ? <p className="text-sm text-body">Trial berlaku sampai {new Date(completedOrder.trial_ends_at).toLocaleDateString('id-ID')}. Tidak ada pembayaran hari ini.</p> : <p className="text-sm text-body">Total tagihan Rp 0. Tidak diperlukan pembayaran kartu.</p>}</section>
         ) : trialComplete ? (
@@ -531,21 +534,8 @@ export default function CheckoutPage() {
             </section>}
           </>
         ) : null}
-      </CheckoutScrollArea>
-      <footer className="checkout-footer z-10 shrink-0">
-        <div className="mx-auto w-full max-w-lg px-6 py-3">
-          {!isLoading && details && !isPaid && !trialComplete && !completedOrder && !isUnavailable && <div className="checkout-actions flex items-center gap-3">
-            {step > 1 && backButton}
-            {step === 1 && <SubmitButton type="button" onClick={() => setStep(2)} disabled={!token && (quoteBusy || Boolean(quoteError))} className="w-full justify-center gap-2">Lanjut<ArrowRight size={16} /></SubmitButton>}
-            {step === 2 && <SubmitButton type="submit" form="checkout-customer-form" disabled={isStarting || (!token && (quoteBusy || Boolean(quoteError)))} className="flex-1 justify-center gap-2">{isStarting ? 'Menyiapkan...' : 'Lanjut'}<ArrowRight size={16} /></SubmitButton>}
-            {step === 3 && session?.provider === 'xendit' && !isAuthenticating && !isVerifying && <SubmitButton type="button" onClick={handlePay} disabled={!isCardReady || isSubmitting} className="flex-1 justify-center gap-2"><CreditCard size={17} />{isSubmitting ? 'Memproses...' : isTrialRegistration ? 'Verifikasi kartu dan mulai trial' : `Bayar ${formatCurrency(details.amount)}`}</SubmitButton>}
-            <div ref={setCardActions} className="min-w-0 flex-1 empty:hidden" />
-          </div>}
-          {!isLoading && !isPaid && !trialComplete && !completedOrder && !isUnavailable && <button type="button" disabled={isStarting || isSubmitting || isAuthenticating || isVerifying || isCancelling} onClick={() => { setCancelError(null); setCancelDialogOpen(true) }} className="mx-auto mt-2 block rounded-lg px-3 py-1 text-xs font-semibold text-body underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40">Batalkan checkout</button>}
-          <p className="mt-2 flex items-center justify-center gap-2 text-xs text-body"><ShieldCheck size={14} />{isTrialRegistration ? 'Data kartu diproses oleh penyedia pembayaran' : 'Pembayaran terlindungi'}</p>
-        </div>
-      </footer>
+    </CheckoutShell>
       <ConfirmDialog open={cancelDialogOpen} onClose={() => setCancelDialogOpen(false)} onConfirm={() => { void handleCancel() }} title="Batalkan checkout?" description="Checkout yang belum selesai akan dibatalkan. Anda dapat memulai lagi dari website penjual. Data pelanggan yang sudah ada tidak dihapus." confirmLabel="Ya, batalkan checkout" busy={isCancelling} error={cancelError} />
-    </main>
+    </>
   )
 }

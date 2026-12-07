@@ -1,13 +1,16 @@
 import { Check } from 'lucide-react'
 
-export default function CheckoutStepper({ currentStep, skipCard = false }: { currentStep: number; skipCard?: boolean }) {
+/** Labels of the four checkout steps for a customer paying a business. */
+export const customerCheckoutSteps = ['Paket', 'Pelanggan', 'Kartu', 'Selesai'] as const
+
+export default function CheckoutStepper({ currentStep, skipCard = false, labels = customerCheckoutSteps }: { currentStep: number; skipCard?: boolean; labels?: readonly string[] }) {
   return (
     <div className="relative mx-2">
     <div aria-hidden="true" className="checkout-step-connectors">
       {[1, 2, 3].map(number => <span key={number} className="checkout-step-line"><span className={currentStep > number ? 'is-complete' : ''} /></span>)}
     </div>
     <ol aria-label="Langkah checkout" className="checkout-stepper relative grid grid-cols-4 py-3">
-      {['Paket', 'Pelanggan', 'Kartu', 'Selesai'].map((label, index) => {
+      {labels.map((label, index) => {
         const number = index + 1
         const skipped = skipCard && number === 3
         const done = currentStep > number && !skipped
