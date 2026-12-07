@@ -6,6 +6,7 @@ import {
   monthLabel,
   platformActivityDescription,
   platformInvoiceStamp,
+  platformRenewalNote,
   suspendReasonError,
 } from '../platformAdmin'
 
@@ -68,5 +69,20 @@ describe('platform activity sentences', () => {
     expect(platformActivityDescription(entry('create_super_admin', { name: 'Rudi' }))).toBe('menambahkan super admin Rudi')
     expect(platformActivityDescription(entry('deactivate_super_admin', {}, { name: 'Rudi' }))).toBe('menonaktifkan super admin Rudi')
     expect(platformActivityDescription(entry('unknown_thing'))).toBe('melakukan aksi unknown thing')
+  })
+})
+
+describe('platformRenewalNote', () => {
+  const fmt = (value: string) => `[${value}]`
+  it('only promises a card debit when auto_debit is set', () => {
+    expect(platformRenewalNote({ paid_through: '2027-01-03', auto_renew: true, auto_debit: true }, fmt))
+      .toBe('Aktif sampai [2027-01-03], didebit otomatis dari kartu')
+    expect(platformRenewalNote({ paid_through: '2027-01-03', auto_renew: true, auto_debit: false }, fmt))
+      .toBe('Aktif sampai [2027-01-03], tagihan berikutnya dibayar manual')
+    expect(platformRenewalNote({ paid_through: '2027-01-03', auto_renew: false, auto_debit: false }, fmt))
+      .toBe('Aktif sampai [2027-01-03], tidak diperpanjang')
+  })
+  it('handles a plan that was never paid', () => {
+    expect(platformRenewalNote({ paid_through: null, auto_renew: false, auto_debit: false }, fmt)).toBe('Belum pernah dibayar')
   })
 })

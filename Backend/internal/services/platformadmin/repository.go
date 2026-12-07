@@ -48,28 +48,35 @@ FROM months m ORDER BY m.month`); err != nil {
 	}
 	if err = r.db.SelectContext(ctx, &o.Attention, `SELECT * FROM (
  SELECT 'past_due' AS kind, b.id AS business_id, b.name AS business_name, b.id::text AS entity_id,
-   'Langganan menunggak sejak ' || to_char(COALESCE(s.paid_through, s.updated_at),'DD-MM-YYYY') AS detail, s.updated_at AS at
+   'Langganan menunggak sejak ' || to_char(COALESCE(s.paid_through, s.updated_at),'DD-MM-YYYY') AS detail, s.updated_at AS at,
+   NULL::text AS code
  FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id
  WHERE NOT b.deleted AND s.status='past_due'
  UNION ALL
- SELECT 'charge_review', b.id, b.name, ac.id::text, 'Autopay perlu ditinjau: ' || COALESCE(ac.failure_code,'tanpa kode'), ac.updated_at
+ SELECT 'charge_review', b.id, b.name, ac.id::text, 'Autopay perlu ditinjau', ac.updated_at, ac.failure_code
  FROM platform_autopay_charges ac JOIN platform_invoices i ON i.id=ac.invoice_id JOIN businesses b ON b.id=i.business_id
  WHERE ac.status='review_required'
  UNION ALL
- SELECT 'checkout_failed', b.id, b.name, cs.id::text, 'Pembayaran checkout perlu ditinjau: ' || COALESCE(cs.last_error,'tanpa kode'), cs.updated_at
+ SELECT 'checkout_failed', b.id, b.name, cs.id::text, 'Pembayaran checkout perlu ditinjau', cs.updated_at, cs.last_error
  FROM platform_checkout_sessions cs JOIN platform_invoices i ON i.id=cs.invoice_id JOIN businesses b ON b.id=i.business_id
  WHERE cs.status='review_required'
  UNION ALL
- SELECT 'checkout_failed', b.id, b.name, cs.id::text, 'Checkout gagal dibuat' || COALESCE(': ' || cs.last_error,''), cs.updated_at
+ SELECT 'checkout_failed', b.id, b.name, cs.id::text, 'Checkout gagal dibuat', cs.updated_at, cs.last_error
  FROM platform_checkout_sessions cs JOIN platform_invoices i ON i.id=cs.invoice_id JOIN businesses b ON b.id=i.business_id
  WHERE (cs.status='failed' AND cs.updated_at >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days')
     OR (cs.status='creating' AND cs.created_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '15 minutes')
  UNION ALL
- SELECT 'invoice_stuck', b.id, b.name, i.id::text, 'Tagihan periode ' || to_char(i.period_start,'DD-MM-YYYY') || ' belum lunas dan periodenya sudah lewat', i.period_end
+ SELECT 'invoice_stuck', b.id, b.name, i.id::text, 'Tagihan periode ' || to_char(i.period_start,'DD-MM-YYYY') || ' belum lunas dan periodenya sudah lewat', i.period_end,
+   NULL::text
  FROM platform_invoices i JOIN businesses b ON b.id=i.business_id
  WHERE NOT b.deleted AND i.status='pending' AND i.period_end <= (NOW() AT TIME ZONE 'UTC')
 ) x ORDER BY at DESC LIMIT 20`); err != nil {
 		return nil, fmt.Errorf("platform overview attention: %w", err)
+	}
+	for i := range o.Attention {
+		if label := failureLabelPtr(o.Attention[i].Code); label != nil {
+			o.Attention[i].Detail += ": " + *label
+		}
 	}
 	return &o, nil
 }
@@ -77,7 +84,7 @@ FROM months m ORDER BY m.month`); err != nil {
 const businessColumns = `b.id, b.name, b.status, b.created_at, b.suspended_at,
  owner.name AS owner_name, owner.email AS owner_email,
  COALESCE(ps.status,'not_subscribed') AS platform_status, ps.paid_through,
- (SELECT COUNT(*) FROM customers c WHERE c.business_id=b.id) AS customers,
+ (SELECT COUNT(*) FROM customers c WHERE c.business_id=b.id AND c.archived_at IS NULL) AS customers,
  (SELECT COUNT(*) FROM subscriptions s JOIN customers c ON c.id=s.customer_id
    WHERE c.business_id=b.id AND s.status IN ('active','trial')) AS active_subscriptions,
  (SELECT COALESCE(SUM(p.amount),0) FROM payments p JOIN invoices i ON i.id=p.invoice_id
@@ -131,7 +138,9 @@ func (r *Repository) Business(ctx context.Context, id string) (*BusinessDetail, 
    JOIN customers c ON c.id=s.customer_id WHERE c.business_id=b.id AND i.status='pending') AS outstanding,
  g.provider AS gateway_provider, g.environment AS gateway_environment, g.verified_at AS gateway_verified_at,
  (SELECT COUNT(*) FROM merchant_embed_sites m WHERE m.business_id=b.id AND m.revoked_at IS NULL) AS embed_sites,
- ps.next_billing_date, (ps.status IN ('active','past_due') AND ps.auto_renew_revoked_at IS NULL) IS TRUE AS auto_renew`+
+ ps.next_billing_date, (ps.status IN ('active','past_due') AND ps.auto_renew_revoked_at IS NULL) IS TRUE AS auto_renew,
+ (ps.status IN ('active','past_due') AND ps.auto_renew_revoked_at IS NULL AND ps.payment_token_id IS NOT NULL
+   AND ps.auto_renew_consent_at IS NOT NULL AND ps.auto_renew_consent_expires_at > (NOW() AT TIME ZONE 'UTC')) IS TRUE AS auto_debit`+
 		businessJoins+` LEFT JOIN business_payment_gateways g ON g.business_id=b.id
  WHERE b.id=$1 AND NOT b.deleted`, id)
 	if err != nil {
@@ -218,6 +227,9 @@ func (r *Repository) Charges(ctx context.Context, kind, status string, page, lim
 	if err != nil {
 		return nil, 0, fmt.Errorf("list platform charges: %w", err)
 	}
+	for i := range rows {
+		rows[i].FailureLabel = failureLabelPtr(rows[i].FailureCode)
+	}
 	return rows, totalOf(len(rows), func() int { return rows[0].Total }), nil
 }
 
@@ -245,7 +257,7 @@ func (r *Repository) Health(ctx context.Context) (*Health, error) {
 		return nil, fmt.Errorf("health emails: %w", err)
 	}
 	if err := r.db.SelectContext(ctx, &h.WithoutGateway, `SELECT b.id AS business_id, b.name AS business_name,
- (SELECT COUNT(*) FROM customers c WHERE c.business_id=b.id) AS count, NULL::timestamptz AS last_at
+ (SELECT COUNT(*) FROM customers c WHERE c.business_id=b.id AND c.archived_at IS NULL) AS count, NULL::timestamptz AS last_at
  FROM businesses b WHERE NOT b.deleted AND b.status='active'
  AND NOT EXISTS (SELECT 1 FROM business_payment_gateways g WHERE g.business_id=b.id)
  ORDER BY count DESC, b.name LIMIT 20`); err != nil {

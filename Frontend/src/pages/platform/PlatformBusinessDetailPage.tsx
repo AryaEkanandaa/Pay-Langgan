@@ -41,7 +41,7 @@ import {
 } from '../../lib/api'
 import { activityActor, activityDescription, roleNames } from '../../lib/activityLabels'
 import { formatCurrency, formatDate } from '../../lib/format'
-import { businessStanding, monthLabel, platformStatusStamps, suspendReasonError } from '../../lib/platformAdmin'
+import { businessStanding, monthLabel, platformRenewalNote, platformStatusStamps, suspendReasonError } from '../../lib/platformAdmin'
 import { paymentStamp, subscriptionStamp } from '../../lib/statusStamps'
 
 const tabs = [
@@ -191,7 +191,7 @@ function InfoStrip({ business }: { business: AdminBusinessDetail }) {
     {
       label: 'Langganan PayLanggan',
       value: <StatusStamp tone={platform.tone}>{platform.label}</StatusStamp>,
-      note: business.paid_through ? `Aktif sampai ${formatDate(business.paid_through)}${business.auto_renew ? ', diperpanjang otomatis' : ''}` : 'Belum pernah dibayar',
+      note: platformRenewalNote(business, (value) => formatDate(value)),
     },
     {
       label: 'Payment gateway',

@@ -38,6 +38,9 @@ type AttentionItem struct {
 	EntityID     string    `db:"entity_id" json:"entity_id"`
 	Detail       string    `db:"detail" json:"detail"`
 	At           time.Time `db:"at" json:"at"`
+	// Code is the failure code behind a charge_review or checkout_failed
+	// item; Overview appends its label to Detail.
+	Code *string `db:"code" json:"-"`
 }
 
 type BusinessFilter struct {
@@ -76,6 +79,10 @@ type BusinessDetail struct {
 	EmbedSites        int        `db:"embed_sites" json:"embed_sites"`
 	NextBillingDate   *time.Time `db:"next_billing_date" json:"next_billing_date"`
 	AutoRenew         bool       `db:"auto_renew" json:"auto_renew"`
+	// AutoDebit is true only when the next invoice will be charged to a saved card:
+	// a token, an unexpired consent and no revocation. AutoRenew alone just means
+	// a new invoice will be issued.
+	AutoDebit bool `db:"auto_debit" json:"auto_debit"`
 }
 
 type TeamMember struct {
@@ -126,6 +133,7 @@ type Charge struct {
 	ReferenceID  string    `db:"reference_id" json:"reference_id"`
 	Status       string    `db:"status" json:"status"`
 	FailureCode  *string   `db:"failure_code" json:"failure_code"`
+	FailureLabel *string   `db:"-" json:"failure_label"`
 	Amount       int64     `db:"amount" json:"amount"`
 	PeriodStart  time.Time `db:"period_start" json:"period_start"`
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`

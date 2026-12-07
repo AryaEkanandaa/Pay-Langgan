@@ -1528,7 +1528,7 @@ export interface AdminBusiness {
 export interface AdminBusinessDetail extends AdminBusiness {
   suspended_reason: string | null; timezone: string; users: number; outstanding_amount: number
   gateway_provider: string | null; gateway_environment: string | null; gateway_verified_at: string | null
-  embed_sites: number; next_billing_date: string | null; auto_renew: boolean
+  embed_sites: number; next_billing_date: string | null; auto_renew: boolean; auto_debit: boolean
 }
 export interface AdminTeamMember {
   id: string; name: string; email: string; role: UserRole; created_at: string; deactivated_at: string | null
@@ -1544,7 +1544,7 @@ export interface AdminPlatformInvoice {
 }
 export interface AdminCharge {
   id: string; invoice_id: string; business_id: string; business_name: string; kind: 'autopay' | 'checkout'
-  reference_id: string; status: string; failure_code: string | null; amount: number; period_start: string
+  reference_id: string; status: string; failure_code: string | null; failure_label: string | null; amount: number; period_start: string
   created_at: string; updated_at: string
 }
 export interface AdminBusinessCount { business_id: string; business_name: string; count: number; last_at: string | null }

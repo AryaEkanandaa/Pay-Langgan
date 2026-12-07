@@ -135,3 +135,16 @@ export function platformActivityDescription(entry: AdminActivityEntry) {
       return `melakukan aksi ${entry.action.replaceAll('_', ' ')}`
   }
 }
+
+// Detail note for a business's PayLanggan plan. "auto_renew" only means another
+// invoice will be issued; the card is debited only when "auto_debit" is true.
+export function platformRenewalNote(
+  business: { paid_through: string | null; auto_renew: boolean; auto_debit: boolean },
+  formatDate: (value: string) => string,
+): string {
+  if (!business.paid_through) return 'Belum pernah dibayar'
+  const renewal = business.auto_debit
+    ? 'didebit otomatis dari kartu'
+    : business.auto_renew ? 'tagihan berikutnya dibayar manual' : 'tidak diperpanjang'
+  return `Aktif sampai ${formatDate(business.paid_through)}, ${renewal}`
+}

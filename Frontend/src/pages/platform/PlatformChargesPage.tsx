@@ -77,7 +77,7 @@ export default function PlatformChargesPage() {
               <td className={`${cell} text-body`}>{formatDate(charge.period_start)}</td>
               <td className={`${cell} text-body`}>{formatDate(charge.created_at, true)}</td>
               <td className={cell}><StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp></td>
-              <td className={`${cell} max-w-[240px] text-body`}><span className="line-clamp-2">{charge.failure_code ?? '—'}</span></td>
+              <td className={`${cell} max-w-[240px] text-body`}><span className="line-clamp-2">{charge.failure_label ?? '—'}</span></td>
               <td className={`${cell} tabular text-right font-semibold text-ink`}>{formatCurrency(charge.amount)}</td>
               <td className={`${cell} text-right`}>
                 {charge.kind === 'autopay' && charge.status === 'review_required' && (
