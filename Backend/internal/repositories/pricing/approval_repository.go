@@ -16,6 +16,7 @@ import (
 	"pay-langgan/internal/database"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/audit"
+	subrepo "pay-langgan/internal/repositories/subscription"
 )
 
 var (
@@ -295,6 +296,10 @@ func cancelSubscription(ctx context.Context, tx *sqlx.Tx, a *models.PricingAppro
 	if err = json.Unmarshal(a.Change.After, &after); err != nil {
 		return fmt.Errorf("decode cancellation: %w", err)
 	}
+	voided, err := subrepo.VoidOpenInvoices(ctx, tx, *a.EntityID, sub.Status == "pending")
+	if err != nil {
+		return err
+	}
 	// end_date is a TIMESTAMP holding UTC, like the direct cancel.
 	if _, err = tx.ExecContext(ctx, `UPDATE subscriptions SET status = 'cancelled', end_date = $1,
 		meta = CASE WHEN $2 = '' THEN meta ELSE COALESCE(meta, '{}'::jsonb) || jsonb_build_object('cancel_reason', $2::text) END
@@ -304,6 +309,9 @@ func cancelSubscription(ctx context.Context, tx *sqlx.Tx, a *models.PricingAppro
 	// The subscription's own history shows the cancellation too, written like
 	// a direct cancel.
 	label := models.JSONMap{"customer": sub.Customer, "plan": sub.Plan, "approval_id": a.ID}
+	if len(voided) > 0 {
+		label["cancelled_invoices"] = voided
+	}
 	return audit.Record(ctx, tx, audit.Entry(a.BusinessID, deciderID, "cancel_subscription", "subscription", *a.EntityID, nil, label))
 }
 

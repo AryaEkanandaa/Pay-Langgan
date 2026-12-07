@@ -154,5 +154,6 @@ describe('subscription cancellation requests', () => {
     expect(cancelSubscriptionCopy('sales').done('Budi')).toContain('dikirim ke admin')
     expect(cancelSubscriptionCopy('admin').button).toBe('Batalkan')
     expect(cancelSubscriptionCopy('admin').done('Budi')).toBe('Langganan Budi dibatalkan.')
+    expect(cancelSubscriptionCopy('admin').description).toContain('Invoice yang belum dibayar ikut dibatalkan')
   })
 })

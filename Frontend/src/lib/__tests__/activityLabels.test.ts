@@ -17,6 +17,7 @@ describe('activity sentences', () => {
     expect(activityDescription(entry('change_user_role', { name: 'Rina', role: 'finance' }, { name: 'Rina', role: 'sales' }))).toBe('mengubah peran Rina dari Sales menjadi Finance')
     expect(activityDescription(entry('pause_subscription', { customer: 'Alya', plan: 'Pro' }))).toBe('menjeda langganan Pro milik Alya')
     expect(activityDescription(entry('cancel_subscription'))).toBe('membatalkan sebuah langganan')
+    expect(activityDescription(entry('cancel_subscription', { customer: 'Budi', plan: 'Pro', cancelled_invoices: ['INV-1'] }))).toBe('membatalkan langganan Pro milik Budi beserta 1 invoice yang belum dibayar')
     expect(activityDescription(entry('delete_add_on', {}, { name: 'Ekstra' }))).toBe('menghapus add-on Ekstra')
     expect(activityDescription(entry('update_payment_gateway', { provider: 'xendit', environment: 'sandbox' }))).toBe('menghubungkan payment gateway Xendit (Sandbox)')
     expect(activityActor(entry('create_customer', {}, {}, null))).toBe('Sistem')

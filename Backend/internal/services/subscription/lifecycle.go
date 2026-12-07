@@ -10,6 +10,7 @@ import (
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/audit"
 	pricingrepo "pay-langgan/internal/repositories/pricing"
+	subrepo "pay-langgan/internal/repositories/subscription"
 	"pay-langgan/internal/utils"
 )
 
@@ -31,6 +32,13 @@ func (s *SubscriptionService) Cancel(id string, businessID string, userID string
 		return nil, fmt.Errorf("cannot cancel subscription with status %s", sub.Status)
 	}
 
+	// Unpaid invoices end with the subscription; refused while a payment
+	// for one of them is still in progress.
+	voided, err := subrepo.VoidOpenInvoices(context.Background(), tx, sub.ID, sub.Status == "pending")
+	if err != nil {
+		return nil, err
+	}
+
 	now := time.Now().UTC()
 	sub.Status = "cancelled"
 	sub.EndDate = &now
@@ -48,6 +56,9 @@ func (s *SubscriptionService) Cancel(id string, businessID string, userID string
 	label, err := subscriptionAuditLabel(tx, sub.ID)
 	if err != nil {
 		return nil, err
+	}
+	if len(voided) > 0 {
+		label["cancelled_invoices"] = voided
 	}
 	entityID := fmt.Sprintf("%s", sub.ID)
 	auditLog := &models.AuditLog{

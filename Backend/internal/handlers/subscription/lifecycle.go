@@ -43,6 +43,9 @@ func (h *SubscriptionHandler) Cancel(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "subscription not found")
 		}
+		if errors.Is(err, utils.ErrConflict) {
+			return utils.Conflict(c, err.Error())
+		}
 		return utils.BadRequest(c, err.Error())
 	}
 

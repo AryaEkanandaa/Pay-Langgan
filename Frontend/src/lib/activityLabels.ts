@@ -90,7 +90,10 @@ export function activityDescription(entry: AuditLogEntry) {
       const customer = text(next.customer)
       return plan && customer ? `membuat langganan ${plan} untuk ${customer}` : 'membuat langganan baru'
     }
-    case 'cancel_subscription': return `membatalkan ${subscription}`
+    case 'cancel_subscription': {
+      const voided = Array.isArray(next.cancelled_invoices) ? next.cancelled_invoices.length : 0
+      return voided > 0 ? `membatalkan ${subscription} beserta ${voided} invoice yang belum dibayar` : `membatalkan ${subscription}`
+    }
     case 'request_subscription_cancel': return `mengajukan pembatalan ${subscription}`
     case 'approve_subscription_cancel': return `menyetujui pembatalan langganan${quoted(text(next.label))}`
     case 'reject_subscription_cancel': return `menolak pembatalan langganan${quoted(text(next.label))}`

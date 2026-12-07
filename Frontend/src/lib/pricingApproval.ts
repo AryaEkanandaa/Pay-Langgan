@@ -168,7 +168,7 @@ export function cancelSubscriptionCopy(role: string | undefined) {
     return {
       button: 'Ajukan pembatalan',
       title: 'Ajukan pembatalan langganan?',
-      description: 'Admin akan menyetujui atau menolak pengajuan ini. Sampai disetujui, langganan tetap berjalan dan tetap ditagih.',
+      description: 'Admin akan menyetujui atau menolak pengajuan ini. Sampai disetujui, langganan tetap berjalan dan tetap ditagih. Setelah disetujui, invoice yang belum dibayar ikut dibatalkan.',
       confirm: 'Ajukan',
       done: (name: string) => `Pembatalan langganan ${name} dikirim ke admin untuk disetujui.`,
     }
@@ -176,7 +176,7 @@ export function cancelSubscriptionCopy(role: string | undefined) {
   return {
     button: 'Batalkan',
     title: 'Batalkan langganan?',
-    description: 'Langganan akan dibatalkan dan tidak ditagih lagi. Tindakan ini tidak bisa dibatalkan.',
+    description: 'Langganan akan dibatalkan dan tidak ditagih lagi. Invoice yang belum dibayar ikut dibatalkan, jadi tautan pembayarannya tidak bisa dipakai lagi. Tindakan ini tidak bisa dibatalkan.',
     confirm: 'Ya, batalkan',
     done: (name: string) => `Langganan ${name} dibatalkan.`,
   }
