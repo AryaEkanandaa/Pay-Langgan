@@ -36,8 +36,10 @@ khusus, misalnya `app.domainmu.com`.
   Caddy baru bisa mengambil sertifikat setelah DNS mengarah ke server.
 - **Xendit (live)**: secret key dan callback verification token dari dashboard Xendit.
   Ini akun PayLanggan sendiri untuk menagih langganan bisnis.
-- **SMTP**: misalnya Amazon SES, Brevo, atau Mailgun. Pasang SPF, DKIM, dan DMARC
-  untuk domain pengirim (`MAIL_FROM`), atau email akan masuk spam.
+- **SMTP**: misalnya Brevo (sudah diuji; paket gratis sekitar 300 email per hari),
+  Amazon SES, atau Mailgun. Verifikasi domain pengirim (`MAIL_FROM`) di penyedia
+  SMTP dan pasang SPF, DKIM, dan DMARC, atau email akan masuk spam. Alamat Gmail
+  sebagai pengirim bisa untuk uji, tapi tidak disarankan untuk produksi.
 - **Penyimpanan logo S3**: misalnya Cloudflare R2. Buat bucket dengan akses publik
   (domain kustom atau `r2.dev`) dan access key dengan izin baca/tulis ke bucket itu.
 - **Password manager**: untuk menyimpan `PAYMENT_CREDENTIAL_ENCRYPTION_KEY`.
@@ -117,6 +119,10 @@ Isi nilai bertanda `[isi]`:
 
 - **Xendit:** `XENDIT_SECRET_KEY` dan `XENDIT_CALLBACK_TOKEN` (live).
 - **SMTP:** `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, dan `MAIL_FROM`.
+  Untuk Brevo: `SMTP_HOST=smtp-relay.brevo.com`, port 587, `SMTP_USERNAME` = login
+  SMTP (`…@smtp-brevo.com`) dan `SMTP_PASSWORD` = SMTP key, keduanya dari
+  *SMTP & API* di dashboard Brevo. `MAIL_FROM` harus pengirim yang sudah
+  diverifikasi di Brevo. `SES_SNS_TOPIC_ARN` dibiarkan kosong.
 - **S3/R2:** `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
   dan `PUBLIC_ASSET_URL`.
 
