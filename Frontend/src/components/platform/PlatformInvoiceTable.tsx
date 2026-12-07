@@ -5,6 +5,7 @@ import TextButton from '../ui/TextButton'
 import type { AdminPlatformInvoice } from '../../lib/api'
 import { formatCurrency, formatDate } from '../../lib/format'
 import { periodLabel, platformInvoiceStamp } from '../../lib/platformAdmin'
+import { platformInvoiceNumber } from '../../lib/platformInvoice'
 
 /** Invoices businesses owe PayLanggan, with a manual "mark paid" action. */
 export default function PlatformInvoiceTable({ invoices, loading, onMarkPaid, showBusiness }: { invoices: AdminPlatformInvoice[]; loading: boolean; onMarkPaid: (invoice: AdminPlatformInvoice) => void; showBusiness: boolean }) {
@@ -23,7 +24,7 @@ export default function PlatformInvoiceTable({ invoices, loading, onMarkPaid, sh
                 <Link to={`/dashboard/platform/bisnis/${invoice.business_id}`} className="font-semibold text-ink hover:text-brand hover:underline">{invoice.business_name}</Link>
               </td>
             )}
-            <td className={`${cell} text-ink`}>{periodLabel(invoice.period_start, invoice.period_end)}</td>
+            <td className={`${cell} text-ink`}>{periodLabel(invoice.period_start, invoice.period_end)}<p className="mt-1 font-mono text-[12px] text-body" title={invoice.id}>{platformInvoiceNumber(invoice)}</p></td>
             <td className={`${cell} text-body`}>{formatDate(invoice.due_date)}</td>
             <td className={cell}>
               <StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp>

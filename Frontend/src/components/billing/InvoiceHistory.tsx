@@ -1,5 +1,6 @@
 import type { PlatformInvoice } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
+import { platformInvoiceNumber } from '../../lib/platformInvoice'
 import EmptyState from '../ui/EmptyState'
 import GlassPanel from '../ui/GlassPanel'
 import StatusStamp from '../ui/StatusStamp'
@@ -20,7 +21,7 @@ function Status({ status }: { status: PlatformInvoice['status'] }) {
 export default function InvoiceHistory({ invoices, resumableInvoiceId, busy, onResume }: InvoiceHistoryProps) {
   function action(invoice: PlatformInvoice) {
     return invoice.status === 'pending' && invoice.id === resumableInvoiceId
-      ? <TextButton disabled={busy} onClick={onResume} aria-label={`Lanjutkan pembayaran invoice ${invoice.id}`}>Lanjutkan pembayaran</TextButton>
+      ? <TextButton disabled={busy} onClick={onResume} aria-label={`Lanjutkan pembayaran invoice ${platformInvoiceNumber(invoice)}`}>Lanjutkan pembayaran</TextButton>
       : <span className="text-body">—</span>
   }
   return (
@@ -33,14 +34,14 @@ export default function InvoiceHistory({ invoices, resumableInvoiceId, busy, onR
             <thead className="text-body"><tr>{['Tanggal', 'Nomor invoice', 'Jumlah', 'Status', 'Aksi'].map(label => <th key={label} scope="col" className="px-3 py-3 font-semibold">{label}</th>)}</tr></thead>
             <tbody>{invoices.map(invoice => <tr key={invoice.id} className="border-t border-slate-200 align-top dark:border-slate-700">
               <td className="px-3 py-4 text-body">{billingDate(invoice.created_at)}<p className="mt-2 text-xs">Periode: {billingDate(invoice.period_start)} – {billingDate(invoice.period_end)}</p><p className="mt-2 text-xs">Dibayar: {billingDate(invoice.paid_at)}</p></td>
-              <td className="px-3 py-4 font-mono text-ink">#{invoice.id}</td>
+              <td className="whitespace-nowrap px-3 py-4 font-mono text-ink" title={invoice.id}>{platformInvoiceNumber(invoice)}</td>
               <td className="whitespace-nowrap px-3 py-4 font-semibold text-ink">{formatCurrency(invoice.amount)}</td>
               <td className="px-3 py-4"><Status status={invoice.status} /></td><td className="px-3 py-4">{action(invoice)}</td>
             </tr>)}</tbody>
           </table>
         </div>
         <ul className="space-y-4 md:hidden">{invoices.map(invoice => <li key={invoice.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-          <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono font-semibold text-ink">#{invoice.id}</span><Status status={invoice.status} /></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono font-semibold text-ink" title={invoice.id}>{platformInvoiceNumber(invoice)}</span><Status status={invoice.status} /></div>
           <p className="mt-4 font-semibold text-ink">{formatCurrency(invoice.amount)}</p>
           <dl className="mt-3 space-y-2 text-sm text-body"><div><dt className="inline">Tanggal: </dt><dd className="inline">{billingDate(invoice.created_at)}</dd></div><div><dt className="inline">Periode: </dt><dd className="inline">{billingDate(invoice.period_start)} – {billingDate(invoice.period_end)}</dd></div><div><dt className="inline">Dibayar: </dt><dd className="inline">{billingDate(invoice.paid_at)}</dd></div></dl>
           {invoice.id === resumableInvoiceId && <div className="mt-3">{action(invoice)}</div>}
