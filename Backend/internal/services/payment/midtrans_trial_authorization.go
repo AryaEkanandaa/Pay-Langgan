@@ -147,6 +147,15 @@ func (s *CheckoutService) AuthorizeMidtransTrialCard(ctx context.Context, token 
 	if err != nil {
 		return nil, err
 	}
+	// Once Midtrans has refused an authorization for this account, the card is
+	// registered without a hold instead of being charged again.
+	unsupported, err := s.trialAuthorizeUnsupported(ctx, s.db, r)
+	if err != nil {
+		return nil, err
+	}
+	if unsupported {
+		return &models.MidtransCardCheckoutResponse{Status: midtransTrialRegisterRequired}, nil
+	}
 	open, err := s.trialAuthorization(ctx, `WHERE trial_card_session_id=$1 AND business_id=$2 AND status IN ('charging','pending')`, r.ID, r.BusinessID)
 	if err != nil {
 		return nil, err
@@ -206,6 +215,15 @@ func (s *CheckoutService) AuthorizeMidtransTrialCard(ctx context.Context, token 
 	if chargeErr != nil {
 		var apiErr *provider.MidtransAPIError
 		if errors.As(chargeErr, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 && apiErr.StatusCode != 406 && apiErr.StatusCode != 409 {
+			// Midtrans rejects some requests before creating a transaction, so its
+			// message (no card data) is the only record of why.
+			slog.Info("midtrans_trial_charge_rejected", "order_id", row.OrderID, "status_code", apiErr.StatusCode, "message", apiErr.Message)
+			if midtransAuthorizeUnsupported(apiErr) {
+				if err = s.failTrialAuthorization(recoveryCtx, nil, row, trialAuthorizeUnsupportedReason, false); err != nil {
+					return nil, err
+				}
+				return &models.MidtransCardCheckoutResponse{Status: midtransTrialRegisterRequired}, nil
+			}
 			if err = s.failTrialAuthorization(recoveryCtx, nil, row, fmt.Sprintf("charge_rejected_%d", apiErr.StatusCode), false); err != nil {
 				return nil, err
 			}

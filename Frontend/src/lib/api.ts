@@ -272,6 +272,7 @@ export interface BusinessPaymentGatewayInput {
   midtrans_merchant_id?: string
   midtrans_client_key?: string
   midtrans_server_key?: string
+  midtrans_signature_key?: string
 }
 
 export interface IntegrationKey {
@@ -915,8 +916,20 @@ export async function cancelPublicCheckout(token: string) {
 // Trial card verification: the backend holds a small amount on the card and
 // cancels it. Only the single-use card token from getCardToken is sent.
 export async function authorizeMidtransTrialCard(token: string, cardToken: string) {
-  const { data } = await request<{ authentication_url?: string; status: 'pending' | 'verifying' | 'completed' }>(`/api/v1/checkout/${token}/card-authorization`, {
+  const { data } = await request<{ authentication_url?: string; status: 'pending' | 'verifying' | 'completed' | 'register_required' }>(`/api/v1/checkout/${token}/card-authorization`, {
     method: 'POST', body: { token_id: cardToken },
+  })
+  return data
+}
+
+export type MidtransTrialRegistration = { saved_token_id: string; transaction_id: string }
+
+// Fallback when the merchant's Midtrans account cannot hold an amount on the
+// card: the receipt from MidtransNew3ds.registerCard (no charge). The backend
+// accepts it only after Midtrans refused the authorization for this checkout.
+export async function registerMidtransTrialCard(token: string, receipt: MidtransTrialRegistration) {
+  const { data } = await request<PublicCheckout>(`/api/v1/checkout/${token}/card-registration`, {
+    method: 'POST', body: receipt,
   })
   return data
 }

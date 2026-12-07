@@ -20,7 +20,7 @@ import ErrorMessage from '../../components/ui/ErrorMessage'
 import { gatewaySaveError, gatewaySavedNotice, gatewayStatusLabel } from '../../lib/paymentGateway'
 
 type Provider = BusinessPaymentGatewayInput['provider']
-const emptyValues = { xenditSecret: '', xenditCallback: '', midtransMID: '', midtransClient: '', midtransServer: '' }
+const emptyValues = { xenditSecret: '', xenditCallback: '', midtransMID: '', midtransClient: '', midtransServer: '', midtransSignature: '' }
 const gatewayInfo = {
   xendit: { name: 'Xendit', description: 'Terima pembayaran kartu pelanggan melalui akun Xendit bisnis Anda.', documentation: 'https://docs.xendit.co/docs/payments-integration-setup' },
   midtrans: { name: 'Midtrans', description: 'Hubungkan akun Midtrans untuk menerima pembayaran kartu pelanggan.', documentation: 'https://docs.midtrans.com/docs/access-keys' },
@@ -88,6 +88,7 @@ export default function PaymentGatewayPage() {
       payload.midtrans_merchant_id = values.midtransMID
       payload.midtrans_client_key = values.midtransClient
       payload.midtrans_server_key = values.midtransServer
+      if (values.midtransSignature.trim()) payload.midtrans_signature_key = values.midtransSignature
     }
     try {
       const result = await saveBusinessPaymentGateway(token, payload)
@@ -165,6 +166,8 @@ export default function PaymentGatewayPage() {
               <Input id="midtrans-client" label="Client Key" autoComplete="off" value={values.midtransClient} onChange={set('midtransClient')} disabled={saving} required />
               <Input id="midtrans-server" label="Server Key" type={fieldType} autoComplete="new-password" value={values.midtransServer} onChange={set('midtransServer')} disabled={saving} required />
               <p className="!mt-1 text-[11px] leading-relaxed text-body">Ketiga nilai tersedia pada Settings / Access Keys di dashboard Midtrans.</p>
+              <Input id="midtrans-signature" label="Signature Secret Key (opsional)" type={fieldType} autoComplete="new-password" value={values.midtransSignature} onChange={set('midtransSignature')} disabled={saving} />
+              <p className="!mt-1 text-[11px] leading-relaxed text-body">Isi jika halaman Access Keys menampilkan Signature Secret Key. Dashboard Midtrans versi baru memakai kunci ini untuk menandatangani notifikasi pembayaran.</p>
             </>}
             <label className="flex items-center gap-2 text-[12px] text-body"><input type="checkbox" checked={showSecrets} onChange={(event) => setShowSecrets(event.target.checked)} disabled={saving} className="accent-brand" />Tampilkan nilai yang sedang diisi</label>
             <div className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-[11px] leading-relaxed text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"><ShieldCheck size={16} className="mt-0.5 shrink-0" /><p>Kredensial rahasia disimpan terenkripsi dan tidak ditampilkan kembali setelah disimpan.</p></div>

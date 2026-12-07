@@ -24,6 +24,10 @@ type BusinessGatewayInput struct {
 	MidtransMerchantID  string `json:"midtrans_merchant_id,omitempty"`
 	MidtransClientKey   string `json:"midtrans_client_key,omitempty"`
 	MidtransServerKey   string `json:"midtrans_server_key,omitempty"`
+	// MidtransSignatureKey is the "Signature Secret Key" shown by the newer
+	// Midtrans dashboard, which signs HTTP notifications with it instead of
+	// the server key. Optional: older accounts sign with the server key.
+	MidtransSignatureKey string `json:"midtrans_signature_key,omitempty"`
 }
 
 type BusinessGatewaySummary struct {
@@ -69,13 +73,17 @@ func validateBusinessGateway(input BusinessGatewayInput) (BusinessGatewayInput, 
 		if input.XenditSecretKey == "" || input.XenditCallbackToken == "" || len(input.XenditSecretKey) > 512 || len(input.XenditCallbackToken) > 512 {
 			return input, fmt.Errorf("%w: Secret key dan callback token Xendit wajib diisi", utils.ErrBadRequest)
 		}
-		input.MidtransMerchantID, input.MidtransClientKey, input.MidtransServerKey = "", "", ""
+		input.MidtransMerchantID, input.MidtransClientKey, input.MidtransServerKey, input.MidtransSignatureKey = "", "", "", ""
 	case "midtrans":
 		input.MidtransMerchantID = strings.TrimSpace(input.MidtransMerchantID)
 		input.MidtransClientKey = strings.TrimSpace(input.MidtransClientKey)
 		input.MidtransServerKey = strings.TrimSpace(input.MidtransServerKey)
 		if input.MidtransMerchantID == "" || input.MidtransClientKey == "" || input.MidtransServerKey == "" || len(input.MidtransMerchantID) > 128 || len(input.MidtransClientKey) > 512 || len(input.MidtransServerKey) > 512 {
 			return input, fmt.Errorf("%w: Merchant ID, Client Key, dan Server Key Midtrans wajib diisi", utils.ErrBadRequest)
+		}
+		input.MidtransSignatureKey = strings.TrimSpace(input.MidtransSignatureKey)
+		if len(input.MidtransSignatureKey) > 512 {
+			return input, fmt.Errorf("%w: Signature Secret Key Midtrans terlalu panjang", utils.ErrBadRequest)
 		}
 		input.XenditSecretKey, input.XenditCallbackToken = "", ""
 	default:

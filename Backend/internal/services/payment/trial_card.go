@@ -394,10 +394,20 @@ func (s *CheckoutService) completeTrialCard(ctx context.Context, r *trialCardRec
 	if r.Cycle != "monthly" && r.Cycle != "yearly" || r.Amount < 5000 || r.Amount > 200000000 || r.Amount != float64(int64(r.Amount)) {
 		return fmt.Errorf("trial cannot be enrolled for automatic debit")
 	}
-	if level != "provider_confirmed" {
+	switch {
+	case level == "registered" && r.Provider == "midtrans":
+		// Register Card is allowed only after Midtrans refused an authorization
+		// for this session (midtrans_trial_registration.go).
+		unsupported, err := s.trialAuthorizeUnsupported(ctx, tx, r)
+		if err != nil {
+			return err
+		}
+		if !unsupported {
+			return fmt.Errorf("%w: kartu harus diverifikasi terlebih dahulu", utils.ErrConflict)
+		}
+	case level != "provider_confirmed":
 		return fmt.Errorf("trial card registration status is invalid for %s", r.Provider)
-	}
-	if r.Provider == "midtrans" {
+	case r.Provider == "midtrans":
 		// The token must belong to an authorization verified with the server
 		// key for this session (midtrans_trial_authorization.go).
 		var verified bool

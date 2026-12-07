@@ -76,6 +76,15 @@ func (f *fakeMidtrans) serve(w http.ResponseWriter, r *http.Request) {
 			f.t.Errorf("charge body: %v", err)
 		}
 		f.charges = append(f.charges, body)
+		// Midtrans answers a refused request with HTTP 200 and the code in the body.
+		if f.mode == "no_mid_tid" || f.mode == "declined_402" {
+			message := "No MID/TID for this transaction"
+			if f.mode == "declined_402" {
+				message = "Payment type credit_card is not activated"
+			}
+			write(200, map[string]any{"status_code": "402", "status_message": message})
+			return
+		}
 		details := body["transaction_details"].(map[string]any)
 		order := details["order_id"].(string)
 		tx := map[string]any{"status_code": "200", "transaction_id": fmt.Sprintf("tx-%d", len(f.charges)), "order_id": order,
@@ -473,6 +482,64 @@ func TestMidtransTrialAuthorizationPostgres(t *testing.T) {
 		}
 		if row = x.rows(t)[0]; row.CancelStatus != "released" {
 			t.Fatalf("row: %+v", row)
+		}
+	})
+
+	t.Run("no MID/TID falls back to Register Card", func(t *testing.T) {
+		x := newTrialAuthFixture(t)
+		x.fake.mode = "no_mid_tid"
+		ctx := context.Background()
+		receipt := payment.MidtransTrialRegistration{SavedTokenID: trialSavedToken, TransactionID: "0f9b4c5e-1a2b-4c3d-8e9f-0a1b2c3d4e5f"}
+		// Register Card is closed until the server has seen Midtrans refuse an authorization.
+		if _, err := x.checkout.RegisterMidtransTrialCard(ctx, x.token, receipt); !errors.Is(err, utils.ErrConflict) {
+			t.Fatalf("register before refusal: %v", err)
+		}
+		result, err := x.authorize(t, "card-token-1")
+		if err != nil || result.Status != "register_required" {
+			t.Fatalf("authorize: %+v %v", result, err)
+		}
+		rows := x.rows(t)
+		if len(rows) != 1 || rows[0].Status != "failed" || rows[0].Failure == nil || *rows[0].Failure != "authorize_unsupported" {
+			t.Fatalf("rows: %+v", rows)
+		}
+		// A retry does not charge again.
+		if result, err = x.authorize(t, "card-token-2"); err != nil || result.Status != "register_required" {
+			t.Fatalf("second authorize: %+v %v", result, err)
+		}
+		if charges, _ := x.fake.counts(); charges != 1 {
+			t.Fatalf("charges=%d", charges)
+		}
+		if _, err = x.checkout.RegisterMidtransTrialCard(ctx, x.token, payment.MidtransTrialRegistration{SavedTokenID: "not a token", TransactionID: receipt.TransactionID}); !errors.Is(err, utils.ErrBadRequest) {
+			t.Fatalf("invalid receipt: %v", err)
+		}
+		if _, err = x.checkout.RegisterMidtransTrialCard(ctx, x.token, receipt); err != nil {
+			t.Fatalf("register: %v", err)
+		}
+		if status, level, token := x.state(t); status != "completed" || level != "registered" || token != trialSavedToken {
+			t.Fatalf("state: %s %s %s", status, level, token)
+		}
+		var sub string
+		if err = x.db.Get(&sub, `SELECT status FROM subscriptions WHERE id=$1`, x.subID); err != nil || sub != "trial" {
+			t.Fatalf("subscription: %s %v", sub, err)
+		}
+		// Repeating the receipt is harmless.
+		if _, err = x.checkout.RegisterMidtransTrialCard(ctx, x.token, receipt); err != nil {
+			t.Fatalf("register again: %v", err)
+		}
+	})
+
+	t.Run("other 402 refusals do not open Register Card", func(t *testing.T) {
+		x := newTrialAuthFixture(t)
+		x.fake.mode = "declined_402"
+		if _, err := x.authorize(t, "card-token-1"); !errors.Is(err, utils.ErrConflict) {
+			t.Fatalf("authorize: %v", err)
+		}
+		if rows := x.rows(t); len(rows) != 1 || rows[0].Failure == nil || *rows[0].Failure != "charge_rejected_402" {
+			t.Fatalf("rows: %+v", rows)
+		}
+		receipt := payment.MidtransTrialRegistration{SavedTokenID: trialSavedToken, TransactionID: "0f9b4c5e-1a2b-4c3d-8e9f-0a1b2c3d4e5f"}
+		if _, err := x.checkout.RegisterMidtransTrialCard(context.Background(), x.token, receipt); !errors.Is(err, utils.ErrConflict) {
+			t.Fatalf("register: %v", err)
 		}
 	})
 

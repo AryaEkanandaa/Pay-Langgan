@@ -41,6 +41,8 @@ type MidtransCardTransaction struct {
 	// credential for charging the card: never log it.
 	SavedTokenID        string `json:"saved_token_id"`
 	ChannelResponseCode string `json:"channel_response_code"`
+	// StatusMessage explains a rejected request (no card data).
+	StatusMessage string `json:"status_message"`
 }
 
 // BaseURL must be the Core API origin, not the Snap application origin.
@@ -114,7 +116,14 @@ func (p *MidtransProvider) cardRequest(ctx context.Context, method, path string,
 	// HTTP response. It is a transaction status, not a rejected request.
 	expiredTransaction := code == 407 && result.TransactionStatus == "expire" && result.TransactionID != ""
 	if response.StatusCode < 200 || response.StatusCode >= 300 || ((code < 200 || code >= 300) && !expiredTransaction) {
-		return nil, &MidtransAPIError{StatusCode: code, Message: "card transaction request rejected"}
+		message := "card transaction request rejected"
+		if text := strings.TrimSpace(result.StatusMessage); text != "" {
+			if len(text) > 200 {
+				text = text[:200]
+			}
+			message += ": " + text
+		}
+		return nil, &MidtransAPIError{StatusCode: code, Message: message}
 	}
 	if result.RedirectURL != "" && !ValidMidtransAuthenticationURL(result.RedirectURL) {
 		return nil, fmt.Errorf("invalid Midtrans authentication URL")

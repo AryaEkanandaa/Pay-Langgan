@@ -163,6 +163,28 @@ func (h *CheckoutHandler) AuthorizeMidtransTrialCard(c echo.Context) error {
 	return utils.Success(c, "Card verification started", result)
 }
 
+// RegisterMidtransTrialCard takes the Register Card receipt (saved token and
+// registration id) for a Midtrans account that refused the authorization.
+// The service accepts it only after that refusal (midtrans_trial_registration.go).
+func (h *CheckoutHandler) RegisterMidtransTrialCard(c echo.Context) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 1024)
+	var request paymentservice.MidtransTrialRegistration
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		return utils.BadRequest(c, "invalid registration receipt")
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return utils.BadRequest(c, "invalid registration receipt")
+	}
+	result, err := h.service.RegisterMidtransTrialCard(c.Request().Context(), c.Param("token"), request)
+	if err != nil {
+		return checkoutError(c, err)
+	}
+	return utils.Success(c, "Card registration recorded", result)
+}
+
 func (h *CheckoutHandler) VerifyMidtransTrialCard(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	result, err := h.service.VerifyMidtransTrialCard(c.Request().Context(), c.Param("token"))

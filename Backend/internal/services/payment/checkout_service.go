@@ -612,14 +612,25 @@ type midtransNotification struct {
 	SignatureKey      string `json:"signature_key"`
 }
 
+// midtransNotificationSigned accepts a notification signed with the account's
+// Signature Secret Key (newer Midtrans dashboard) or its server key (older
+// accounts). Both are merchant secrets that only Midtrans and PayLanggan hold.
+func midtransNotificationSigned(config BusinessGatewayInput, event midtransNotification) bool {
+	for _, key := range []string{config.MidtransSignatureKey, config.MidtransServerKey} {
+		if key != "" && provider.VerifyMidtransNotificationSignature(event.OrderID, event.StatusCode, event.GrossAmount, key, event.SignatureKey) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *CheckoutService) processBusinessMidtransWebhook(ctx context.Context, gateway *BusinessGatewayRuntime, payload []byte) (bool, error) {
 	var event midtransNotification
 	if err := json.Unmarshal(payload, &event); err != nil || event.OrderID == "" || event.TransactionID == "" {
 		// Midtrans signs the body, so an unreadable one is not authenticated.
 		return false, unauthenticatedWebhook(fmt.Errorf("%w: invalid Midtrans notification", utils.ErrBadRequest))
 	}
-	if event.MerchantID != gateway.Config.MidtransMerchantID || !provider.VerifyMidtransNotificationSignature(
-		event.OrderID, event.StatusCode, event.GrossAmount, gateway.Config.MidtransServerKey, event.SignatureKey) {
+	if event.MerchantID != gateway.Config.MidtransMerchantID || !midtransNotificationSigned(gateway.Config, event) {
 		return false, unauthenticatedWebhook(utils.ErrUnauthorized)
 	}
 	if strings.HasPrefix(event.OrderID, trialAuthPrefix) {

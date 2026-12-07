@@ -87,6 +87,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	api.POST("/checkout/:token/card-payment/verify", h.Checkout.VerifyMidtransCard, h.Checkout.RateLimit(true))
 	api.POST("/checkout/:token/card-authorization", h.Checkout.AuthorizeMidtransTrialCard, h.Checkout.RateLimit(true))
 	api.POST("/checkout/:token/card-authorization/verify", h.Checkout.VerifyMidtransTrialCard, h.Checkout.RateLimit(true))
+	api.POST("/checkout/:token/card-registration", h.Checkout.RegisterMidtransTrialCard, h.Checkout.RateLimit(true))
 	api.POST("/integrations/orders", h.Merchant.CreateOrder)
 	api.GET("/integrations/orders/:reference", h.Merchant.GetOrder)
 	api.POST("/embed/sites/:site/orders", h.Merchant.CreateEmbedOrder)
