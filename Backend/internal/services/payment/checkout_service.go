@@ -92,13 +92,13 @@ func (s *CheckoutService) gatewayForBusiness(ctx context.Context, businessID str
 	}
 	gateway, err := s.businessGateways.LoadForBusiness(ctx, businessID)
 	if errors.Is(err, utils.ErrNotFound) {
-		return nil, fmt.Errorf("%w: configure your payment gateway before accepting payments", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: atur payment gateway dulu sebelum menerima pembayaran", utils.ErrConflict)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("load business payment gateway: %w", err)
 	}
 	if gateway == nil {
-		return nil, fmt.Errorf("%w: configure your payment gateway before accepting payments", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: atur payment gateway dulu sebelum menerima pembayaran", utils.ErrConflict)
 	}
 	return gateway, nil
 }
@@ -151,7 +151,7 @@ func validBaseURL(value string, requireHTTPS bool) bool {
 
 func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, businessID string) (*models.CheckoutLinkResponse, error) {
 	if !utils.IsID(invoiceID) || businessID == "" {
-		return nil, fmt.Errorf("%w: invoice and business are required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: invoice dan bisnis wajib diisi", utils.ErrBadRequest)
 	}
 	gateway, err := s.gatewayForBusiness(ctx, businessID)
 	if err != nil {
@@ -162,7 +162,7 @@ func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, busi
 		providerName = gateway.Config.Provider
 	}
 	if providerName != "xendit" && providerName != "midtrans" {
-		return nil, fmt.Errorf("%w: unsupported payment gateway", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: payment gateway tidak didukung", utils.ErrBadRequest)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -178,10 +178,10 @@ func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, busi
 	}
 	amount := int64(record.InvoiceAmount)
 	if record.InvoiceStatus != "pending" {
-		return nil, fmt.Errorf("%w: only pending invoices can be paid", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: hanya invoice yang menunggu pembayaran yang bisa dibayar", utils.ErrConflict)
 	}
 	if float64(amount) != record.InvoiceAmount || amount < 5000 || amount > 200000000 {
-		return nil, fmt.Errorf("%w: checkout requires a whole-rupiah amount between IDR 5,000 and IDR 200,000,000", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: checkout butuh nominal rupiah bulat antara Rp5.000 dan Rp200.000.000", utils.ErrBadRequest)
 	}
 	var activeSessions int
 	if err := tx.GetContext(ctx, &activeSessions, `SELECT count(*) FROM checkout_sessions
@@ -189,13 +189,13 @@ func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, busi
 		return nil, fmt.Errorf("check active checkout: %w", err)
 	}
 	if activeSessions > 0 {
-		return nil, fmt.Errorf("%w: invoice already has an active checkout", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: invoice ini sudah punya checkout yang aktif", utils.ErrConflict)
 	}
 	if err := tx.GetContext(ctx, &activeSessions, `SELECT count(*) FROM autopay_charges WHERE invoice_id=$1 AND status IN ('creating','pending','review_required')`, invoiceID); err != nil {
 		return nil, err
 	}
 	if activeSessions > 0 {
-		return nil, fmt.Errorf("%w: automatic payment is in progress or awaiting reconciliation", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: pembayaran otomatis sedang diproses atau menunggu pencocokan", utils.ErrConflict)
 	}
 	// Every flow closes its pending payment when it ends. One still pending
 	// here has no open checkout or charge and must be reconciled first: a new
@@ -204,7 +204,7 @@ func (s *CheckoutService) CreateLink(ctx context.Context, invoiceID string, busi
 		return nil, fmt.Errorf("check pending payment: %w", err)
 	}
 	if activeSessions > 0 {
-		return nil, fmt.Errorf("%w: a previous payment for this invoice is still pending reconciliation", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: pembayaran sebelumnya untuk invoice ini masih dicocokkan", utils.ErrConflict)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE checkout_sessions SET status = 'expired',
  updated_at = (NOW() AT TIME ZONE 'UTC')
@@ -307,7 +307,7 @@ func (s *CheckoutService) Start(ctx context.Context, token string, request model
 		return nil, err
 	}
 	if record.InvoiceStatus != "pending" || !record.ExpiresAt.After(time.Now()) {
-		return nil, fmt.Errorf("%w: checkout is no longer available", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: checkout sudah tidak tersedia", utils.ErrConflict)
 	}
 	gateway, err := s.gatewayForBusiness(ctx, record.BusinessID)
 	if err != nil {
@@ -318,11 +318,11 @@ func (s *CheckoutService) Start(ctx context.Context, token string, request model
 		providerName = "xendit"
 	}
 	if gateway != nil && gateway.Config.Provider != providerName {
-		return nil, fmt.Errorf("%w: the business payment gateway changed after this checkout link was created; create a new link", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: payment gateway bisnis berubah setelah tautan checkout ini dibuat; buat tautan baru", utils.ErrConflict)
 	}
 	if providerName == "midtrans" && record.CheckoutMode == "CORE" {
 		if gateway == nil || (record.Status != "created" && record.Status != "active") {
-			return nil, fmt.Errorf("%w: card checkout is being verified or unavailable", utils.ErrConflict)
+			return nil, fmt.Errorf("%w: pembayaran kartu sedang diverifikasi atau tidak tersedia", utils.ErrConflict)
 		}
 		if record.Status == "created" {
 			if err := validateCheckoutContact(request.Name, request.Email, request.Mobile); err != nil {
@@ -333,11 +333,11 @@ func (s *CheckoutService) Start(ctx context.Context, token string, request model
 	}
 	if record.Status == "active" && record.ProviderSessionID != nil {
 		if record.PaymentLinkURL != nil && *record.PaymentLinkURL != "" {
-			return nil, fmt.Errorf("%w: existing hosted session must finish or expire before using components", utils.ErrConflict)
+			return nil, fmt.Errorf("%w: sesi pembayaran sebelumnya harus selesai atau kedaluwarsa dulu", utils.ErrConflict)
 		}
 		if providerName == "midtrans" {
 			if gateway == nil {
-				return nil, fmt.Errorf("%w: Midtrans account configuration is unavailable", utils.ErrConflict)
+				return nil, fmt.Errorf("%w: konfigurasi akun Midtrans tidak tersedia", utils.ErrConflict)
 			}
 			return midtransCheckoutResponse(*record.ProviderSessionID, gateway.Config.MidtransClientKey, gateway.Config.Environment, record.ExpiresAt), nil
 		}
@@ -352,7 +352,7 @@ func (s *CheckoutService) Start(ctx context.Context, token string, request model
 		return componentsCheckoutResponse(session, record.ExpiresAt)
 	}
 	if record.InvoiceStatus != "pending" || record.Status != "created" || time.Now().UTC().After(record.ExpiresAt) {
-		return nil, fmt.Errorf("%w: checkout is no longer available", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: checkout sudah tidak tersedia", utils.ErrConflict)
 	}
 	name := strings.TrimSpace(request.Name)
 	if name == "" {
@@ -368,14 +368,14 @@ func (s *CheckoutService) Start(ctx context.Context, token string, request model
 		parent, err := url.Parse(request.ParentOrigin)
 		if err != nil || parent.Host == "" || parent.String() != parent.Scheme+"://"+parent.Host ||
 			(parent.Scheme != "https" && !(parent.Scheme == "http" && (parent.Hostname() == "localhost" || parent.Hostname() == "127.0.0.1"))) {
-			return nil, fmt.Errorf("%w: invalid parent origin", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: alamat situs tidak valid", utils.ErrBadRequest)
 		}
 		returnURL += "?parent_origin=" + url.QueryEscape(request.ParentOrigin)
 	}
 	if claimed, err := s.repo.Claim(ctx, record.ID, email, mobile); err != nil {
 		return nil, err
 	} else if !claimed {
-		return nil, fmt.Errorf("%w: checkout is already being processed", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: checkout sedang diproses", utils.ErrConflict)
 	}
 	amount := int64(record.InvoiceAmount)
 	var sessionID string
@@ -467,7 +467,7 @@ func splitCustomerName(name string) (string, string) {
 func componentsCheckoutResponse(session *provider.XenditSessionResponse, expiresAt time.Time) (*models.StartCheckoutResponse, error) {
 	if session == nil || session.Mode != "COMPONENTS" || session.Status != "ACTIVE" ||
 		session.PaymentSessionID == "" || strings.TrimSpace(session.ComponentsSDKKey) == "" || !session.ExpiresAt.After(time.Now()) || !expiresAt.After(time.Now()) {
-		return nil, fmt.Errorf("%w: components checkout is no longer available", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: formulir pembayaran sudah tidak tersedia", utils.ErrConflict)
 	}
 	if session.ExpiresAt.Before(expiresAt) {
 		expiresAt = session.ExpiresAt
@@ -478,18 +478,18 @@ func componentsCheckoutResponse(session *provider.XenditSessionResponse, expires
 
 func validateCheckoutContact(name, email, mobile string) error {
 	if name == "" || len(name) > 100 {
-		return fmt.Errorf("%w: customer name is required and must be at most 100 characters", utils.ErrBadRequest)
+		return fmt.Errorf("%w: nama pelanggan wajib diisi, maksimal 100 karakter", utils.ErrBadRequest)
 	}
 	address, err := mail.ParseAddress(email)
 	if err != nil || address.Address != email || len(email) > 254 {
-		return fmt.Errorf("%w: valid customer email is required", utils.ErrBadRequest)
+		return fmt.Errorf("%w: email pelanggan yang valid wajib diisi", utils.ErrBadRequest)
 	}
 	if len(mobile) < 9 || len(mobile) > 16 || mobile[0] != '+' {
-		return fmt.Errorf("%w: mobile number must use E.164 format", utils.ErrBadRequest)
+		return fmt.Errorf("%w: nomor HP harus berformat internasional, misalnya +6281234567890", utils.ErrBadRequest)
 	}
 	for _, char := range mobile[1:] {
 		if char < '0' || char > '9' {
-			return fmt.Errorf("%w: mobile number must use E.164 format", utils.ErrBadRequest)
+			return fmt.Errorf("%w: nomor HP harus berformat internasional, misalnya +6281234567890", utils.ErrBadRequest)
 		}
 	}
 	return nil
@@ -691,7 +691,7 @@ func (s *CheckoutService) applyMidtransNotification(ctx context.Context, gateway
 	}
 	if successful {
 		if checkout.InvoiceStatus != "pending" && checkout.InvoiceStatus != "paid" {
-			return false, fmt.Errorf("%w: invoice cannot accept payment", utils.ErrConflict)
+			return false, fmt.Errorf("%w: invoice ini tidak bisa dibayar", utils.ErrConflict)
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE invoices SET status='paid',paid_at=COALESCE(paid_at,(NOW() AT TIME ZONE 'UTC')) WHERE id=$1 AND status IN ('pending','paid')`, checkout.InvoiceID); err != nil {
 			return false, err
@@ -819,7 +819,7 @@ func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, ev
 
 	if event.Event == "payment_session.completed" {
 		if checkout.Status != "active" && checkout.Status != "expired" {
-			return fmt.Errorf("%w: checkout is not active", utils.ErrConflict)
+			return fmt.Errorf("%w: checkout tidak aktif", utils.ErrConflict)
 		}
 		result, err := tx.ExecContext(ctx, `UPDATE invoices SET status = 'paid', paid_at = COALESCE(paid_at, (NOW() AT TIME ZONE 'UTC'))
  WHERE id = $1 AND status IN ('pending', 'paid')`, checkout.InvoiceID)
@@ -828,7 +828,7 @@ func (s *CheckoutService) applySessionEvent(ctx context.Context, tx *sqlx.Tx, ev
 		}
 		rows, _ := result.RowsAffected()
 		if rows != 1 {
-			return fmt.Errorf("%w: invoice cannot accept payment", utils.ErrConflict)
+			return fmt.Errorf("%w: invoice ini tidak bisa dibayar", utils.ErrConflict)
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE payments SET provider_transaction_id = $2,
  status = 'success', paid_at = (NOW() AT TIME ZONE 'UTC') WHERE id = $1`, *checkout.PaymentID, event.Data.PaymentID)

@@ -17,7 +17,7 @@ func RequireRoles(roles ...models.Role) echo.MiddlewareFunc {
 		return func(c echo.Context) error {
 			role := models.Role(GetRole(c))
 			if _, ok := allowed[role]; !ok {
-				return utils.Forbidden(c, "you do not have permission to access this resource")
+				return utils.Forbidden(c, "Anda tidak punya akses untuk tindakan ini.")
 			}
 			return next(c)
 		}
@@ -27,7 +27,7 @@ func RequireRoles(roles ...models.Role) echo.MiddlewareFunc {
 func RequireTenantUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		if !models.IsTenantRole(GetRole(c)) || GetBusinessID(c) == "" {
-			return utils.Forbidden(c, "this resource is only available to business users")
+			return utils.Forbidden(c, "Halaman ini hanya untuk pengguna bisnis.")
 		}
 		return next(c)
 	}

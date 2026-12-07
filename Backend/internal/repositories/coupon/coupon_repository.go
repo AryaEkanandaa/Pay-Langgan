@@ -149,7 +149,7 @@ func (r *CouponRepository) CreateThen(coupon *models.Coupon, then func(q audit.E
 			Scan(&coupon.ID, &coupon.CreatedAt)
 		if err != nil {
 			if isPGUniqueViolation(err) {
-				return "", fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
+				return "", fmt.Errorf("%w: kode kupon sudah dipakai", ErrDuplicate)
 			}
 			return "", fmt.Errorf("create coupon: %w", err)
 		}
@@ -169,7 +169,7 @@ func (r *CouponRepository) Update(coupon *models.Coupon, entries ...models.Audit
 		_, err := q.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.Duration, coupon.DurationCycles, coupon.ID, coupon.BusinessID)
 		if err != nil {
 			if isPGUniqueViolation(err) {
-				return "", fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
+				return "", fmt.Errorf("%w: kode kupon sudah dipakai", ErrDuplicate)
 			}
 			return "", fmt.Errorf("update coupon: %w", err)
 		}
@@ -194,7 +194,7 @@ func (r *CouponRepository) UpdateTx(tx *sqlx.Tx, coupon *models.Coupon) error {
 	_, err := tx.Exec(query, coupon.Code, coupon.DiscountType, coupon.DiscountValue, coupon.MaxUsage, coupon.ExpiresAt, coupon.Duration, coupon.DurationCycles, coupon.ID, coupon.BusinessID)
 	if err != nil {
 		if isPGUniqueViolation(err) {
-			return fmt.Errorf("%w: coupon code already exists", ErrDuplicate)
+			return fmt.Errorf("%w: kode kupon sudah dipakai", ErrDuplicate)
 		}
 		return fmt.Errorf("update coupon: %w", err)
 	}

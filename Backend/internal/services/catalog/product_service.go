@@ -45,13 +45,13 @@ func (s *ProductService) GetByID(id string, businessID string) (*models.Product,
 func (s *ProductService) Create(businessID string, req models.CreateProductRequest, actorID string) (*models.Product, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: nama wajib diisi", utils.ErrBadRequest)
 	}
 	if !utils.IsID(req.ServiceID) {
 		return nil, utils.ErrBadRequest
 	}
 	if len(req.Name) > 100 || !validProductStatus(req.Status) {
-		return nil, fmt.Errorf("%w: invalid product data", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: data produk tidak valid", utils.ErrBadRequest)
 	}
 
 	service, err := s.serviceRepo.FindByIDAndBusinessID(req.ServiceID, businessID)
@@ -95,14 +95,14 @@ func (s *ProductService) Update(id string, businessID string, req models.UpdateP
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
 		if req.Name == "" || len(req.Name) > 100 {
-			return nil, fmt.Errorf("%w: invalid product name", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: nama produk tidak valid", utils.ErrBadRequest)
 		}
 		product.Name = req.Name
 	}
 	product.Description = req.Description
 	if req.Status != "" {
 		if !validProductStatus(req.Status) {
-			return nil, fmt.Errorf("%w: invalid product status", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: status produk tidak valid", utils.ErrBadRequest)
 		}
 		product.Status = req.Status
 	}

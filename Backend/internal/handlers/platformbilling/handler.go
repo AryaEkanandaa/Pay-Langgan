@@ -39,12 +39,13 @@ func (h *Handler) Start(c echo.Context) error {
 		Consent bool `json:"auto_renew_consent"`
 	}
 	if err := c.Bind(&body); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	item, err := h.Service.Start(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), body.Consent)
 	if err != nil {
 		return handleError(c, err)
 	}
+	item.Simulated = h.Service.Simulating()
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return utils.SuccessCreated(c, "Platform checkout created", item)
 }
@@ -54,8 +55,18 @@ func (h *Handler) Resume(c echo.Context) error {
 	if err != nil {
 		return handleError(c, err)
 	}
+	item.Simulated = h.Service.Simulating()
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return utils.Success(c, "Platform checkout resumed", item)
+}
+
+// SimulatePayment finishes the active checkout without a card. It answers 404
+// unless simulation was enabled at startup (mock Xendit outside production).
+func (h *Handler) SimulatePayment(c echo.Context) error {
+	if err := h.Service.SimulatePayment(c.Request().Context(), middlewares.GetBusinessID(c)); err != nil {
+		return handleError(c, err)
+	}
+	return utils.Success(c, "Simulated platform payment completed", nil)
 }
 
 func (h *Handler) Cancel(c echo.Context) error {
@@ -70,7 +81,7 @@ func (h *Handler) ResumeRenewal(c echo.Context) error {
 		Consent bool `json:"auto_renew_consent"`
 	}
 	if err := c.Bind(&body); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	item, err := h.Service.ResumeRenewal(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), body.Consent)
 	if err != nil {
@@ -98,9 +109,9 @@ func handleError(c echo.Context, err error) error {
 	case errors.Is(err, utils.ErrBadRequest):
 		return utils.BadRequest(c, err.Error())
 	case errors.Is(err, utils.ErrUnauthorized):
-		return utils.Unauthorized(c, "invalid credentials")
+		return utils.Unauthorized(c, "Token webhook tidak valid.")
 	case errors.Is(err, utils.ErrNotFound):
-		return utils.NotFound(c, "platform payment not found")
+		return utils.NotFound(c, "Pembayaran tidak ditemukan.")
 	case errors.Is(err, utils.ErrConflict):
 		return utils.Conflict(c, err.Error())
 	default:

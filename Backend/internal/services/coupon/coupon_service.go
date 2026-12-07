@@ -159,7 +159,7 @@ func (s *CouponService) Update(id string, businessID string, req models.UpdateCo
 	c.DiscountType, c.DiscountValue, c.MaxUsage, c.ExpiresAt = next.DiscountType, next.DiscountValue, next.MaxUsage, next.ExpiresAt
 	c.Duration, c.DurationCycles = next.Duration, next.DurationCycles
 	if len(c.Code) > 50 || (c.MaxUsage != nil && *c.MaxUsage < c.UsedCount) {
-		return nil, fmt.Errorf("%w: invalid coupon limits", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: batas pemakaian kupon tidak valid", utils.ErrBadRequest)
 	}
 
 	err = s.couponRepo.Update(c, audit.Entry(businessID, actorID, "update_coupon", "coupon", c.ID, models.JSONMap{"code": before}, models.JSONMap{"code": c.Code}))
@@ -259,7 +259,7 @@ func validateCode(code string) error {
 		return utils.ErrBadRequest
 	}
 	if len(code) > 50 {
-		return fmt.Errorf("%w: code must be at most 50 characters", utils.ErrBadRequest)
+		return fmt.Errorf("%w: kode kupon maksimal 50 karakter", utils.ErrBadRequest)
 	}
 	return nil
 }

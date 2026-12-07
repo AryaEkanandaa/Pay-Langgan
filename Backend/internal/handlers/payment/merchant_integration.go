@@ -30,7 +30,7 @@ func (h *MerchantIntegrationHandler) CreateKey(c echo.Context) error {
 		Name string `json:"name"`
 	}
 	if err := c.Bind(&body); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	key, err := h.service.CreateKey(c.Request().Context(), middlewares.GetBusinessID(c), body.Name)
 	if err != nil {
@@ -51,14 +51,14 @@ func (h *MerchantIntegrationHandler) ListKeys(c echo.Context) error {
 func (h *MerchantIntegrationHandler) RevokeKey(c echo.Context) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid key id")
+		return utils.BadRequest(c, "ID kunci tidak valid.")
 	}
 	revoked, err := h.service.RevokeKey(c.Request().Context(), middlewares.GetBusinessID(c), id)
 	if err != nil {
 		return merchantError(c, err)
 	}
 	if !revoked {
-		return utils.NotFound(c, "integration key not found")
+		return utils.NotFound(c, "Kunci integrasi tidak ditemukan.")
 	}
 	return utils.Success(c, "Integration key revoked", map[string]bool{"revoked": true})
 }
@@ -80,7 +80,7 @@ func (h *MerchantIntegrationHandler) CreateOrder(c echo.Context) error {
 	var request paymentservice.MerchantOrderRequest
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 8<<10)
 	if err := c.Bind(&request); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	order, err := h.service.CreateOrder(c.Request().Context(), businessID, request)
 	if err != nil {
@@ -106,7 +106,7 @@ func (h *MerchantIntegrationHandler) CreateEmbedSite(c echo.Context) error {
 	var body paymentservice.CreateEmbedSiteRequest
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 8<<10)
 	if err := c.Bind(&body); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	site, err := h.service.CreateEmbedSite(c.Request().Context(), middlewares.GetBusinessID(c), body)
 	if err != nil {
@@ -127,14 +127,14 @@ func (h *MerchantIntegrationHandler) ListEmbedSites(c echo.Context) error {
 func (h *MerchantIntegrationHandler) RevokeEmbedSite(c echo.Context) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid website id")
+		return utils.BadRequest(c, "ID website tidak valid.")
 	}
 	revoked, err := h.service.RevokeEmbedSite(c.Request().Context(), middlewares.GetBusinessID(c), id)
 	if err != nil {
 		return merchantError(c, err)
 	}
 	if !revoked {
-		return utils.NotFound(c, "website not found")
+		return utils.NotFound(c, "Website tidak ditemukan.")
 	}
 	return utils.Success(c, "Embed website revoked", map[string]bool{"revoked": true})
 }
@@ -142,18 +142,18 @@ func (h *MerchantIntegrationHandler) RevokeEmbedSite(c echo.Context) error {
 func (h *MerchantIntegrationHandler) UpdateEmbedSite(c echo.Context) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid website id")
+		return utils.BadRequest(c, "ID website tidak valid.")
 	}
 	var body struct {
 		Origin string `json:"origin"`
 	}
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 8<<10)
 	if err := c.Bind(&body); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	site, err := h.service.UpdateEmbedSiteOrigin(c.Request().Context(), middlewares.GetBusinessID(c), id, body.Origin)
 	if errors.Is(err, utils.ErrNotFound) {
-		return utils.NotFound(c, "website not found")
+		return utils.NotFound(c, "Website tidak ditemukan.")
 	}
 	if err != nil {
 		return merchantError(c, err)
@@ -244,7 +244,7 @@ func (h *MerchantIntegrationHandler) CreateEmbedOrder(c echo.Context) error {
 	var body paymentservice.EmbedOrderRequest
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 8<<10)
 	if err := c.Bind(&body); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	order, err := h.service.CreateEmbedOrder(c.Request().Context(), c.Param("site"), c.Request().Header.Get("Origin"), body)
 	if err != nil {
@@ -291,7 +291,7 @@ func merchantError(c echo.Context, err error) error {
 	case errors.Is(err, utils.ErrBadRequest):
 		return utils.BadRequest(c, err.Error())
 	case errors.Is(err, utils.ErrNotFound):
-		return utils.NotFound(c, "order or plan not found")
+		return utils.NotFound(c, "Pesanan atau plan tidak ditemukan.")
 	case errors.Is(err, utils.ErrConflict):
 		return utils.Conflict(c, err.Error())
 	default:

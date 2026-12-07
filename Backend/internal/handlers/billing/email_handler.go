@@ -57,7 +57,7 @@ func (h *EmailHandler) AppearancePreview(c echo.Context) error {
 func (h *EmailHandler) Status(c echo.Context) error {
 	id, e := utils.ParseID(c.Param("id"))
 	if e != nil {
-		return utils.BadRequest(c, "invalid invoice id")
+		return utils.BadRequest(c, "ID invoice tidak valid.")
 	}
 	result, e := h.Invoice.EmailStatus(c.Request().Context(), id, middlewares.GetBusinessID(c))
 	if e != nil {
@@ -68,11 +68,11 @@ func (h *EmailHandler) Status(c echo.Context) error {
 }
 func (h *EmailHandler) Queue(c echo.Context) error {
 	if h.Config.EmailDeliveryMode == "disabled" {
-		return utils.BadRequest(c, "Invoice email delivery is disabled")
+		return utils.BadRequest(c, "Pengiriman email invoice belum aktif.")
 	}
 	id, e := utils.ParseID(c.Param("id"))
 	if e != nil {
-		return utils.BadRequest(c, "invalid invoice id")
+		return utils.BadRequest(c, "ID invoice tidak valid.")
 	}
 	result, e := h.Invoice.QueueEmail(c.Request().Context(), id, middlewares.GetBusinessID(c), middlewares.GetUserID(c))
 	if e != nil {
@@ -93,7 +93,7 @@ func rendererUnavailable(c echo.Context) error {
 
 func emailError(c echo.Context, e error) error {
 	if errors.Is(e, utils.ErrNotFound) {
-		return utils.NotFound(c, "invoice not found")
+		return utils.NotFound(c, "Invoice tidak ditemukan.")
 	}
 	if errors.Is(e, svc.ErrInvoiceNotPending) {
 		return utils.Conflict(c, "Invoice sudah lunas atau dibatalkan, jadi email tagihan tidak dikirim.")
@@ -115,7 +115,7 @@ func (h *EmailHandler) Preview(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	id, e := utils.ParseID(c.Param("id"))
 	if e != nil {
-		return utils.BadRequest(c, "invalid invoice id")
+		return utils.BadRequest(c, "ID invoice tidak valid.")
 	}
 	biz := middlewares.GetBusinessID(c)
 	inv, e := h.Invoice.GetDetail(id, biz)
@@ -145,7 +145,7 @@ func (h *EmailHandler) Preview(c echo.Context) error {
 func (h *EmailHandler) Public(c echo.Context) error {
 	id, biz, raw, e := h.Invoice.PublicEmailInvoice(c.Request().Context(), c.Param("token"))
 	if e != nil {
-		return utils.NotFound(c, "invoice link unavailable")
+		return utils.NotFound(c, "Tautan invoice tidak tersedia.")
 	}
 	inv, e := h.Invoice.GetDetail(id, biz)
 	if e != nil {
@@ -188,7 +188,7 @@ func (h *EmailHandler) Download(c echo.Context) error {
 	c.Response().Header().Set("Referrer-Policy", "no-referrer")
 	id, biz, raw, err := h.Invoice.PublicEmailInvoice(c.Request().Context(), c.Param("token"))
 	if err != nil {
-		return utils.NotFound(c, "invoice link unavailable")
+		return utils.NotFound(c, "Tautan invoice tidak tersedia.")
 	}
 	inv, err := h.Invoice.GetDetail(id, biz)
 	if err != nil {
@@ -216,7 +216,7 @@ func (h *EmailHandler) Download(c echo.Context) error {
 func (h *EmailHandler) Pay(c echo.Context) error {
 	id, biz, _, e := h.Invoice.PublicEmailInvoice(c.Request().Context(), c.Param("token"))
 	if e != nil {
-		return utils.NotFound(c, "invoice link unavailable")
+		return utils.NotFound(c, "Tautan invoice tidak tersedia.")
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	inv, e := h.Invoice.GetDetail(id, biz)

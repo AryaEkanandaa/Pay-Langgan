@@ -36,7 +36,7 @@ func (h *BusinessGatewayHandler) Save(c echo.Context) error {
 	var body paymentservice.BusinessGatewayInput
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 16<<10)
 	if err := c.Bind(&body); err != nil {
-		return utils.BadRequest(c, "invalid payment gateway configuration")
+		return utils.BadRequest(c, "Pengaturan payment gateway tidak valid.")
 	}
 	item, err := h.service.Save(c.Request().Context(), middlewares.GetBusinessID(c), body, middlewares.GetUserID(c))
 	if err != nil {
@@ -59,7 +59,7 @@ func businessGatewayError(c echo.Context, err error) error {
 	case errors.Is(err, utils.ErrConflict):
 		return utils.Conflict(c, err.Error())
 	case errors.Is(err, utils.ErrNotFound):
-		return utils.NotFound(c, "payment gateway configuration not found")
+		return utils.NotFound(c, "Pengaturan payment gateway tidak ditemukan.")
 	default:
 		slog.Error("business payment gateway request failed", "error", err)
 		return utils.InternalError(c, "payment gateway configuration request failed")

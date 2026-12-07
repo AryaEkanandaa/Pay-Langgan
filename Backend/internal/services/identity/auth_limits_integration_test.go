@@ -212,7 +212,7 @@ func TestSignupAndStaffDuplicatesPostgres(t *testing.T) {
 	}
 	var body struct{ Message string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if rec.Code != http.StatusConflict || body.Message != service.EmailTakenMessage {
+	if rec.Code != http.StatusConflict || body.Message != service.StaffEmailTakenMessage {
 		t.Fatalf("staff duplicate response: %d %s", rec.Code, rec.Body.String())
 	}
 }

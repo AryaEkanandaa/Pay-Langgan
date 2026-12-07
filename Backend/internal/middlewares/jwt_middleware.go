@@ -18,17 +18,17 @@ func JWTAuth(secret string, skipper Skipper) echo.MiddlewareFunc {
 
 			authHeader := c.Request().Header.Get("Authorization")
 			if authHeader == "" {
-				return utils.Unauthorized(c, "missing authorization header")
+				return utils.Unauthorized(c, "Silakan masuk terlebih dahulu.")
 			}
 
 			parts := strings.SplitN(authHeader, " ", 2)
 			if len(parts) != 2 || parts[0] != "Bearer" {
-				return utils.Unauthorized(c, "invalid authorization header format")
+				return utils.Unauthorized(c, "Sesi tidak valid. Silakan masuk kembali.")
 			}
 
 			claims, err := utils.ParseToken(secret, parts[1])
 			if err != nil {
-				return utils.Unauthorized(c, "invalid or expired token")
+				return utils.Unauthorized(c, "Sesi telah berakhir. Silakan masuk kembali.")
 			}
 
 			c.Set("user_id", claims.UserID)

@@ -16,12 +16,12 @@ func (h *SubscriptionHandler) Cancel(c echo.Context) error {
 	userID := middlewares.GetUserID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 
 	var req models.CancelSubscriptionRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	// Sales only ask for a cancellation; an admin approves it.
@@ -29,7 +29,7 @@ func (h *SubscriptionHandler) Cancel(c echo.Context) error {
 		detail, err := h.subscriptionService.RequestCancel(id, businessID, req.Reason, userID)
 		switch {
 		case errors.Is(err, utils.ErrNotFound):
-			return utils.NotFound(c, "subscription not found")
+			return utils.NotFound(c, "Langganan tidak ditemukan.")
 		case errors.Is(err, subscription.ErrCancelPending):
 			return utils.Conflict(c, err.Error())
 		case err != nil:
@@ -41,7 +41,7 @@ func (h *SubscriptionHandler) Cancel(c echo.Context) error {
 	detail, err := h.subscriptionService.Cancel(id, businessID, userID, req.Reason)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "subscription not found")
+			return utils.NotFound(c, "Langganan tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrConflict) {
 			return utils.Conflict(c, err.Error())
@@ -57,18 +57,18 @@ func (h *SubscriptionHandler) Pause(c echo.Context) error {
 	userID := middlewares.GetUserID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 
 	var req models.PauseSubscriptionRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	detail, err := h.subscriptionService.Pause(id, businessID, userID, req.Reason)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "subscription not found")
+			return utils.NotFound(c, "Langganan tidak ditemukan.")
 		}
 		return utils.BadRequest(c, err.Error())
 	}
@@ -81,13 +81,13 @@ func (h *SubscriptionHandler) Resume(c echo.Context) error {
 	userID := middlewares.GetUserID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 
 	detail, err := h.subscriptionService.Resume(id, businessID, userID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "subscription not found")
+			return utils.NotFound(c, "Langganan tidak ditemukan.")
 		}
 		return utils.BadRequest(c, err.Error())
 	}

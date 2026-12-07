@@ -18,7 +18,7 @@ import (
 
 // ErrInvoiceNotPending is returned when an invoice email is requested for an
 // invoice that is already paid or cancelled.
-var ErrInvoiceNotPending = errors.New("invoice is not pending")
+var ErrInvoiceNotPending = errors.New("invoice tidak sedang menunggu pembayaran")
 
 func ValidateInvoiceEmailConfig(cfg *config.Config) error {
 	if err := validateEmailRendererURL(cfg.EmailRendererURL); err != nil {

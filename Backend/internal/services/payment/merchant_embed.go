@@ -41,7 +41,7 @@ func normalizeEmbedOrigin(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.Contains(raw, "*") ||
 		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"))) {
-		return "", fmt.Errorf("%w: website origin must be HTTPS (HTTP localhost is allowed for development), without a path", utils.ErrBadRequest)
+		return "", fmt.Errorf("%w: alamat website harus HTTPS (HTTP localhost boleh untuk pengembangan), tanpa path", utils.ErrBadRequest)
 	}
 	return strings.ToLower(u.Scheme + "://" + u.Host), nil
 }

@@ -30,7 +30,7 @@ func (h *CheckoutHandler) History(c echo.Context) error {
 func (h *CheckoutHandler) Methods(c echo.Context) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid customer id")
+		return utils.BadRequest(c, "ID pelanggan tidak valid.")
 	}
 	items, err := h.service.PaymentMethods(c.Request().Context(), middlewares.GetBusinessID(c), id)
 	if err != nil {
@@ -42,7 +42,7 @@ func (h *CheckoutHandler) Methods(c echo.Context) error {
 func (h *CheckoutHandler) GetAutopay(c echo.Context) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 	settings, err := h.service.AutopaySettings(c.Request().Context(), id, middlewares.GetBusinessID(c))
 	if err != nil {
@@ -54,11 +54,11 @@ func (h *CheckoutHandler) GetAutopay(c echo.Context) error {
 func (h *CheckoutHandler) SetAutopay(c echo.Context) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 	var request service.AutopayRequest
 	if err := c.Bind(&request); err != nil {
-		return utils.BadRequest(c, "invalid autopay request")
+		return utils.BadRequest(c, "Permintaan autopay tidak valid.")
 	}
 	settings, err := h.service.SetAutopay(c.Request().Context(), id, middlewares.GetBusinessID(c), middlewares.GetUserID(c), request)
 	if err != nil {

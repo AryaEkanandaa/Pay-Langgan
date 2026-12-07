@@ -57,7 +57,7 @@ func (s *PlanService) CreatePending(businessID string, req models.CreatePlanRequ
 func (s *PlanService) create(businessID string, req models.CreatePlanRequest, pending bool, actorID string) (*models.Plan, *models.PricingApproval, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: nama wajib diisi", utils.ErrBadRequest)
 	}
 	if !utils.IsID(req.ProductID) {
 		return nil, nil, utils.ErrBadRequest
@@ -66,13 +66,13 @@ func (s *PlanService) create(businessID string, req models.CreatePlanRequest, pe
 		return nil, nil, utils.ErrPrice
 	}
 	if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
-		return nil, nil, utils.ErrBadRequest
+		return nil, nil, errBillingCycle
 	}
 	if req.TrialDays < 0 {
-		return nil, nil, utils.ErrBadRequest
+		return nil, nil, errTrialDays
 	}
 	if len(req.Name) > 100 {
-		return nil, nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: nama maksimal 100 karakter", utils.ErrBadRequest)
 	}
 
 	product, err := s.productRepo.FindByIDAndBusinessID(req.ProductID, businessID)
@@ -126,7 +126,7 @@ func (s *PlanService) Update(id string, businessID string, req models.UpdatePlan
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
 		if req.Name == "" || len(req.Name) > 100 {
-			return nil, fmt.Errorf("%w: invalid plan name", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: nama plan tidak valid", utils.ErrBadRequest)
 		}
 		plan.Name = req.Name
 	}
@@ -140,13 +140,13 @@ func (s *PlanService) Update(id string, businessID string, req models.UpdatePlan
 	}
 	if req.BillingCycle != "" {
 		if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
-			return nil, utils.ErrBadRequest
+			return nil, errBillingCycle
 		}
 		plan.BillingCycle = req.BillingCycle
 	}
 	if req.TrialDays != nil {
 		if *req.TrialDays < 0 {
-			return nil, utils.ErrBadRequest
+			return nil, errTrialDays
 		}
 		plan.TrialDays = *req.TrialDays
 	}
@@ -192,3 +192,8 @@ func (s *PlanService) SetArchived(id string, businessID string, archived bool, a
 	}
 	return s.planRepo.FindByIDAndBusinessID(id, businessID)
 }
+
+var (
+	errBillingCycle = fmt.Errorf("%w: siklus tagihan harus bulanan atau tahunan", utils.ErrBadRequest)
+	errTrialDays    = fmt.Errorf("%w: masa trial tidak boleh negatif", utils.ErrBadRequest)
+)

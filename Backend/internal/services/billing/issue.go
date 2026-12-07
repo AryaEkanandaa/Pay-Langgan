@@ -119,7 +119,7 @@ func issueInvoice(ctx context.Context, tx *sqlx.Tx, repo *billingrepo.InvoiceRep
   SELECT 1, a.created_at, a.id, 'add_on', a.name, sa.quantity::bigint, (a.price*100)::bigint, a.billing_cycle, ''
   FROM owner o JOIN subscription_add_ons sa ON sa.subscription_id = o.id JOIN add_ons a ON a.id = sa.add_on_id
   UNION ALL
-  SELECT 2, c.created_at, c.id, c.discount_type, 'Coupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, '', sc.id::text
+  SELECT 2, c.created_at, c.id, c.discount_type, 'Kupon ' || c.code, 1::bigint, (c.discount_value*100)::bigint, '', sc.id::text
   FROM owner o JOIN subscription_coupons sc ON sc.subscription_id = o.id
   JOIN coupons c ON c.id = sc.coupon_id AND c.business_id = o.business_id
   WHERE ($3 OR sc.applied_at <= $2)

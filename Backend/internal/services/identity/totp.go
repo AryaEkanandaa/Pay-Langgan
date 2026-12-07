@@ -86,7 +86,7 @@ func (s *AuthService) BeginSuperAdminTOTP(email string) (*TOTPEnrollment, error)
 		return nil, err
 	}
 	if user == nil || user.Role != string(models.RoleSuperAdmin) || user.DeactivatedAt != nil {
-		return nil, fmt.Errorf("%w: no active Super Admin with this email", utils.ErrNotFound)
+		return nil, fmt.Errorf("%w: tidak ada super admin aktif dengan email ini", utils.ErrNotFound)
 	}
 	if s.vault == nil {
 		return nil, fmt.Errorf("TOTP needs PAYMENT_CREDENTIAL_ENCRYPTION_KEY: %w", secretvault.ErrUnavailable)

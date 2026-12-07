@@ -59,22 +59,22 @@ func (s *AddOnService) CreatePending(businessID string, req models.CreateAddOnRe
 func (s *AddOnService) create(businessID string, req models.CreateAddOnRequest, pending bool, actorID string) (*models.AddOn, *models.PricingApproval, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: nama wajib diisi", utils.ErrBadRequest)
 	}
 	if !utils.WholeRupiah(req.Price) {
 		return nil, nil, utils.ErrPrice
 	}
 	if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
-		return nil, nil, utils.ErrBadRequest
+		return nil, nil, errBillingCycle
 	}
 	if len(req.Name) > 100 {
-		return nil, nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: nama maksimal 100 karakter", utils.ErrBadRequest)
 	}
 	if req.Attachment == "" {
 		req.Attachment = models.AttachmentOptional
 	}
 	if !models.IsAttachment(req.Attachment) {
-		return nil, nil, fmt.Errorf("%w: invalid attachment", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: lampiran tidak valid", utils.ErrBadRequest)
 	}
 
 	// The add-on belongs to a service. A product, when given, decides the
@@ -93,13 +93,13 @@ func (s *AddOnService) create(businessID string, req models.CreateAddOnRequest, 
 			return nil, nil, utils.ErrNotFound
 		}
 		if serviceID != "" && serviceID != product.ServiceID {
-			return nil, nil, fmt.Errorf("%w: product belongs to another service", utils.ErrBadRequest)
+			return nil, nil, fmt.Errorf("%w: produk ini milik layanan lain", utils.ErrBadRequest)
 		}
 		serviceID = product.ServiceID
 		attachments = append(attachments, models.AddOnAttachment{ProductID: product.ID, Attachment: req.Attachment})
 	}
 	if !utils.IsID(serviceID) {
-		return nil, nil, fmt.Errorf("%w: service_id is required", utils.ErrBadRequest)
+		return nil, nil, fmt.Errorf("%w: layanan wajib dipilih", utils.ErrBadRequest)
 	}
 	service, err := s.serviceRepo.FindByIDAndBusinessID(serviceID, businessID)
 	if err != nil {
@@ -155,7 +155,7 @@ func (s *AddOnService) Update(id string, businessID string, req models.UpdateAdd
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
 		if req.Name == "" || len(req.Name) > 100 {
-			return nil, fmt.Errorf("%w: invalid add-on name", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: nama add-on tidak valid", utils.ErrBadRequest)
 		}
 		addOn.Name = req.Name
 	}
@@ -169,7 +169,7 @@ func (s *AddOnService) Update(id string, businessID string, req models.UpdateAdd
 	}
 	if req.BillingCycle != "" {
 		if req.BillingCycle != "monthly" && req.BillingCycle != "yearly" {
-			return nil, utils.ErrBadRequest
+			return nil, errBillingCycle
 		}
 		addOn.BillingCycle = req.BillingCycle
 	}
@@ -219,14 +219,14 @@ func (s *AddOnService) SetArchived(id string, businessID string, archived bool, 
 // Attach attaches an add-on to a product of the same service, or changes how it is attached.
 func (s *AddOnService) Attach(productID, addOnID, businessID, attachment, actorID string) (*models.AddOn, error) {
 	if !models.IsAttachment(attachment) {
-		return nil, fmt.Errorf("%w: invalid attachment", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: lampiran tidak valid", utils.ErrBadRequest)
 	}
 	addOn, product, err := s.pair(productID, addOnID, businessID)
 	if err != nil {
 		return nil, err
 	}
 	if addOn.ServiceID != product.ServiceID {
-		return nil, fmt.Errorf("%w: add-on and product belong to different services", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: add-on dan produk berasal dari layanan yang berbeda", utils.ErrBadRequest)
 	}
 	entry := audit.Entry(businessID, actorID, "attach_add_on", "product", product.ID, nil, models.JSONMap{"name": product.Name, "add_on": addOn.Name, "attachment": attachment})
 	if err = s.addOnRepo.Attach(product.ID, addOn.ID, attachment, entry); err != nil {

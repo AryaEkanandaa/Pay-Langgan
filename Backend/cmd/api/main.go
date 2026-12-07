@@ -121,6 +121,12 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 	if err != nil {
 		return nil, fmt.Errorf("configure platform billing: %w", err)
 	}
+	if cfg.XenditMock && cfg.AppEnv != "production" {
+		// The mock card form cannot load, so local checkouts are finished
+		// with POST /platform/subscription/checkout/simulate instead.
+		platformService.EnableSimulation()
+		log.Printf("XENDIT_MOCK is on: platform checkouts can be paid with the simulate endpoint")
+	}
 
 	businessHandler := identityhttp.NewBusinessHandler(businessService)
 	userHandler := identityhttp.NewUserHandler(userService)

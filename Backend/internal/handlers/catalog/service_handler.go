@@ -37,13 +37,13 @@ func (h *ServiceHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid service id")
+		return utils.BadRequest(c, "ID layanan tidak valid.")
 	}
 
 	service, err := h.serviceService.GetByID(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "service not found")
+			return utils.NotFound(c, "Layanan tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve service")
 	}
@@ -56,7 +56,7 @@ func (h *ServiceHandler) Create(c echo.Context) error {
 
 	var req models.CreateServiceRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	service, err := h.serviceService.Create(businessID, req, middlewares.GetUserID(c))
@@ -74,18 +74,18 @@ func (h *ServiceHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid service id")
+		return utils.BadRequest(c, "ID layanan tidak valid.")
 	}
 
 	var req models.UpdateServiceRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	service, err := h.serviceService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "service not found")
+			return utils.NotFound(c, "Layanan tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -100,13 +100,13 @@ func (h *ServiceHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid service id")
+		return utils.BadRequest(c, "ID layanan tidak valid.")
 	}
 
 	err = h.serviceService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "service not found")
+			return utils.NotFound(c, "Layanan tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")

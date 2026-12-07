@@ -32,7 +32,7 @@ func (h *SubscriptionHandler) List(c echo.Context) error {
 	search := c.QueryParam("search")
 
 	if status != "" && status != "pending" && status != "trial" && status != "active" && status != "paused" && status != "cancelled" {
-		return utils.BadRequest(c, "invalid status filter")
+		return utils.BadRequest(c, "Filter status tidak valid.")
 	}
 
 	subscriptions, total, err := h.subscriptionService.List(businessID, page, limit, status, search)
@@ -49,13 +49,13 @@ func (h *SubscriptionHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 
 	detail, err := h.subscriptionService.GetDetail(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "subscription not found")
+			return utils.NotFound(c, "Langganan tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve subscription")
 	}
@@ -69,7 +69,7 @@ func (h *SubscriptionHandler) Create(c echo.Context) error {
 
 	var req models.CreateSubscriptionRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	detail, err := h.subscriptionService.Create(businessID, userID, req)
@@ -81,10 +81,10 @@ func (h *SubscriptionHandler) Create(c echo.Context) error {
 			return utils.Conflict(c, "Pelanggan ini diarsipkan. Pulihkan pelanggan dulu sebelum membuat langganan baru.")
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
-			return utils.BadRequest(c, "customer_id and plan_id are required")
+			return utils.BadRequest(c, "Pelanggan dan plan wajib dipilih.")
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "customer or plan not found")
+			return utils.NotFound(c, "Pelanggan atau plan tidak ditemukan.")
 		}
 		log.Printf("ERROR create subscription: %v", err)
 		return utils.InternalError(c, "failed to create subscription")
@@ -98,13 +98,13 @@ func (h *SubscriptionHandler) Preview(c echo.Context) error {
 
 	var req models.SubscriptionPreviewRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	result, err := h.subscriptionPricingService.CalculatePreview(businessID, req)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "plan not found")
+			return utils.NotFound(c, "Plan tidak ditemukan.")
 		}
 		return utils.BadRequest(c, err.Error())
 	}

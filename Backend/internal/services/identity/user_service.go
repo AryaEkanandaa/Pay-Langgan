@@ -38,19 +38,19 @@ func (s *UserService) CreateStaff(businessID string, req models.CreateStaffReque
 	req.Role = strings.ToLower(strings.TrimSpace(req.Role))
 
 	if businessID == "" || req.Name == "" || req.Email == "" || req.Password == "" || req.Role == "" {
-		return nil, fmt.Errorf("%w: required fields are missing", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: ada isian wajib yang belum diisi", utils.ErrBadRequest)
 	}
 	if len(req.Name) > 100 || len(req.Email) > 100 {
-		return nil, fmt.Errorf("%w: input exceeds maximum length", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: isian terlalu panjang", utils.ErrBadRequest)
 	}
 	if _, err := mail.ParseAddress(req.Email); err != nil {
-		return nil, fmt.Errorf("%w: invalid email", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: email tidak valid", utils.ErrBadRequest)
 	}
 	if err := ValidateNewPassword(req.Password); err != nil {
 		return nil, err
 	}
 	if !models.IsStaffRole(req.Role) {
-		return nil, fmt.Errorf("%w: only sales and finance staff can be created here", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: di sini hanya bisa menambah anggota sales atau finance", utils.ErrBadRequest)
 	}
 
 	existing, err := s.userRepo.FindByEmail(req.Email)

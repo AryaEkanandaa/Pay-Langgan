@@ -15,21 +15,21 @@ func (h *SubscriptionHandler) ApplyCoupon(c echo.Context) error {
 	userID := middlewares.GetUserID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 
 	var req models.ApplyCouponRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	detail, err := h.subscriptionService.ApplyCoupon(id, businessID, userID, req.CouponCode)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "subscription or coupon not found")
+			return utils.NotFound(c, "Langganan atau kupon tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrConflict) {
-			return utils.Conflict(c, "coupon already applied to this subscription")
+			return utils.Conflict(c, "Kupon ini sudah dipasang di langganan ini.")
 		}
 		return utils.BadRequest(c, err.Error())
 	}
@@ -42,17 +42,17 @@ func (h *SubscriptionHandler) RemoveCoupon(c echo.Context) error {
 	userID := middlewares.GetUserID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid subscription id")
+		return utils.BadRequest(c, "ID langganan tidak valid.")
 	}
 	couponID, err := utils.ParseID(c.Param("coupon_id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid coupon id")
+		return utils.BadRequest(c, "ID kupon tidak valid.")
 	}
 
 	detail, err := h.subscriptionService.RemoveCoupon(id, businessID, userID, couponID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "subscription or coupon not found")
+			return utils.NotFound(c, "Langganan atau kupon tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to remove coupon")
 	}

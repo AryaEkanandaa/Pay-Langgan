@@ -60,14 +60,14 @@ func validateBusinessGateway(input BusinessGatewayInput) (BusinessGatewayInput, 
 	input.Provider = strings.ToLower(strings.TrimSpace(input.Provider))
 	input.Environment = strings.ToLower(strings.TrimSpace(input.Environment))
 	if input.Environment != "sandbox" && input.Environment != "production" {
-		return input, fmt.Errorf("%w: choose sandbox or production mode", utils.ErrBadRequest)
+		return input, fmt.Errorf("%w: pilih mode sandbox atau produksi", utils.ErrBadRequest)
 	}
 	switch input.Provider {
 	case "xendit":
 		input.XenditSecretKey = strings.TrimSpace(input.XenditSecretKey)
 		input.XenditCallbackToken = strings.TrimSpace(input.XenditCallbackToken)
 		if input.XenditSecretKey == "" || input.XenditCallbackToken == "" || len(input.XenditSecretKey) > 512 || len(input.XenditCallbackToken) > 512 {
-			return input, fmt.Errorf("%w: Xendit secret key and callback token are required", utils.ErrBadRequest)
+			return input, fmt.Errorf("%w: Secret key dan callback token Xendit wajib diisi", utils.ErrBadRequest)
 		}
 		input.MidtransMerchantID, input.MidtransClientKey, input.MidtransServerKey = "", "", ""
 	case "midtrans":
@@ -75,18 +75,18 @@ func validateBusinessGateway(input BusinessGatewayInput) (BusinessGatewayInput, 
 		input.MidtransClientKey = strings.TrimSpace(input.MidtransClientKey)
 		input.MidtransServerKey = strings.TrimSpace(input.MidtransServerKey)
 		if input.MidtransMerchantID == "" || input.MidtransClientKey == "" || input.MidtransServerKey == "" || len(input.MidtransMerchantID) > 128 || len(input.MidtransClientKey) > 512 || len(input.MidtransServerKey) > 512 {
-			return input, fmt.Errorf("%w: Midtrans Merchant ID, Client Key, and Server Key are required", utils.ErrBadRequest)
+			return input, fmt.Errorf("%w: Merchant ID, Client Key, dan Server Key Midtrans wajib diisi", utils.ErrBadRequest)
 		}
 		input.XenditSecretKey, input.XenditCallbackToken = "", ""
 	default:
-		return input, fmt.Errorf("%w: choose Xendit or Midtrans", utils.ErrBadRequest)
+		return input, fmt.Errorf("%w: pilih Xendit atau Midtrans", utils.ErrBadRequest)
 	}
 	return input, nil
 }
 
 func (s *BusinessGatewayService) Save(ctx context.Context, businessID string, input BusinessGatewayInput, actorID string) (*BusinessGatewaySummary, error) {
 	if s.db == nil || s.vault == nil {
-		return nil, fmt.Errorf("%w: payment gateway credential encryption is not configured", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: enkripsi kredensial payment gateway belum diatur", utils.ErrConflict)
 	}
 	if businessID == "" {
 		return nil, utils.ErrBadRequest

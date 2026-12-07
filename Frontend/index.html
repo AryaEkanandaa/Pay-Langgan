@@ -5,6 +5,14 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PayLanggan</title>
+    <script>
+      // Apply the saved theme before the first paint so dark mode does not flash light.
+      try {
+        var saved = localStorage.getItem('paylanggan-theme')
+        var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.classList.toggle('dark', dark)
+      } catch (e) {}
+    </script>
     <meta
       name="description"
       content="PayLanggan mengintegrasikan manajemen pelanggan, langganan, penagihan otomatis, pembayaran digital, dan analisis pendapatan dalam satu platform SaaS multi-tenant."

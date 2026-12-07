@@ -63,7 +63,7 @@ func coreCheckoutResponse(record *models.CheckoutRecord, gateway *BusinessGatewa
 
 func (s *CheckoutService) ChargeMidtransCard(ctx context.Context, token string, request models.MidtransCardCheckoutRequest) (*models.MidtransCardCheckoutResponse, error) {
 	if strings.TrimSpace(request.TokenID) == "" || len(request.TokenID) > 255 {
-		return nil, fmt.Errorf("%w: card token is required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: token kartu diperlukan", utils.ErrBadRequest)
 	}
 	if err := validateCheckoutContact(request.Name, request.Email, request.Mobile); err != nil {
 		return nil, err
@@ -73,24 +73,24 @@ func (s *CheckoutService) ChargeMidtransCard(ctx context.Context, token string, 
 		return nil, err
 	}
 	if record.Provider != "midtrans" || record.CheckoutMode != "CORE" || record.InvoiceStatus != "pending" || !record.ExpiresAt.After(time.Now()) {
-		return nil, fmt.Errorf("%w: card checkout is unavailable", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: pembayaran kartu tidak tersedia", utils.ErrConflict)
 	}
 	gateway, err := s.gatewayForBusiness(ctx, record.BusinessID)
 	if err != nil {
 		return nil, err
 	}
 	if gateway == nil || gateway.Config.Provider != "midtrans" {
-		return nil, fmt.Errorf("%w: payment gateway changed; create a new checkout", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: payment gateway berubah; buat checkout baru", utils.ErrConflict)
 	}
 	if record.Status != "created" {
-		return nil, fmt.Errorf("%w: payment has already started; wait for verification", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: pembayaran sudah dimulai; tunggu verifikasinya", utils.ErrConflict)
 	}
 	claimed, err := s.repo.Claim(ctx, record.ID, request.Email, request.Mobile)
 	if err != nil {
 		return nil, err
 	}
 	if !claimed {
-		return nil, fmt.Errorf("%w: payment has already started", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: pembayaran sudah dimulai", utils.ErrConflict)
 	}
 	// Core API supports looking up the immutable order ID after a lost response.
 	// Persist it before making a charge so recovery never submits another charge.

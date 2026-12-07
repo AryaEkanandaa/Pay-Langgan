@@ -41,10 +41,10 @@ func (s *ServiceService) GetByID(id string, businessID string) (*models.Service,
 func (s *ServiceService) Create(businessID string, req models.CreateServiceRequest, actorID string) (*models.Service, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: nama wajib diisi", utils.ErrBadRequest)
 	}
 	if len(req.Name) > 100 {
-		return nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: nama maksimal 100 karakter", utils.ErrBadRequest)
 	}
 
 	service := &models.Service{
@@ -74,10 +74,10 @@ func (s *ServiceService) Update(id string, businessID string, req models.UpdateS
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
 		if req.Name == "" {
-			return nil, fmt.Errorf("%w: name cannot be blank", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: nama tidak boleh kosong", utils.ErrBadRequest)
 		}
 		if len(req.Name) > 100 {
-			return nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: nama maksimal 100 karakter", utils.ErrBadRequest)
 		}
 		service.Name = req.Name
 	}

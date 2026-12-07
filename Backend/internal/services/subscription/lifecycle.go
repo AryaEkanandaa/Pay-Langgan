@@ -29,7 +29,7 @@ func (s *SubscriptionService) Cancel(id string, businessID string, userID string
 	}
 
 	if !models.SubscriptionCancellable(sub.Status) {
-		return nil, fmt.Errorf("cannot cancel subscription with status %s", sub.Status)
+		return nil, fmt.Errorf("langganan berstatus %s tidak bisa dibatalkan", statusLabel(sub.Status))
 	}
 
 	// Unpaid invoices end with the subscription; refused while a payment
@@ -104,7 +104,7 @@ func (s *SubscriptionService) RequestCancel(id string, businessID string, reason
 		return nil, utils.ErrNotFound
 	}
 	if !models.SubscriptionCancellable(sub.Status) {
-		return nil, fmt.Errorf("cannot cancel subscription with status %s", sub.Status)
+		return nil, fmt.Errorf("langganan berstatus %s tidak bisa dibatalkan", statusLabel(sub.Status))
 	}
 	label, err := subscriptionAuditLabel(tx, sub.ID)
 	if err != nil {
@@ -165,7 +165,7 @@ func (s *SubscriptionService) Pause(id string, businessID string, userID string,
 	}
 
 	if sub.Status != "active" {
-		return nil, fmt.Errorf("cannot pause subscription with status %s", sub.Status)
+		return nil, fmt.Errorf("langganan berstatus %s tidak bisa dijeda", statusLabel(sub.Status))
 	}
 
 	sub.Status = "paused"
@@ -219,7 +219,7 @@ func (s *SubscriptionService) Resume(id string, businessID string, userID string
 	}
 
 	if sub.Status != "paused" {
-		return nil, fmt.Errorf("cannot resume subscription with status %s", sub.Status)
+		return nil, fmt.Errorf("langganan berstatus %s tidak bisa dilanjutkan", statusLabel(sub.Status))
 	}
 
 	now := time.Now().UTC()
@@ -257,4 +257,22 @@ func (s *SubscriptionService) Resume(id string, businessID string, userID string
 	}
 
 	return s.buildDetailResponse(sub, businessID)
+}
+
+// statusLabel is the Indonesian word for a subscription status in error messages.
+func statusLabel(status string) string {
+	switch status {
+	case "pending":
+		return "menunggu pembayaran"
+	case "trial":
+		return "trial"
+	case "active":
+		return "aktif"
+	case "paused":
+		return "dijeda"
+	case "cancelled":
+		return "dibatalkan"
+	default:
+		return status
+	}
 }

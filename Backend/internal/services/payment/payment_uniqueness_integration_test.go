@@ -53,7 +53,7 @@ func TestPaymentUniquenessPostgres(t *testing.T) {
 		if err := insert(invoice, "xendit", nil, "pending"); err != nil {
 			t.Fatal(err)
 		}
-		rejected(insert(invoice, "midtrans", nil, "pending"), "already has a pending payment")
+		rejected(insert(invoice, "midtrans", nil, "pending"), "masih punya pembayaran yang sedang diproses")
 		for _, status := range []string{"failed", "expired", "success"} {
 			if err := insert(invoice, "xendit", nil, status); err != nil {
 				t.Fatalf("closed %s payment next to a pending one: %v", status, err)
@@ -92,7 +92,7 @@ func TestPaymentUniquenessPostgres(t *testing.T) {
 		if err = insert(invoice, "xendit", nil, "pending"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = checkouts.CreateLink(ctx, invoice, business); !errors.Is(err, utils.ErrConflict) || !strings.Contains(err.Error(), "still pending reconciliation") {
+		if _, err = checkouts.CreateLink(ctx, invoice, business); !errors.Is(err, utils.ErrConflict) || !strings.Contains(err.Error(), "masih dicocokkan") {
 			t.Fatalf("checkout created next to a pending payment: %v", err)
 		}
 		exec(`UPDATE payments SET status='expired' WHERE invoice_id=$1`, invoice)

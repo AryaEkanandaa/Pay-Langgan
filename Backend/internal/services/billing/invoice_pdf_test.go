@@ -17,7 +17,7 @@ func TestInvoicePDF(t *testing.T) {
 	}, Items: []models.InvoiceItemResponse{
 		{Description: "Enterprise Bulanan", Quantity: 1, Subtotal: 200000},
 		{Description: "Laporan Bisnis Lanjutan", Quantity: 1, Subtotal: 30000},
-		{Description: "Coupon 1STTIME", Quantity: 1, Subtotal: -11500},
+		{Description: "Kupon 1STTIME", Quantity: 1, Subtotal: -11500},
 	}}
 	doc, err := RenderInvoicePDF(inv, "Kelana Workspace", json.RawMessage(`{"accent_color":"#3654ff","footer_note":"Terima kasih."}`))
 	if err != nil {

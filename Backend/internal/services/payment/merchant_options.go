@@ -152,7 +152,7 @@ func quoteCheckout(ctx context.Context, db sqlx.ExtContext, business string, pla
 		if err != nil {
 			return nil, 0, "", err
 		}
-		charges = append(charges, billing.QuoteCharge{Kind: c.Kind, Name: "Coupon " + c.Code, Quantity: 1, Cents: cents})
+		charges = append(charges, billing.QuoteCharge{Kind: c.Kind, Name: "Kupon " + c.Code, Quantity: 1, Cents: cents})
 		couponID = c.ID
 		couponDuration, couponCycles = c.Duration, c.Cycles
 	}

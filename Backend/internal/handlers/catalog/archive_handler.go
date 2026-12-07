@@ -30,11 +30,11 @@ func (h *ProductHandler) Restore(c echo.Context) error { return h.setArchived(c,
 func (h *ProductHandler) setArchived(c echo.Context, archived bool) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid product id")
+		return utils.BadRequest(c, "ID produk tidak valid.")
 	}
 	product, err := h.productService.SetArchived(id, middlewares.GetBusinessID(c), archived, middlewares.GetUserID(c))
 	if err != nil {
-		return catalogError(c, err, "product not found", "failed to archive product")
+		return catalogError(c, err, "Produk tidak ditemukan.", "failed to archive product")
 	}
 	return utils.Success(c, "Product updated successfully", product)
 }
@@ -45,11 +45,11 @@ func (h *PlanHandler) Restore(c echo.Context) error { return h.setArchived(c, fa
 func (h *PlanHandler) setArchived(c echo.Context, archived bool) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid plan id")
+		return utils.BadRequest(c, "ID plan tidak valid.")
 	}
 	plan, err := h.planService.SetArchived(id, middlewares.GetBusinessID(c), archived, middlewares.GetUserID(c))
 	if err != nil {
-		return catalogError(c, err, "plan not found", "failed to archive plan")
+		return catalogError(c, err, "Plan tidak ditemukan.", "failed to archive plan")
 	}
 	return utils.Success(c, "Plan updated successfully", plan)
 }
@@ -60,11 +60,11 @@ func (h *AddOnHandler) Restore(c echo.Context) error { return h.setArchived(c, f
 func (h *AddOnHandler) setArchived(c echo.Context, archived bool) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid add-on id")
+		return utils.BadRequest(c, "ID add-on tidak valid.")
 	}
 	addOn, err := h.addOnService.SetArchived(id, middlewares.GetBusinessID(c), archived, middlewares.GetUserID(c))
 	if err != nil {
-		return catalogError(c, err, "add-on not found", "failed to archive add-on")
+		return catalogError(c, err, "Add-on tidak ditemukan.", "failed to archive add-on")
 	}
 	return utils.Success(c, "Add-on updated successfully", addOn)
 }
@@ -73,15 +73,15 @@ func (h *AddOnHandler) setArchived(c echo.Context, archived bool) error {
 func (h *AddOnHandler) Attach(c echo.Context) error {
 	productID, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid product id")
+		return utils.BadRequest(c, "ID produk tidak valid.")
 	}
 	addOnID, err := utils.ParseID(c.Param("add_on_id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid add-on id")
+		return utils.BadRequest(c, "ID add-on tidak valid.")
 	}
 	var req models.AttachAddOnRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	addOn, err := h.addOnService.Attach(productID, addOnID, middlewares.GetBusinessID(c), req.Attachment, middlewares.GetUserID(c))
 	if err != nil {
@@ -94,11 +94,11 @@ func (h *AddOnHandler) Attach(c echo.Context) error {
 func (h *AddOnHandler) Detach(c echo.Context) error {
 	productID, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid product id")
+		return utils.BadRequest(c, "ID produk tidak valid.")
 	}
 	addOnID, err := utils.ParseID(c.Param("add_on_id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid add-on id")
+		return utils.BadRequest(c, "ID add-on tidak valid.")
 	}
 	addOn, err := h.addOnService.Detach(productID, addOnID, middlewares.GetBusinessID(c), middlewares.GetUserID(c))
 	if err != nil {

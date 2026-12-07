@@ -41,13 +41,13 @@ func (h *PlanHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid plan id")
+		return utils.BadRequest(c, "ID plan tidak valid.")
 	}
 
 	plan, err := h.planService.GetByID(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "plan not found")
+			return utils.NotFound(c, "Plan tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve plan")
 	}
@@ -60,13 +60,13 @@ func (h *PlanHandler) Create(c echo.Context) error {
 
 	var req models.CreatePlanRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
 		plan, approval, err := h.Approvals.CreatePlan(businessID, req, middlewares.GetUserID(c))
 		if err != nil {
-			return pricinghttp.RespondError(c, err, "product not found", "failed to create plan")
+			return pricinghttp.RespondError(c, err, "Produk tidak ditemukan.", "failed to create plan")
 		}
 		return pricinghttp.RespondSaved(c, true, "Plan created successfully", plan, approval)
 	}
@@ -77,7 +77,7 @@ func (h *PlanHandler) Create(c echo.Context) error {
 			return utils.BadRequest(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "product not found")
+			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to create plan")
 	}
@@ -89,18 +89,18 @@ func (h *PlanHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid plan id")
+		return utils.BadRequest(c, "ID plan tidak valid.")
 	}
 
 	var req models.UpdatePlanRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
 		plan, approval, err := h.Approvals.UpdatePlan(id, businessID, req, middlewares.GetUserID(c))
 		if err != nil {
-			return pricinghttp.RespondError(c, err, "plan not found", "failed to update plan")
+			return pricinghttp.RespondError(c, err, "Plan tidak ditemukan.", "failed to update plan")
 		}
 		return pricinghttp.RespondSaved(c, false, "Plan updated successfully", plan, approval)
 	}
@@ -111,7 +111,7 @@ func (h *PlanHandler) Update(c echo.Context) error {
 			return utils.Conflict(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "plan not found")
+			return utils.NotFound(c, "Plan tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -126,13 +126,13 @@ func (h *PlanHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid plan id")
+		return utils.BadRequest(c, "ID plan tidak valid.")
 	}
 
 	err = h.planService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "plan not found")
+			return utils.NotFound(c, "Plan tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")

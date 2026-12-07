@@ -27,7 +27,7 @@ func (h *BusinessHandler) GetMyBusiness(c echo.Context) error {
 	business, err := h.businessService.GetMyBusiness(businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "business not found")
+			return utils.NotFound(c, "Bisnis tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve business")
 	}
@@ -40,7 +40,7 @@ func (h *BusinessHandler) UpdateMyBusiness(c echo.Context) error {
 
 	var req models.UpdateBusinessRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	err := h.businessService.UpdateMyBusiness(businessID, req)
@@ -53,7 +53,7 @@ func (h *BusinessHandler) UpdateMyBusiness(c echo.Context) error {
 			return utils.BadRequest(c, "Logo harus diunggah, atau berupa URL HTTPS publik berformat PNG/JPG.")
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "business not found")
+			return utils.NotFound(c, "Bisnis tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to update business")
 	}

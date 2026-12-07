@@ -40,6 +40,9 @@ var ErrEmailTaken = fmt.Errorf("%w: %s", utils.ErrConflict, EmailTakenMessage)
 
 const EmailTakenMessage = "Email ini sudah terdaftar. Masuk dengan akun tersebut atau gunakan email lain."
 
+// StaffEmailTakenMessage is shown to an admin adding a team member whose email already has an account.
+const StaffEmailTakenMessage = "Email ini sudah dipakai akun lain. Gunakan email lain untuk anggota tim."
+
 // ValidateNewPassword applies the password rule shared by every form that
 // sets a password.
 func ValidateNewPassword(password string) error {
@@ -111,13 +114,13 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 	req.Name = strings.TrimSpace(req.Name)
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 	if req.BusinessName == "" || req.Name == "" || req.Email == "" || req.Password == "" {
-		return nil, fmt.Errorf("%w: required fields are missing", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: ada isian wajib yang belum diisi", utils.ErrBadRequest)
 	}
 	if len(req.BusinessName) > 100 || len(req.Name) > 100 || len(req.Email) > 100 {
-		return nil, fmt.Errorf("%w: input exceeds maximum length", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: isian terlalu panjang", utils.ErrBadRequest)
 	}
 	if _, err := mail.ParseAddress(req.Email); err != nil {
-		return nil, fmt.Errorf("%w: invalid email", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: email tidak valid", utils.ErrBadRequest)
 	}
 
 	if err := ValidateNewPassword(req.Password); err != nil {
@@ -190,10 +193,10 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, error) {
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 	if req.Email == "" || req.Password == "" {
-		return nil, fmt.Errorf("%w: email and password are required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: email dan password wajib diisi", utils.ErrBadRequest)
 	}
 	if _, err := mail.ParseAddress(req.Email); err != nil {
-		return nil, fmt.Errorf("%w: invalid email", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: email tidak valid", utils.ErrBadRequest)
 	}
 
 	user, err := s.authRepo.FindUserByEmail(req.Email)

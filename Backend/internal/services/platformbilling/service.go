@@ -40,6 +40,7 @@ type Service struct {
 	provider  Provider
 	publicURL string
 	returnURL string
+	simulate  bool
 }
 
 func NewService(db *database.DB, p Provider, publicURL, returnURL string) (*Service, error) {
@@ -170,6 +171,9 @@ type Checkout struct {
 	Mode             string `json:"mode"`
 	ComponentsSDKKey string `json:"components_sdk_key"`
 	Status           string `json:"status"`
+	// Simulated is true when the dashboard may finish this checkout with
+	// SimulatePayment (mock Xendit, never in production).
+	Simulated bool `json:"simulated,omitempty"`
 }
 
 func (s *Service) Resume(ctx context.Context, businessID string) (*Checkout, error) {
@@ -184,7 +188,7 @@ func (s *Service) Resume(ctx context.Context, businessID string) (*Checkout, err
  WHERE i.business_id=$1 AND i.status='pending' AND cs.status='active' AND cs.payment_link_url IS NULL
  AND cs.provider_session_id IS NOT NULL ORDER BY cs.created_at DESC, cs.id DESC LIMIT 1`, businessID)
 	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("%w: no active embedded checkout", utils.ErrNotFound)
+		return nil, fmt.Errorf("%w: tidak ada checkout aktif", utils.ErrNotFound)
 	}
 	if err != nil {
 		return nil, err
@@ -194,7 +198,7 @@ func (s *Service) Resume(ctx context.Context, businessID string) (*Checkout, err
 		return nil, err
 	}
 	if session.Amount != row.Amount || session.Currency != "IDR" || !sessionReady(session) {
-		return nil, fmt.Errorf("%w: checkout is awaiting confirmation or has expired", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: checkout sedang menunggu konfirmasi atau sudah kedaluwarsa", utils.ErrConflict)
 	}
 	return &Checkout{InvoiceID: row.InvoiceID, Amount: row.Amount, PaymentSessionID: session.PaymentSessionID,
 		Mode: "COMPONENTS", ComponentsSDKKey: session.ComponentsSDKKey, Status: "active"}, nil
@@ -207,7 +211,7 @@ func sessionReady(session *provider.XenditSessionResponse) bool {
 
 func (s *Service) Start(ctx context.Context, businessID string, userID string, consent bool) (*Checkout, error) {
 	if businessID == "" || !utils.IsID(userID) || !consent {
-		return nil, fmt.Errorf("%w: explicit monthly auto-debit consent is required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: persetujuan debit otomatis bulanan wajib diberikan", utils.ErrBadRequest)
 	}
 	parsedPublicURL, err := url.Parse(s.publicURL)
 	parsedReturnURL, returnErr := url.Parse(s.returnURL)
@@ -223,7 +227,7 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 	// this is checked here too, as is a deleted business.
 	if err := s.db.GetContext(ctx, &payer, `SELECT u.name,u.email FROM users u JOIN businesses b ON b.id=u.business_id
  WHERE u.id=$1 AND u.business_id=$2 AND u.role='admin' AND u.deactivated_at IS NULL AND NOT b.deleted`, userID, businessID); err != nil {
-		return nil, fmt.Errorf("%w: business admin not found", utils.ErrUnauthorized)
+		return nil, fmt.Errorf("%w: admin bisnis tidak ditemukan", utils.ErrUnauthorized)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -245,7 +249,7 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 		return nil, fmt.Errorf("%w: periode langganan masih berjalan; aktifkan lagi perpanjangan otomatis", utils.ErrConflict)
 	}
 	if paidUp {
-		return nil, fmt.Errorf("%w: platform subscription is already paid", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: langganan PayLanggan ini sudah dibayar", utils.ErrConflict)
 	}
 	if sub.Status == "cancelled" {
 		// The cancelled period is over: this checkout starts a new subscription.
@@ -271,7 +275,7 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 			return nil, err
 		}
 	} else if invoice.PeriodEnd.Before(time.Now().UTC()) {
-		return nil, fmt.Errorf("%w: old platform invoice requires operator review", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: tagihan lama ini perlu ditinjau operator", utils.ErrConflict)
 	}
 	var chargeStatus string
 	err = tx.GetContext(ctx, &chargeStatus, `SELECT status FROM platform_autopay_charges WHERE invoice_id=$1`, invoice.ID)
@@ -279,7 +283,7 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 		return nil, err
 	}
 	if err == nil && chargeStatus != "failed" {
-		return nil, fmt.Errorf("%w: automatic charge is in progress or requires review", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: penagihan otomatis sedang diproses atau perlu ditinjau", utils.ErrConflict)
 	}
 	var existing string
 	err = tx.GetContext(ctx, &existing, `SELECT status FROM platform_checkout_sessions
@@ -288,7 +292,7 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 		return nil, err
 	}
 	if err == nil {
-		return nil, fmt.Errorf("%w: checkout is already active; resume it or wait for reconciliation", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: checkout masih aktif; lanjutkan pembayaran atau tunggu konfirmasinya", utils.ErrConflict)
 	}
 	now := time.Now().UTC()
 	if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET auto_renew_consent_at=$2,
@@ -336,7 +340,7 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 	if rows, err := activated.RowsAffected(); err != nil {
 		return nil, err
 	} else if rows != 1 {
-		return nil, fmt.Errorf("%w: checkout took too long to start; please try again", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: checkout terlalu lama dimulai; silakan coba lagi", utils.ErrConflict)
 	}
 	return &Checkout{InvoiceID: invoice.ID, Amount: invoice.Amount, PaymentSessionID: response.PaymentSessionID,
 		Mode: "COMPONENTS", ComponentsSDKKey: response.ComponentsSDKKey, Status: "active"}, nil
@@ -379,11 +383,11 @@ func consentReference(userID string, at time.Time) string {
 // recorded on the subscription and in the audit log.
 func (s *Service) ResumeRenewal(ctx context.Context, businessID, userID string, consent bool) (*Subscription, error) {
 	if businessID == "" || !utils.IsID(userID) || !consent {
-		return nil, fmt.Errorf("%w: explicit monthly auto-debit consent is required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: persetujuan debit otomatis bulanan wajib diberikan", utils.ErrBadRequest)
 	}
 	var adminID string
 	if err := s.db.GetContext(ctx, &adminID, `SELECT id FROM users WHERE id=$1 AND business_id=$2 AND role='admin' AND deactivated_at IS NULL`, userID, businessID); err != nil {
-		return nil, fmt.Errorf("%w: business admin not found", utils.ErrUnauthorized)
+		return nil, fmt.Errorf("%w: admin bisnis tidak ditemukan", utils.ErrUnauthorized)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -399,7 +403,7 @@ func (s *Service) ResumeRenewal(ctx context.Context, businessID, userID string, 
 	err = tx.GetContext(ctx, &sub, `SELECT status,paid_through,payment_token_id,auto_renew_revoked_at
  FROM platform_subscriptions WHERE business_id=$1 FOR UPDATE`, businessID)
 	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("%w: platform subscription not found", utils.ErrNotFound)
+		return nil, fmt.Errorf("%w: langganan PayLanggan tidak ditemukan", utils.ErrNotFound)
 	}
 	if err != nil {
 		return nil, err

@@ -159,6 +159,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	platform.GET("/invoices", h.PlatformBilling.Invoices)
 	platform.POST("/subscription/checkout", h.PlatformBilling.Start)
 	platform.GET("/subscription/checkout", h.PlatformBilling.Resume)
+	platform.POST("/subscription/checkout/simulate", h.PlatformBilling.SimulatePayment)
 	platform.POST("/subscription/cancel", h.PlatformBilling.Cancel)
 	platform.POST("/subscription/resume-renewal", h.PlatformBilling.ResumeRenewal)
 	if h.Audit != nil {

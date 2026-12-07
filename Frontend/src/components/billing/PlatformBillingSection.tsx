@@ -7,7 +7,7 @@ import ConfirmDialog from '../ui/ConfirmDialog'
 import { useAuth } from '../../context/AuthContext'
 import {
   ApiError, cancelPlatformSubscription, getPlatformInvoices, getPlatformPlan,
-  getPlatformSubscription, resumePlatformCheckout, resumePlatformRenewal, startPlatformCheckout,
+  getPlatformSubscription, resumePlatformCheckout, resumePlatformRenewal, simulatePlatformPayment, startPlatformCheckout,
   type PlatformCheckout, type PlatformInvoice, type PlatformPlan, type PlatformSubscription,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
@@ -88,7 +88,7 @@ export default function PlatformBillingSection() {
   }, [token, session, verifying])
 
   useEffect(() => {
-    if (!session || verifying || !cardContainer.current) return
+    if (!session || session.simulated || verifying || !cardContainer.current) return
     const target = cardContainer.current
     const components = new XenditComponents({ componentsSdkKey: session.components_sdk_key, resume: returningFromXendit })
     componentsRef.current = components
@@ -164,6 +164,18 @@ export default function PlatformBillingSection() {
     } finally { setBusy(false) }
   }
 
+  async function simulatePayment() {
+    if (!token) return
+    setSubmitting(true); setError(null)
+    try {
+      await simulatePlatformPayment(token)
+      setVerifying(true)
+      await refresh()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Simulasi pembayaran gagal.')
+    } finally { setSubmitting(false) }
+  }
+
   function pay() {
     if (!componentsRef.current || !cardReady || submitting) return
     try { componentsRef.current.submit() }
@@ -215,9 +227,14 @@ export default function PlatformBillingSection() {
       {subscription?.checkout_available && !session && !verifying && <button type="button" disabled={busy} onClick={resumeCheckout} className="mt-4 rounded-lg bg-blue-700 px-5 py-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">Lanjutkan pembayaran</button>}
       {verifying && <p role="status" className="mt-4 text-sm text-blue-700 dark:text-blue-200">Kami sedang memastikan pembayaran Anda. Status tagihan akan diperbarui otomatis.</p>}
       {session && !verifying && <div className="mt-5 max-w-xl space-y-4">
+        {session.simulated ? <>
+          <p className="text-sm text-body">Mode pengembangan: Xendit memakai mock, jadi formulir kartu tidak tersedia. Simulasikan pembayaran untuk mengaktifkan langganan.</p>
+          <button type="button" disabled={submitting} onClick={() => void simulatePayment()} className="rounded-lg bg-blue-700 px-5 py-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">{submitting ? 'Memproses pembayaran...' : `Simulasikan bayar ${formatCurrency(session.amount)}`}</button>
+        </> : <>
         <p className="text-sm text-body">Masukkan detail kartu pada formulir pembayaran aman berikut.</p>
         <div ref={cardContainer} className="checkout-card-fields" aria-label="Formulir pembayaran kartu" />
         <button type="button" disabled={!cardReady || submitting} onClick={pay} className="rounded-lg bg-blue-700 px-5 py-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">{submitting ? 'Memproses pembayaran...' : `Bayar ${formatCurrency(session.amount)}`}</button>
+        </>}
       </div>}
       {subscription && needsNewPayment && !subscription.checkout_available && !subscription.legacy_checkout_active && !session && !verifying && <div className="mt-5 space-y-3">
         <label className="flex items-start gap-3 text-sm text-body"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1 accent-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" />

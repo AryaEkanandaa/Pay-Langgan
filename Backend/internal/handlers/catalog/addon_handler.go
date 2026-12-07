@@ -41,13 +41,13 @@ func (h *AddOnHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid add-on id")
+		return utils.BadRequest(c, "ID add-on tidak valid.")
 	}
 
 	addOn, err := h.addOnService.GetByID(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "add-on not found")
+			return utils.NotFound(c, "Add-on tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve add-on")
 	}
@@ -60,13 +60,13 @@ func (h *AddOnHandler) Create(c echo.Context) error {
 
 	var req models.CreateAddOnRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
 		addOn, approval, err := h.Approvals.CreateAddOn(businessID, req, middlewares.GetUserID(c))
 		if err != nil {
-			return pricinghttp.RespondError(c, err, "product not found", "failed to create add-on")
+			return pricinghttp.RespondError(c, err, "Produk tidak ditemukan.", "failed to create add-on")
 		}
 		return pricinghttp.RespondSaved(c, true, "Add-on created successfully", addOn, approval)
 	}
@@ -77,7 +77,7 @@ func (h *AddOnHandler) Create(c echo.Context) error {
 			return utils.BadRequest(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "product not found")
+			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to create add-on")
 	}
@@ -89,18 +89,18 @@ func (h *AddOnHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid add-on id")
+		return utils.BadRequest(c, "ID add-on tidak valid.")
 	}
 
 	var req models.UpdateAddOnRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
 		addOn, approval, err := h.Approvals.UpdateAddOn(id, businessID, req, middlewares.GetUserID(c))
 		if err != nil {
-			return pricinghttp.RespondError(c, err, "add-on not found", "failed to update add-on")
+			return pricinghttp.RespondError(c, err, "Add-on tidak ditemukan.", "failed to update add-on")
 		}
 		return pricinghttp.RespondSaved(c, false, "Add-on updated successfully", addOn, approval)
 	}
@@ -111,7 +111,7 @@ func (h *AddOnHandler) Update(c echo.Context) error {
 			return utils.Conflict(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "add-on not found")
+			return utils.NotFound(c, "Add-on tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -126,13 +126,13 @@ func (h *AddOnHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid add-on id")
+		return utils.BadRequest(c, "ID add-on tidak valid.")
 	}
 
 	err = h.addOnService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "add-on not found")
+			return utils.NotFound(c, "Add-on tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")

@@ -168,7 +168,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 		return nil, err
 	}
 	if !entitled {
-		return nil, fmt.Errorf("%w: PayLanggan business subscription is not active", utils.ErrForbidden)
+		return nil, fmt.Errorf("%w: penjual ini belum bisa menerima pesanan. Hubungi penjual untuk bantuan", utils.ErrForbidden)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -186,7 +186,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 		return nil, err
 	}
 	if plan.TrialDays < 0 || plan.Price < 5000 || plan.Price > 200000000 || (plan.BillingCycle != "monthly" && plan.BillingCycle != "yearly") {
-		return nil, fmt.Errorf("%w: this plan is not supported by card checkout", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: plan ini tidak bisa dibayar dengan kartu", utils.ErrBadRequest)
 	}
 	fingerprintData, _ := json.Marshal(struct {
 		Plan   string
@@ -209,7 +209,7 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 			return nil, err
 		}
 		if existing.PlanID != req.PlanID || !strings.EqualFold(existing.CustomerEmail, req.Customer.Email) || (existing.RequestHash != nil && *existing.RequestHash != fingerprint) || (existing.RequestHash == nil && (len(req.AddOns) > 0 || req.CouponCode != "")) {
-			return nil, fmt.Errorf("%w: order reference already belongs to another purchase", utils.ErrConflict)
+			return nil, fmt.Errorf("%w: nomor pesanan sudah dipakai pembelian lain", utils.ErrConflict)
 		}
 		if err := tx.Commit(); err != nil {
 			return nil, err

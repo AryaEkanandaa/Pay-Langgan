@@ -37,13 +37,13 @@ func (h *ProductHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid product id")
+		return utils.BadRequest(c, "ID produk tidak valid.")
 	}
 
 	product, err := h.productService.GetByID(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "product not found")
+			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve product")
 	}
@@ -56,7 +56,7 @@ func (h *ProductHandler) Create(c echo.Context) error {
 
 	var req models.CreateProductRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	product, err := h.productService.Create(businessID, req, middlewares.GetUserID(c))
@@ -65,7 +65,7 @@ func (h *ProductHandler) Create(c echo.Context) error {
 			return utils.BadRequest(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "service not found")
+			return utils.NotFound(c, "Layanan tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to create product")
 	}
@@ -77,18 +77,18 @@ func (h *ProductHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid product id")
+		return utils.BadRequest(c, "ID produk tidak valid.")
 	}
 
 	var req models.UpdateProductRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	product, err := h.productService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "product not found")
+			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -103,13 +103,13 @@ func (h *ProductHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid product id")
+		return utils.BadRequest(c, "ID produk tidak valid.")
 	}
 
 	err = h.productService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "product not found")
+			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")

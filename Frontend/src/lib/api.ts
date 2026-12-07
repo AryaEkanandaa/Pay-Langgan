@@ -1400,6 +1400,8 @@ export interface PlatformCheckout {
   mode: 'COMPONENTS'
   components_sdk_key: string
   status: string
+  /** True when this checkout can be finished with simulatePlatformPayment (mock Xendit, never production). */
+  simulated?: boolean
 }
 
 export async function getPlatformPlan(token: string) {
@@ -1423,6 +1425,11 @@ export async function startPlatformCheckout(token: string) {
 
 export async function resumePlatformCheckout(token: string) {
   return (await request<PlatformCheckout>('/api/v1/platform/subscription/checkout', { token })).data
+}
+
+/** Finishes the active checkout without a card; only available with mock Xendit outside production. */
+export async function simulatePlatformPayment(token: string) {
+  await request<null>('/api/v1/platform/subscription/checkout/simulate', { method: 'POST', token })
 }
 
 /** Turns auto-renewal back on after cancelling, with fresh consent. */

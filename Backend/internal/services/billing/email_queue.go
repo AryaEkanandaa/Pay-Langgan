@@ -47,7 +47,7 @@ func queueInvoiceEmail(ctx context.Context, tx *sqlx.Tx, invoiceID string, manua
 	address, err := mail.ParseAddress(owner.Recipient)
 	if err != nil || address.Address != owner.Recipient {
 		if manual {
-			return fmt.Errorf("%w: customer email is missing or invalid", utils.ErrBadRequest)
+			return fmt.Errorf("%w: email pelanggan belum diisi atau tidak valid", utils.ErrBadRequest)
 		}
 		return nil
 	}

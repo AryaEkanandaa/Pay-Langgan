@@ -35,7 +35,7 @@ func (s *MerchantIntegrationService) UpdateEmbedSiteOrigin(ctx context.Context, 
 		}
 	}
 	if len(origin) > 255 {
-		return nil, fmt.Errorf("%w: website origin is too long", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: alamat website terlalu panjang", utils.ErrBadRequest)
 	}
 	var site EmbedSite
 	err := s.db.GetContext(ctx, &site, `UPDATE merchant_embed_sites SET origin=$3::varchar,

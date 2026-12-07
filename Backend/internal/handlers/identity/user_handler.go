@@ -31,7 +31,7 @@ func (h *UserHandler) List(c echo.Context) error {
 func (h *UserHandler) CreateStaff(c echo.Context) error {
 	var req models.CreateStaffRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	user, err := h.userService.CreateStaff(middlewares.GetBusinessID(c), req)
@@ -42,7 +42,7 @@ func (h *UserHandler) CreateStaff(c echo.Context) error {
 		case errors.Is(err, utils.ErrBadRequest):
 			return utils.BadRequest(c, err.Error())
 		case errors.Is(err, utils.ErrConflict):
-			return utils.Conflict(c, identitysvc.EmailTakenMessage)
+			return utils.Conflict(c, identitysvc.StaffEmailTakenMessage)
 		default:
 			return utils.InternalError(c, "failed to create user")
 		}
@@ -53,7 +53,7 @@ func (h *UserHandler) CreateStaff(c echo.Context) error {
 func (h *UserHandler) UpdateRole(c echo.Context) error {
 	var req models.UpdateUserRoleRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	user, err := h.userService.ChangeRole(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), c.Param("id"), req.Role)
 	if err != nil {

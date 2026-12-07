@@ -65,12 +65,12 @@ func (s *SubscriptionPricingService) CalculatePreview(businessID string, req mod
 			return nil, err
 		}
 		if coup == nil {
-			return nil, fmt.Errorf("coupon not found")
+			return nil, fmt.Errorf("%w: kupon %s tidak ditemukan", utils.ErrBadRequest, req.CouponCode)
 		}
 		if err := coup.Usable(time.Now()); err != nil {
 			return nil, err
 		}
-		name := fmt.Sprintf("Coupon %s (%s)", req.CouponCode, coup.DiscountType)
+		name := "Kupon " + req.CouponCode
 		items = append(items, models.SubscriptionPreviewItem{Type: "discount", Name: name, Quantity: 1,
 			DiscountDuration: coup.Duration, DiscountCycles: coup.DurationCycles})
 		charges = append(charges, billingsvc.QuoteCharge{Kind: coup.DiscountType, Name: name, Quantity: 1, Cents: toCents(coup.DiscountValue)})

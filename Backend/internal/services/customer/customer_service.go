@@ -56,10 +56,10 @@ func (s *CustomerService) Create(businessID string, req models.CreateCustomerReq
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, fmt.Errorf("%w: name is required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: nama wajib diisi", utils.ErrBadRequest)
 	}
 	if len(req.Name) > 100 {
-		return nil, fmt.Errorf("%w: name must be at most 100 characters", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: nama maksimal 100 karakter", utils.ErrBadRequest)
 	}
 
 	c := &models.Customer{
@@ -90,7 +90,7 @@ func (s *CustomerService) Update(id string, businessID string, req models.Update
 	if req.Name != "" {
 		req.Name = strings.TrimSpace(req.Name)
 		if req.Name == "" || len(req.Name) > 100 {
-			return nil, fmt.Errorf("%w: invalid customer name", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: nama pelanggan tidak valid", utils.ErrBadRequest)
 		}
 		c.Name = req.Name
 	}

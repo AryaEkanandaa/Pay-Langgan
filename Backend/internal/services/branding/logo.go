@@ -37,11 +37,11 @@ const (
 )
 
 // ErrInvalidImage means the upload is not a usable PNG or JPEG image.
-var ErrInvalidImage = errors.New("logo must be a PNG or JPEG image up to 1 MB")
+var ErrInvalidImage = errors.New("logo harus gambar PNG atau JPG, maksimal 1 MB")
 
 // ErrStorageUnavailable means no asset store is configured
 // (ASSET_STORAGE and PUBLIC_ASSET_URL).
-var ErrStorageUnavailable = errors.New("asset storage is not configured")
+var ErrStorageUnavailable = errors.New("penyimpanan file belum diatur")
 
 // Logo is the stored logo as saved in meta.invoice.
 type Logo struct {

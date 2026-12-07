@@ -23,7 +23,7 @@ func appearanceSampleInvoice(now time.Time) *models.InvoiceDetailResponse {
 		Items: []models.InvoiceItemResponse{
 			{Description: "Paket Contoh", Quantity: 1, Subtotal: 200000},
 			{Description: "Add-on Contoh", Quantity: 1, Subtotal: 30000},
-			{Description: "Coupon CONTOH", Quantity: 1, Subtotal: -11500},
+			{Description: "Kupon CONTOH", Quantity: 1, Subtotal: -11500},
 		},
 	}
 }

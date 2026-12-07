@@ -59,7 +59,7 @@ func (s *CheckoutService) SetAutopay(ctx context.Context, id string, businessID 
 	if r.Enabled && (!utils.IsID(r.PaymentMethodID) || r.ConsentReference == "" || len(r.ConsentReference) > 255 ||
 		r.ConsentedAt.IsZero() || r.ConsentedAt.After(time.Now()) || !r.ConsentExpiresAt.After(time.Now()) ||
 		r.MaxAmount < 5000 || r.MaxAmount > 200000000) {
-		return nil, fmt.Errorf("%w: payment method, customer consent evidence, valid dates and maximum IDR amount are required", utils.ErrBadRequest)
+		return nil, fmt.Errorf("%w: metode pembayaran, bukti persetujuan pelanggan, tanggal yang valid, dan batas nominal wajib diisi", utils.ErrBadRequest)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -81,7 +81,7 @@ func (s *CheckoutService) SetAutopay(ctx context.Context, id string, businessID 
 	}
 	if r.Enabled {
 		if sub.Status != "active" || sub.Cycle == nil || (*sub.Cycle != "monthly" && *sub.Cycle != "yearly") {
-			return nil, fmt.Errorf("%w: autopay requires an active subscription with a billing schedule", utils.ErrConflict)
+			return nil, fmt.Errorf("%w: autopay hanya bisa untuk langganan aktif yang punya jadwal tagihan", utils.ErrConflict)
 		}
 		var valid bool
 		if err := tx.GetContext(ctx, &valid, `SELECT EXISTS(SELECT 1 FROM payment_methods pm
@@ -90,7 +90,7 @@ func (s *CheckoutService) SetAutopay(ctx context.Context, id string, businessID 
 			return nil, err
 		}
 		if !valid {
-			return nil, fmt.Errorf("%w: payment method does not belong to this customer", utils.ErrBadRequest)
+			return nil, fmt.Errorf("%w: metode pembayaran ini bukan milik pelanggan tersebut", utils.ErrBadRequest)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO subscription_autopay(subscription_id,payment_method_id,enabled,consent_reference,consented_at,consent_expires_at,max_amount,updated_by)
  VALUES($1,$2,TRUE,$3,$4,$5,$6,$7) ON CONFLICT(subscription_id) DO UPDATE SET payment_method_id=$2,enabled=TRUE,

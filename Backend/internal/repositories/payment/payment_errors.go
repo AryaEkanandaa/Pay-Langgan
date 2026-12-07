@@ -27,7 +27,7 @@ func PaymentWriteError(op string, err error) error {
 	if errors.As(err, &pg) && pg.Code == "23505" {
 		switch pg.Constraint {
 		case PendingPaymentIndex:
-			return fmt.Errorf("%w: %s: invoice already has a pending payment", utils.ErrConflict, op)
+			return fmt.Errorf("%w: %s: invoice ini masih punya pembayaran yang sedang diproses", utils.ErrConflict, op)
 		case ProviderTransactionIndex:
 			return fmt.Errorf("%w: %s: provider transaction is already recorded on another payment", utils.ErrConflict, op)
 		}

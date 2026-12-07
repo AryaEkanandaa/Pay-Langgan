@@ -33,7 +33,7 @@ func (h *CheckoutHandler) RateLimit(write bool) echo.MiddlewareFunc {
 func (h *CheckoutHandler) CreateLink(c echo.Context) error {
 	invoiceID, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid invoice id")
+		return utils.BadRequest(c, "ID invoice tidak valid.")
 	}
 	link, err := h.service.CreateLink(c.Request().Context(), invoiceID, middlewares.GetBusinessID(c))
 	if err != nil {
@@ -67,7 +67,7 @@ func (h *CheckoutHandler) ListWebhookLogs(c echo.Context) error {
 		var err error
 		page, err = strconv.Atoi(value)
 		if err != nil {
-			return utils.BadRequest(c, "invalid page")
+			return utils.BadRequest(c, "Nomor halaman tidak valid.")
 		}
 	}
 	logs, err := h.service.ListWebhookLogs(c.Request().Context(), middlewares.GetBusinessID(c), c.QueryParam("provider"), c.QueryParam("status"), page)
@@ -92,7 +92,7 @@ func (h *CheckoutHandler) MarkWebhookLogsSeen(c echo.Context) error {
 		SeenThrough time.Time `json:"seen_through"`
 	}
 	if err := c.Bind(&request); err != nil {
-		return utils.BadRequest(c, "invalid seen timestamp")
+		return utils.BadRequest(c, "Waktu tidak valid.")
 	}
 	count, err := h.service.MarkWebhookLogsSeen(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), request.SeenThrough)
 	if err != nil {
@@ -105,7 +105,7 @@ func (h *CheckoutHandler) Start(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	var request models.StartCheckoutRequest
 	if err := c.Bind(&request); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	checkout, err := h.service.Start(c.Request().Context(), c.Param("token"), request)
 	if err != nil {
@@ -121,10 +121,10 @@ func (h *CheckoutHandler) ChargeMidtransCard(c echo.Context) error {
 	decoder := json.NewDecoder(c.Request().Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		return utils.BadRequest(c, "invalid card token request")
+		return utils.BadRequest(c, "Permintaan token kartu tidak valid.")
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return utils.BadRequest(c, "invalid card token request")
+		return utils.BadRequest(c, "Permintaan token kartu tidak valid.")
 	}
 	result, err := h.service.ChargeMidtransCard(c.Request().Context(), c.Param("token"), request)
 	if err != nil {
@@ -151,10 +151,10 @@ func (h *CheckoutHandler) AuthorizeMidtransTrialCard(c echo.Context) error {
 	decoder := json.NewDecoder(c.Request().Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		return utils.BadRequest(c, "invalid card token")
+		return utils.BadRequest(c, "Token kartu tidak valid.")
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return utils.BadRequest(c, "invalid card token")
+		return utils.BadRequest(c, "Token kartu tidak valid.")
 	}
 	result, err := h.service.AuthorizeMidtransTrialCard(c.Request().Context(), c.Param("token"), request)
 	if err != nil {
@@ -203,7 +203,7 @@ func (h *CheckoutHandler) BusinessGatewayWebhook(c echo.Context) error {
 func checkoutError(c echo.Context, err error) error {
 	switch {
 	case errors.Is(err, utils.ErrNotFound):
-		return utils.NotFound(c, "checkout or invoice not found")
+		return utils.NotFound(c, "Checkout atau invoice tidak ditemukan.")
 	case errors.Is(err, utils.ErrUnauthorized):
 		return utils.Unauthorized(c, "invalid webhook token")
 	case errors.Is(err, utils.ErrConflict):

@@ -26,7 +26,7 @@ func (h *InvoiceHandler) List(c echo.Context) error {
 	page, limit, search := utils.ParsePagination(c)
 	status := c.QueryParam("status")
 	if status != "" && status != "pending" && status != "paid" && status != "failed" && status != "cancelled" {
-		return utils.BadRequest(c, "invalid invoice status filter")
+		return utils.BadRequest(c, "Filter status invoice tidak valid.")
 	}
 
 	invoices, total, err := h.service.List(businessID, page, limit, status, search)
@@ -42,13 +42,13 @@ func (h *InvoiceHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid invoice id")
+		return utils.BadRequest(c, "ID invoice tidak valid.")
 	}
 
 	invoice, err := h.service.GetDetail(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "invoice not found")
+			return utils.NotFound(c, "Invoice tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve invoice")
 	}
@@ -59,13 +59,13 @@ func (h *InvoiceHandler) MarkPaid(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid invoice id")
+		return utils.BadRequest(c, "ID invoice tidak valid.")
 	}
 
 	invoice, err := h.service.MarkPaid(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "invoice not found")
+			return utils.NotFound(c, "Invoice tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrConflict) {
 			return utils.Conflict(c, strings.TrimPrefix(err.Error(), utils.ErrConflict.Error()+": "))

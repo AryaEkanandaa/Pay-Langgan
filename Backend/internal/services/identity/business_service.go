@@ -11,7 +11,7 @@ import (
 
 // ErrInvalidLogoURL rejects a logo that email clients cannot load, such as an
 // image embedded as data: (logos are uploaded through /businesses/me/logo).
-var ErrInvalidLogoURL = errors.New("logo must be uploaded or be a public HTTPS PNG/JPG URL")
+var ErrInvalidLogoURL = errors.New("logo harus diunggah, atau berupa URL HTTPS publik berformat PNG/JPG")
 
 func invoiceSettings(meta models.JSONMap) map[string]interface{} {
 	settings, _ := meta["invoice"].(map[string]interface{})

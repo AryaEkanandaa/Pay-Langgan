@@ -21,16 +21,16 @@ import (
 
 var (
 	// ErrPending means the item already has an open request.
-	ErrPending = errors.New("pricing request already pending")
+	ErrPending = errors.New("masih ada permintaan perubahan harga yang menunggu persetujuan")
 	// ErrDecided means the request was already approved or rejected.
-	ErrDecided = errors.New("pricing request already decided")
+	ErrDecided = errors.New("permintaan ini sudah diputuskan")
 	// ErrEntityGone means the item of the request no longer exists.
-	ErrEntityGone = errors.New("pricing request item no longer exists")
+	ErrEntityGone = errors.New("data pada permintaan ini sudah tidak ada")
 	// ErrStale means the item's money values changed after the request.
-	ErrStale = errors.New("pricing request is out of date")
+	ErrStale = errors.New("permintaan ini sudah tidak sesuai dengan data terbaru")
 	// ErrNotCancellable means the subscription of a cancellation request was
 	// already cancelled (or can no longer be cancelled).
-	ErrNotCancellable = errors.New("subscription can no longer be cancelled")
+	ErrNotCancellable = errors.New("langganan ini sudah tidak bisa dibatalkan")
 )
 
 type ApprovalRepository struct {

@@ -41,13 +41,13 @@ func (h *CouponHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid coupon id")
+		return utils.BadRequest(c, "ID kupon tidak valid.")
 	}
 
 	coup, err := h.couponService.GetByID(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "coupon not found")
+			return utils.NotFound(c, "Kupon tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve coupon")
 	}
@@ -59,16 +59,16 @@ func (h *CouponHandler) Create(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	var req models.CreateCouponRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
 		coup, approval, err := h.Approvals.CreateCoupon(businessID, req, middlewares.GetUserID(c))
 		if errors.Is(err, utils.ErrConflict) {
-			return utils.Conflict(c, "coupon code already exists")
+			return utils.Conflict(c, "Kode kupon sudah dipakai.")
 		}
 		if err != nil {
-			return pricinghttp.RespondError(c, err, "coupon not found", "failed to create coupon")
+			return pricinghttp.RespondError(c, err, "Kupon tidak ditemukan.", "failed to create coupon")
 		}
 		return pricinghttp.RespondSaved(c, true, "Coupon created successfully", coup, approval)
 	}
@@ -79,7 +79,7 @@ func (h *CouponHandler) Create(c echo.Context) error {
 			return utils.BadRequest(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrConflict) {
-			return utils.Conflict(c, "coupon code already exists")
+			return utils.Conflict(c, "Kode kupon sudah dipakai.")
 		}
 		return utils.InternalError(c, "failed to create coupon")
 	}
@@ -91,12 +91,12 @@ func (h *CouponHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid coupon id")
+		return utils.BadRequest(c, "ID kupon tidak valid.")
 	}
 
 	var req models.UpdateCouponRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	if h.Approvals != nil && pricinghttp.NeedsApproval(c) {
@@ -105,10 +105,10 @@ func (h *CouponHandler) Update(c echo.Context) error {
 			return utils.Conflict(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrConflict) && pricingsvc.Message(err, "") == "" {
-			return utils.Conflict(c, "coupon code already exists")
+			return utils.Conflict(c, "Kode kupon sudah dipakai.")
 		}
 		if err != nil {
-			return pricinghttp.RespondError(c, err, "coupon not found", "failed to update coupon")
+			return pricinghttp.RespondError(c, err, "Kupon tidak ditemukan.", "failed to update coupon")
 		}
 		return pricinghttp.RespondSaved(c, false, "Coupon updated successfully", coup, approval)
 	}
@@ -116,7 +116,7 @@ func (h *CouponHandler) Update(c echo.Context) error {
 	coup, err := h.couponService.Update(id, businessID, req, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "coupon not found")
+			return utils.NotFound(c, "Kupon tidak ditemukan.")
 		}
 		if errors.Is(err, coupon.ErrRejected) {
 			return utils.Conflict(c, err.Error())
@@ -125,7 +125,7 @@ func (h *CouponHandler) Update(c echo.Context) error {
 			return utils.BadRequest(c, err.Error())
 		}
 		if errors.Is(err, utils.ErrConflict) {
-			return utils.Conflict(c, "coupon code already exists")
+			return utils.Conflict(c, "Kode kupon sudah dipakai.")
 		}
 		return utils.InternalError(c, "failed to update coupon")
 	}
@@ -137,13 +137,13 @@ func (h *CouponHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid coupon id")
+		return utils.BadRequest(c, "ID kupon tidak valid.")
 	}
 
 	err = h.couponService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "coupon not found")
+			return utils.NotFound(c, "Kupon tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to delete coupon")
 	}

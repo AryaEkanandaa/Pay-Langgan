@@ -182,7 +182,7 @@ func (s *SubscriptionService) Create(businessID string, userID string, req model
 			return nil, fmt.Errorf("find coupon: %w", err)
 		}
 		if coup == nil {
-			return nil, fmt.Errorf("coupon %s not found", req.CouponCode)
+			return nil, fmt.Errorf("kupon %s tidak ditemukan", req.CouponCode)
 		}
 		if err := coup.Usable(time.Now()); err != nil {
 			return nil, err

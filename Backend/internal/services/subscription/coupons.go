@@ -32,7 +32,7 @@ func (s *SubscriptionService) ApplyCoupon(id string, businessID string, userID s
 		return nil, fmt.Errorf("find coupon: %w", err)
 	}
 	if coup == nil {
-		return nil, fmt.Errorf("coupon %s not found", couponCode)
+		return nil, fmt.Errorf("kupon %s tidak ditemukan", couponCode)
 	}
 
 	if err := coup.Usable(time.Now()); err != nil {

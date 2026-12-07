@@ -6,7 +6,7 @@ import (
 )
 
 var ErrDuplicate = errors.New("duplicate entry")
-var ErrUsageLimit = errors.New("coupon usage limit reached")
+var ErrUsageLimit = errors.New("kuota pemakaian kupon sudah habis")
 
 func isPGUniqueViolation(err error) bool {
 	if err == nil {

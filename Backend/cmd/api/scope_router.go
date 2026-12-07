@@ -249,7 +249,11 @@ func (s *scopeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Requests rejected here never reach an Echo app, so log them
 		// ourselves; otherwise the cause is invisible in the server log.
 		log.Printf("scope router: %s %s rejected with %d: %v", r.Method, utils.RedactPath(r.URL.Path), status, err)
-		writeRouterError(w, status, "request cannot be resolved")
+		message := "Sesi tidak valid. Silakan masuk kembali."
+		if status == http.StatusNotFound {
+			message = "Data tidak ditemukan."
+		}
+		writeRouterError(w, status, message)
 		return
 	}
 	if businessID != "" {
@@ -264,7 +268,7 @@ func (s *scopeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Printf("scope router: %s %s: tenant database for business %s unavailable after %s: %v",
 				r.Method, utils.RedactPath(r.URL.Path), businessID, time.Since(started).Round(time.Millisecond), err)
-			writeRouterError(w, http.StatusServiceUnavailable, "tenant database unavailable")
+			writeRouterError(w, http.StatusServiceUnavailable, "Layanan sedang tidak tersedia. Coba lagi beberapa saat lagi.")
 			return
 		}
 		defer s.release(tenant)

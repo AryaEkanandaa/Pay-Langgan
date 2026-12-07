@@ -37,7 +37,7 @@ func (s *CheckoutService) CreatePortalLink(ctx context.Context, invoiceID string
 		return nil, e
 	}
 	if e == nil && (status == "creating" || (!expires.After(time.Now()) && status == "active")) {
-		return nil, fmt.Errorf("%w: payment is being reconciled", utils.ErrConflict)
+		return nil, fmt.Errorf("%w: pembayaran sedang dicocokkan", utils.ErrConflict)
 	}
 	if e == nil && expires.After(time.Now()) {
 		token, e := secureToken(32)

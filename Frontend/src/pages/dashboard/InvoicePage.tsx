@@ -305,11 +305,15 @@ export default function InvoicePage() {
               <p className="mt-1 text-[12px] text-muted">{emailState?.mode === 'smtp' ? 'Email dikirim oleh PayLanggan ke alamat pelanggan.' : emailState?.mode === 'preview' ? 'Mode preview: belum ada email yang dikirim ke pelanggan.' : 'Pengiriman email belum diaktifkan.'}</p>
               {emailState?.delivery && <p role="status" aria-live="polite" aria-atomic="true" className="mt-2 break-words text-[13px] text-body">{deliveryStatusText(emailState.delivery)} - {emailState.delivery.recipient}</p>}
               <ErrorMessage message={emailError} className="mt-2" />
-              <div className="mt-3 flex flex-wrap gap-2">
-                <SubmitButton type="button" variant="secondary" disabled={emailBusy} onClick={() => void handleEmailPreview()}>Preview email</SubmitButton>
-                {canMarkPaid && token && <SendEmailButton key={selectedInvoice.id} token={token} invoiceId={selectedInvoice.id} state={emailState} onStateChange={setEmailState} disabled={emailBusy} />}
-              </div>
-              {emailPreview && <div className="mt-4">{emailPreview.logo_warning && <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:bg-amber-950 dark:text-amber-200">{emailPreview.logo_warning}</p>}<p className="mb-2 text-[12px] text-body">Subjek: {emailPreview.subject}</p><iframe title="Preview email invoice" sandbox="" srcDoc={emailPreview.html} className="h-[520px] w-full rounded-xl border border-border bg-white" /></div>}
+              {selectedInvoice.status === 'pending' ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <SubmitButton type="button" variant="secondary" disabled={emailBusy} onClick={() => void handleEmailPreview()}>Preview email</SubmitButton>
+                  {canMarkPaid && token && <SendEmailButton key={selectedInvoice.id} token={token} invoiceId={selectedInvoice.id} state={emailState} onStateChange={setEmailState} disabled={emailBusy} />}
+                </div>
+              ) : (
+                <p className="mt-2 text-[13px] text-body">{selectedInvoice.status === 'paid' ? 'Invoice ini sudah lunas' : 'Invoice ini sudah dibatalkan'}, jadi email tagihan tidak dikirim lagi.</p>
+              )}
+              {selectedInvoice.status === 'pending' && emailPreview && <div className="mt-4">{emailPreview.logo_warning && <p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:bg-amber-950 dark:text-amber-200">{emailPreview.logo_warning}</p>}<p className="mb-2 text-[12px] text-body">Subjek: {emailPreview.subject}</p><iframe title="Preview email invoice" sandbox="" srcDoc={emailPreview.html} className="h-[520px] w-full rounded-xl border border-border bg-white" /></div>}
             </section>
             {checkoutLink && (
               <div className="border-t border-white/40 pt-4">

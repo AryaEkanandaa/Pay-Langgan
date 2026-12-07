@@ -10,7 +10,11 @@ export default function AuthPage() {
   const mode: AuthMode = location.pathname.startsWith('/register') ? 'register' : 'login'
 
   useEffect(() => {
+    const previous = document.title
     document.title = `${mode === 'login' ? 'Masuk' : 'Daftar'} · PayLanggan`
+    return () => {
+      document.title = previous
+    }
   }, [mode])
 
   return (

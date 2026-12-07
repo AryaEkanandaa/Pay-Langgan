@@ -70,7 +70,7 @@ func (h *Handler) List(c echo.Context) error {
 func (h *Handler) Create(c echo.Context) error {
 	var req models.CreatePricingApprovalRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 	approval, err := h.Service.Request(middlewares.GetBusinessID(c), req, middlewares.GetUserID(c))
 	if err != nil {
@@ -90,7 +90,7 @@ func (h *Handler) Reject(c echo.Context) error {
 func (h *Handler) decide(c echo.Context, approve bool) error {
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid pricing approval id")
+		return utils.BadRequest(c, "ID persetujuan harga tidak valid.")
 	}
 	businessID, actorID := middlewares.GetBusinessID(c), middlewares.GetUserID(c)
 	var approval *models.PricingApproval

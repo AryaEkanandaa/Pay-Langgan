@@ -43,13 +43,13 @@ func (h *CustomerHandler) GetByID(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid customer id")
+		return utils.BadRequest(c, "ID pelanggan tidak valid.")
 	}
 
 	cust, err := h.customerService.GetByID(id, businessID)
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "customer not found")
+			return utils.NotFound(c, "Pelanggan tidak ditemukan.")
 		}
 		return utils.InternalError(c, "failed to retrieve customer")
 	}
@@ -62,7 +62,7 @@ func (h *CustomerHandler) Create(c echo.Context) error {
 
 	var req models.CreateCustomerRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	cust, err := h.customerService.Create(businessID, req, middlewares.GetUserID(c))
@@ -83,12 +83,12 @@ func (h *CustomerHandler) Update(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid customer id")
+		return utils.BadRequest(c, "ID pelanggan tidak valid.")
 	}
 
 	var req models.UpdateCustomerRequest
 	if err := c.Bind(&req); err != nil {
-		return utils.BadRequest(c, "invalid request body")
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
 	}
 
 	cust, err := h.customerService.Update(id, businessID, req, middlewares.GetUserID(c))
@@ -97,7 +97,7 @@ func (h *CustomerHandler) Update(c echo.Context) error {
 			return utils.Conflict(c, "Pelanggan dengan email ini sudah terdaftar. Gunakan data pelanggan yang ada.")
 		}
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "customer not found")
+			return utils.NotFound(c, "Pelanggan tidak ditemukan.")
 		}
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
@@ -112,13 +112,13 @@ func (h *CustomerHandler) Delete(c echo.Context) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid customer id")
+		return utils.BadRequest(c, "ID pelanggan tidak valid.")
 	}
 
 	err = h.customerService.Delete(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "customer not found")
+			return utils.NotFound(c, "Pelanggan tidak ditemukan.")
 		}
 		if errors.Is(err, customerrepo.ErrHasHistory) {
 			return utils.Conflict(c, "Pelanggan ini punya riwayat langganan, invoice, atau pembayaran, jadi tidak bisa dihapus. Arsipkan pelanggan ini agar riwayatnya tetap tersimpan.")
@@ -143,7 +143,7 @@ func (h *CustomerHandler) setArchived(c echo.Context, archive bool) error {
 	businessID := middlewares.GetBusinessID(c)
 	id, err := utils.ParseID(c.Param("id"))
 	if err != nil {
-		return utils.BadRequest(c, "invalid customer id")
+		return utils.BadRequest(c, "ID pelanggan tidak valid.")
 	}
 	run, message := h.customerService.Restore, "Pelanggan dipulihkan."
 	if archive {
@@ -152,7 +152,7 @@ func (h *CustomerHandler) setArchived(c echo.Context, archive bool) error {
 	cust, err := run(id, businessID, middlewares.GetUserID(c))
 	if err != nil {
 		if errors.Is(err, utils.ErrNotFound) {
-			return utils.NotFound(c, "customer not found")
+			return utils.NotFound(c, "Pelanggan tidak ditemukan.")
 		}
 		if errors.Is(err, customerrepo.ErrHasRunningSubscriptions) {
 			return utils.Conflict(c, "Pelanggan ini masih punya langganan yang belum dibatalkan. Batalkan langganannya dulu, lalu arsipkan pelanggan.")
