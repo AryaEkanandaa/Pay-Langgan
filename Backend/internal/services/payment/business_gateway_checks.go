@@ -121,6 +121,10 @@ func verifyCredentials(ctx context.Context, input BusinessGatewayInput, xenditBa
 	var status int
 	switch input.Provider {
 	case "xendit":
+		// Xendit validates the session ID before looking it up: it must look like
+		// "ps-" plus 24 hex characters (27 in total), or the answer is a 400
+		// validation error instead of the 404 that proves the key works.
+		probe = xenditProbeSessionID(random)
 		client, err := provider.NewXenditProvider(input.XenditSecretKey, input.XenditCallbackToken, xenditBase, false)
 		if err != nil {
 			return CredentialsUnchecked
@@ -152,4 +156,10 @@ func verifyCredentials(ctx context.Context, input BusinessGatewayInput, xenditBa
 		return CredentialsRejected
 	}
 	return CredentialsUnchecked
+}
+
+// xenditProbeSessionID builds a session ID Xendit accepts but will never have
+// issued: "ps-" followed by 24 hex characters from 12 random bytes.
+func xenditProbeSessionID(random []byte) string {
+	return "ps-" + hex.EncodeToString(random[:12])
 }

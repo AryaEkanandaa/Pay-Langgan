@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ func TestProviderCredentialVerifier(t *testing.T) {
 		{"xendit valid", xenditInput(), 404, `{"error_code":"DATA_NOT_FOUND","message":"not found"}`, paymentsvc.CredentialsVerified},
 		{"xendit invalid", xenditInput(), 401, `{"error_code":"INVALID_API_KEY","message":"invalid"}`, paymentsvc.CredentialsRejected},
 		{"xendit outage", xenditInput(), 503, `{}`, paymentsvc.CredentialsUnchecked},
+		{"xendit validation error", xenditInput(), 400, `{"error_code":"API_VALIDATION_ERROR","message":"invalid session id"}`, paymentsvc.CredentialsUnchecked},
 		{"midtrans valid", midtransInput("sandbox"), 200, `{"status_code":"404","status_message":"Transaction doesn't exist."}`, paymentsvc.CredentialsVerified},
 		{"midtrans invalid", midtransInput("production"), 401, `{"status_code":"401","status_message":"Unknown Merchant server_key/id"}`, paymentsvc.CredentialsRejected},
 		{"midtrans outage", midtransInput("sandbox"), 500, `{"status_code":"500"}`, paymentsvc.CredentialsUnchecked},
@@ -34,7 +36,12 @@ func TestProviderCredentialVerifier(t *testing.T) {
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
 				key, _, _ := r.BasicAuth()
-				if r.Method != http.MethodGet || !strings.Contains(r.URL.Path, "paylanggan_verify_") || (key != "xnd_development_key" && key != "server-key") {
+				probe := strings.TrimSuffix(r.URL.Path[strings.LastIndex(strings.TrimSuffix(r.URL.Path, "/status"), "/")+1:], "/status")
+				wantProbe := regexp.MustCompile(`^paylanggan_verify_[0-9a-f]{24}$`)
+				if tc.input.Provider == "xendit" {
+					wantProbe = regexp.MustCompile(`^ps-[0-9a-f]{24}$`)
+				}
+				if r.Method != http.MethodGet || !wantProbe.MatchString(probe) || (key != "xnd_development_key" && key != "server-key") {
 					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 				}
 				prefix := "/xendit/sessions/"
