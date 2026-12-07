@@ -1,0 +1,22 @@
+[Unit]
+Description=PayLanggan email renderer (EMAIL_RENDERER_URL, 127.0.0.1 only)
+After=network.target
+
+[Service]
+Type=simple
+User=paylanggan
+Group=paylanggan
+WorkingDirectory=/opt/paylanggan/current/email
+Environment=NODE_ENV=production
+Environment=EMAIL_RENDER_PORT=3101
+ExecStart=/usr/bin/node /opt/paylanggan/current/email/email-render-server.mjs
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

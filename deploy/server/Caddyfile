@@ -1,0 +1,47 @@
+# PayLanggan behind Caddy, which gets and renews the HTTPS certificate itself.
+# setup.sh installs this as /etc/caddy/Caddyfile with the domain filled in.
+# One domain serves everything: /api/* and /public-assets/* go to the API on
+# 127.0.0.1:8080 (TRUSTED_PROXIES=127.0.0.1/32), the rest is the frontend.
+# /health and /health/ready stay internal (curl http://127.0.0.1:8080/health/ready).
+
+paylanggan.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@backend path /api/* /public-assets/*
+	handle @backend {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle {
+		root * /opt/paylanggan/current/web
+
+		# Checkout pages are embedded in businesses' websites; nothing else may
+		# be framed.
+		@checkout path /checkout/*
+		header @checkout Content-Security-Policy "frame-ancestors *"
+		@notCheckout not path /checkout/*
+		header @notCheckout {
+			Content-Security-Policy "frame-ancestors 'none'"
+			X-Frame-Options "DENY"
+		}
+
+		# Hashed build files never change; the drop-in script updates within
+		# minutes; index.html (every other path) is always revalidated.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@dropin path /paylanggan.js
+		header @dropin Cache-Control "public, max-age=300"
+		@page not path /assets/* /paylanggan.js
+		header @page Cache-Control "no-cache"
+
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -4,7 +4,7 @@
 # Worker: docker run --env-file .env paylanggan-backend /app/worker
 #         (all jobs; split with e.g. /app/worker -jobs=email and /app/worker -jobs=renewal,payments,platform)
 # payments, platform-worker, billing and email-worker are deprecated wrappers kept for one release.
-# Migrations are applied separately with `make migrate-up` (goose, ../Migrations).
+# Migrations: /app/migrate -dir <Migrations folder> up (cmd/migrate; mount ../Migrations).
 
 FROM golang:1.25-alpine AS build
 WORKDIR /src
@@ -13,7 +13,7 @@ RUN go mod download
 COPY . .
 RUN mkdir /out && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ \
     ./cmd/api ./cmd/worker ./cmd/billing ./cmd/payments ./cmd/platform-worker \
-    ./cmd/email-worker ./cmd/create-super-admin
+    ./cmd/email-worker ./cmd/create-super-admin ./cmd/migrate
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates tzdata \

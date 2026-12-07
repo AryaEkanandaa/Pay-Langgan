@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"net/http"
@@ -232,8 +233,39 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 	return e, nil
 }
 
+// checkConfig runs the API and worker configuration checks (they read the
+// same environment) and reports the result without starting anything:
+// deploy/server/deploy.sh calls it before migrating. Exit code 1 means the
+// API or the worker would refuse to start.
+func checkConfig(cfg *config.Config) int {
+	failed := false
+	for _, check := range []struct {
+		name     string
+		validate func() ([]string, error)
+	}{{"API", cfg.Validate}, {"worker", cfg.ValidateWorker}} {
+		warnings, err := check.validate()
+		for _, warning := range warnings {
+			fmt.Printf("%s: peringatan: %s\n", check.name, warning)
+		}
+		if err != nil {
+			fmt.Printf("%s: GAGAL: %s\n", check.name, err)
+			failed = true
+		}
+	}
+	if failed {
+		return 1
+	}
+	fmt.Printf("Konfigurasi valid (APP_ENV=%s).\n", cfg.AppEnv)
+	return 0
+}
+
 func main() {
+	onlyCheck := flag.Bool("check-config", false, "periksa konfigurasi API dan worker lalu keluar")
+	flag.Parse()
 	cfg := config.Load()
+	if *onlyCheck {
+		os.Exit(checkConfig(cfg))
+	}
 	warnings, err := cfg.Validate()
 	for _, warning := range warnings {
 		log.Printf("config warning: %s", warning)

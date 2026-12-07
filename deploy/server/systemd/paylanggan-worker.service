@@ -1,0 +1,25 @@
+[Unit]
+Description=PayLanggan worker (renewals, email, payments, platform billing, retention)
+After=network-online.target postgresql.service paylanggan-email.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paylanggan
+Group=paylanggan
+WorkingDirectory=/var/lib/paylanggan
+Environment=PAYLANGGAN_ENV_FILE=/etc/paylanggan/paylanggan.env
+ExecStart=/opt/paylanggan/current/bin/worker
+Restart=always
+RestartSec=10
+# A job in progress may run up to its WORKER_*_TIMEOUT.
+TimeoutStopSec=120
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/paylanggan
+
+[Install]
+WantedBy=multi-user.target

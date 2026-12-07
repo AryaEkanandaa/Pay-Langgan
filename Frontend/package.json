@@ -11,6 +11,7 @@
     "email:test": "vitest run src/emails/__tests__",
     "email:build": "esbuild scripts/email-render-server.ts --bundle --platform=node --format=esm --jsx=automatic --packages=external --outfile=dist/email-render-server.mjs",
     "email:serve": "npm run email:build && node dist/email-render-server.mjs",
+    "email:bundle": "esbuild scripts/email-render-server.ts --bundle --platform=node --format=esm --jsx=automatic --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist-email/email-render-server.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },

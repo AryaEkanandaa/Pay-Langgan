@@ -25,6 +25,8 @@ CLAUDE.local.md
 /Backend/api
 /Frontend/dist/
 /Frontend/dist-ssr/
+/Frontend/dist-email/
+/deploy/release/
 
 # Dependensi
 node_modules/

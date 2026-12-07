@@ -1,0 +1,25 @@
+[Unit]
+Description=PayLanggan API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paylanggan
+Group=paylanggan
+WorkingDirectory=/var/lib/paylanggan
+Environment=PAYLANGGAN_ENV_FILE=/etc/paylanggan/paylanggan.env
+ExecStart=/opt/paylanggan/current/bin/api
+Restart=always
+RestartSec=5
+# The API finishes in-flight requests on SIGTERM.
+TimeoutStopSec=30
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/paylanggan
+
+[Install]
+WantedBy=multi-user.target

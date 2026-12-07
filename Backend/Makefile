@@ -3,11 +3,9 @@ export
 
 # Variables
 GO ?= go
-GOOSE ?= goose
 MIGRATIONS_DIR ?= ../Migrations
-DB_DSN ?= host=$(DB_HOST) port=$(DB_PORT) user=$(DB_USER) password=$(DB_PASSWORD) dbname=$(DB_NAME) sslmode=$(DB_SSLMODE)
 
-.PHONY: run migrate-up migrate-down migrate-status test tidy
+.PHONY: run migrate-up migrate-status test tidy
 
 run:
 	$(GO) run ./cmd/api
@@ -29,14 +27,14 @@ platform-worker:
 email-worker:
 	$(GO) run ./cmd/worker -jobs=email
 
+# goose cannot parse the YYYY-MM-DD-NN_name.sql file names; cmd/migrate
+# applies them and records versions in goose_db_version. There is no down:
+# restore a pg_dump backup instead.
 migrate-up:
-	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(DB_DSN)" up
-
-migrate-down:
-	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(DB_DSN)" down
+	$(GO) run ./cmd/migrate -dir $(MIGRATIONS_DIR) up
 
 migrate-status:
-	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(DB_DSN)" status
+	$(GO) run ./cmd/migrate -dir $(MIGRATIONS_DIR) status
 
 test:
 	$(GO) test ./... -v
@@ -55,6 +53,7 @@ build:
 	$(GO) build -o bin/billing ./cmd/billing
 	$(GO) build -o bin/email-worker ./cmd/email-worker
 	$(GO) build -o bin/create-super-admin ./cmd/create-super-admin
+	$(GO) build -o bin/migrate ./cmd/migrate
 
 .PHONY: docker-up docker-down
 
