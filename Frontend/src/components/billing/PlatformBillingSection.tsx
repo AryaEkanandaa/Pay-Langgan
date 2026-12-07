@@ -16,7 +16,7 @@ import { billingDate } from './format'
 import ErrorMessage from '../ui/ErrorMessage'
 
 /** Same auto-debit wording the server records with each consent. */
-const fallbackConsentText = 'Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui halaman ini.'
+const fallbackConsentText = 'Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui Pengaturan.'
 const paymentPath = '/dashboard/bayar-paylanggan'
 
 export default function PlatformBillingSection() {

@@ -26,7 +26,7 @@ function emailWithBreak(email?: string) {
   return email && at > 0 ? <>{email.slice(0, at)}<wbr />{email.slice(at)}</> : email
 }
 
-const fallbackConsentText = 'Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui halaman ini.'
+const fallbackConsentText = 'Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui Pengaturan.'
 const settingsPath = '/dashboard/pengaturan#langganan-tagihan'
 
 /**

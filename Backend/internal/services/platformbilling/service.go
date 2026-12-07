@@ -63,11 +63,11 @@ type Plan struct {
 
 // ConsentVersion names the wording of AutoRenewConsentText. Change both
 // together so every recorded consent points at the text the admin agreed to.
-const ConsentVersion = "v1"
+const ConsentVersion = "v2"
 
 // AutoRenewConsentText is the auto-debit agreement shown next to the checkbox,
 // both when subscribing and when turning auto-renewal back on.
-const AutoRenewConsentText = "Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui halaman ini."
+const AutoRenewConsentText = "Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui Pengaturan."
 
 // ErrRenewalPeriodEnded means the paid period is over, so auto-renewal cannot
 // simply be switched back on: the business has to pay for a new period.
