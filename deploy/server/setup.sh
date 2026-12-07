@@ -3,7 +3,7 @@
 # 12). Run as root from an unpacked release, after installing Caddy and
 # Node.js 20+ (see deploy/README.md):
 #
-#   sudo ./deploy/server/setup.sh paylanggan.domainmu.com
+#   sudo bash ./deploy/server/setup.sh paylanggan.domainmu.com
 #
 # It creates the paylanggan system user and folders, installs PostgreSQL,
 # creates the database and its six accounts, writes
@@ -46,6 +46,7 @@ fi
 step "Memasang PostgreSQL dan ufw"
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql postgresql-client ufw openssl
+systemctl enable --now postgresql >/dev/null
 
 step "Membuat user dan folder"
 id paylanggan >/dev/null 2>&1 || useradd --system --home-dir /var/lib/paylanggan --shell /usr/sbin/nologin paylanggan
@@ -115,7 +116,20 @@ systemctl daemon-reload
 systemctl enable paylanggan-api paylanggan-worker paylanggan-email paylanggan-backup.timer >/dev/null
 
 step "Firewall: hanya SSH, HTTP, HTTPS"
-ufw allow OpenSSH >/dev/null
+# Open the port(s) sshd actually listens on, not just 22: enabling ufw without
+# them locks you out of the server.
+# sshd -T needs /run/sshd, which is missing while Ubuntu 24.04's ssh.socket
+# has not started sshd yet.
+[[ -d /run/sshd ]] || install -d -m 755 /run/sshd
+ssh_ports="$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -u)"
+if [[ -z "$ssh_ports" ]]; then
+  echo "Port SSH tidak bisa dibaca dari 'sshd -T'; firewall TIDAK diaktifkan." >&2
+  echo "Aktifkan sendiri: sudo ufw allow <port-ssh>/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw enable" >&2
+  exit 1
+fi
+for port in $ssh_ports; do
+  ufw allow "$port/tcp" comment 'SSH' >/dev/null
+done
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
 ufw --force enable >/dev/null
@@ -127,5 +141,5 @@ Selesai. Langkah berikutnya:
   1. Isi nilai [isi] di $ENV_FILE (Xendit, SMTP, S3/R2):
        sudo nano $ENV_FILE
      Simpan salinan PAYMENT_CREDENTIAL_ENCRYPTION_KEY di password manager.
-  2. Pasang release: sudo $HERE/deploy.sh <file release .tar.gz>
+  2. Pasang release: sudo bash $HERE/deploy.sh <file release .tar.gz>
 EOF

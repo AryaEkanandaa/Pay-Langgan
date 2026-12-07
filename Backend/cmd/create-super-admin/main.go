@@ -68,7 +68,7 @@ func main() {
 	}
 
 	if err := enroll(auth, normalizedEmail); err != nil {
-		log.Fatalf("authenticator not enrolled: %v\nRun again later: go run ./cmd/create-super-admin -enroll-totp -email %s", err, normalizedEmail)
+		log.Fatalf("authenticator not enrolled: %v\nRun again later with -enroll-totp -email %s", err, normalizedEmail)
 	}
 }
 

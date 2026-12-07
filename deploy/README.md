@@ -82,7 +82,7 @@ repositori bawaan Ubuntu 22.04/24.04 terlalu lama.
 scp deploy/release/paylanggan-XXXX.tar.gz user@server:/tmp/
 ssh user@server
 cd /tmp && tar -xzf paylanggan-XXXX.tar.gz
-sudo paylanggan-XXXX/deploy/server/setup.sh app.domainmu.com
+sudo bash paylanggan-XXXX/deploy/server/setup.sh app.domainmu.com
 ```
 
 `setup.sh` aman dijalankan ulang. Isinya:
@@ -100,8 +100,12 @@ sudo paylanggan-XXXX/deploy/server/setup.sh app.domainmu.com
   dibuat acak. Nilai yang sudah terisi tidak diganti.
 - **Caddy dan systemd:** memasang Caddyfile dan unit systemd, lalu mengaktifkannya.
   Layanan belum dinyalakan.
-- **Firewall:** hanya membuka SSH, 80, dan 443 lewat `ufw`. API (8080), renderer
-  (3101), dan PostgreSQL hanya bisa diakses dari mesin itu sendiri.
+- **Firewall:** hanya membuka port SSH, 80, dan 443 lewat `ufw`. Port SSH dibaca
+  dari `sshd -T`, jadi port selain 22 ikut dibuka. API (8080), renderer (3101), dan
+  PostgreSQL hanya bisa diakses dari mesin itu sendiri.
+
+Skrip dijalankan dengan `bash` karena arsip yang dibuat di Windows tidak membawa
+izin eksekusi. `deploy.sh` merapikan izin berkas release setelah dibongkar.
 
 ## Langkah 4: isi konfigurasi
 
@@ -125,7 +129,7 @@ baru. Nyalakan hanya setelah alur itu diuji di sandbox.
 ## Langkah 5: pasang release
 
 ```bash
-sudo /tmp/paylanggan-XXXX/deploy/server/deploy.sh /tmp/paylanggan-XXXX.tar.gz
+sudo bash /tmp/paylanggan-XXXX/deploy/server/deploy.sh /tmp/paylanggan-XXXX.tar.gz
 ```
 
 Urutannya:

@@ -2,7 +2,7 @@
 # Installs a PayLanggan release built by deploy/build-release.ps1. Run as root
 # on the server after setup.sh:
 #
-#   sudo ./deploy.sh /path/to/paylanggan-<versi>.tar.gz
+#   sudo bash ./deploy.sh /path/to/paylanggan-<versi>.tar.gz
 #
 # Steps: unpack into /opt/paylanggan/releases/<versi>, check the configuration,
 # back up the database, apply migrations, switch /opt/paylanggan/current to the
@@ -49,8 +49,11 @@ else
   mv "$inner" "$TARGET"
   rm -rf "$tmp"
 fi
-chmod 755 "$TARGET"/bin/* "$TARGET"/deploy/server/*.sh
+# Archives built on Windows carry no Unix modes (files 666, folders 777):
+# make the release writable only by root, and the programs executable.
 chown -R root:root "$TARGET"
+chmod -R u=rwX,go=rX "$TARGET"
+chmod 755 "$TARGET"/bin/* "$TARGET"/deploy/server/*.sh
 cat "$TARGET/VERSION" 2>/dev/null || true
 
 step "Memeriksa konfigurasi produksi"
@@ -72,6 +75,8 @@ ln -sfn "$TARGET" "$BASE/current.new"
 mv -Tf "$BASE/current.new" "$BASE/current"
 systemctl restart paylanggan-email paylanggan-api paylanggan-worker
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
+# setup.sh only enables the timer; its script exists from the first release on.
+systemctl start paylanggan-backup.timer
 
 step "Menunggu API siap"
 ready=false

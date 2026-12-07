@@ -105,4 +105,4 @@ Write-Output ''
 Write-Output "Selesai: $archive ($size)"
 Write-Output 'Salin ke server lalu pasang:'
 Write-Output "  scp `"$archive`" user@server:/tmp/"
-Write-Output "  ssh user@server 'cd /tmp && tar -xzf $name.tar.gz && sudo $name/deploy/server/deploy.sh /tmp/$name.tar.gz'"
+Write-Output "  ssh user@server 'cd /tmp && tar -xzf $name.tar.gz && sudo bash $name/deploy/server/deploy.sh /tmp/$name.tar.gz'"
