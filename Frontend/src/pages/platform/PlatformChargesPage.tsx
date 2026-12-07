@@ -132,7 +132,7 @@ function ResolveDialog({ token, target, onClose, onDone }: { token: string; targ
         : <>Debit untuk <strong>{target.charge.business_name}</strong> ditutup sebagai gagal dan tidak dicoba ulang. Bisnis perlu membayar tagihan ini lewat checkout.</>) : ''}
     >
       <div className="mt-4">
-        <Textarea label="Catatan" hint="(opsional)" value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} placeholder="Contoh: dicek di dashboard Xendit, status PAID" />
+        <Textarea label="Catatan" hint="(opsional)" value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} placeholder={success ? 'Contoh: dicek di dashboard Xendit, status PAID' : 'Contoh: dicek di dashboard Xendit, status FAILED'} />
       </div>
     </ConfirmDialog>
   )
