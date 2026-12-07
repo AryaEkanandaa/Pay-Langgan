@@ -60,7 +60,7 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
   {
     label: 'Penagihan',
     items: [
-      { label: 'Pelanggan', to: '/dashboard/pelanggan', icon: Users, allowedRoles: ['admin', 'sales'] },
+      { label: 'Pelanggan', to: '/dashboard/pelanggan', icon: Users, allowedRoles: ['admin', 'sales', 'finance'] },
       { label: 'Langganan', to: '/dashboard/langganan', icon: Repeat, allowedRoles: ['admin', 'sales'] },
       { label: 'Invoice', to: '/dashboard/invoices', icon: FileText, allowedRoles: ['admin', 'sales', 'finance'] },
       { label: 'Pembayaran', to: '/dashboard/pembayaran', icon: CreditCard, allowedRoles: ['admin', 'finance'] },

@@ -25,7 +25,9 @@ export default function DataTable({ columns, loading, rowCount, empty, minWidth 
   if (rowCount === 0) return typeof empty === 'string' ? <EmptyState title={empty} /> : <>{empty}</>
   return (
     <div className="glass overflow-hidden rounded-2xl" aria-busy={loading}>
-      <div className="overflow-x-auto">
+      {/* relative: the sr-only heading is absolutely positioned; without a
+          positioned ancestor here it escapes the scroll box and widens the page. */}
+      <div className="relative overflow-x-auto">
         <table className="w-full text-left text-[13px]" style={{ minWidth }}>
           <thead>
             <tr className="border-b border-white/50">

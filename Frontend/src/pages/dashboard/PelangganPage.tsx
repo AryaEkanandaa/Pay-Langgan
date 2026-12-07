@@ -38,6 +38,8 @@ const customerStatus: Record<CustomerStatus, { label: string; tone: StampTone }>
 export default function PelangganPage() {
   const { auth } = useAuth()
   const token = auth?.token
+  // Finance may look up customers but not change them (backend write routes are admin/sales).
+  const canEdit = auth?.user.role !== 'finance'
 
   const [customers, setCustomers] = useState<Customer[]>([])
   const [total, setTotal] = useState(0)
@@ -146,8 +148,8 @@ export default function PelangganPage() {
     <div>
       <DashboardPageHeader
         title="Pelanggan"
-        description="Kelola data pelanggan bisnis Anda."
-        actions={<SubmitButton type="button" onClick={openCreateModal}>+ Tambah Pelanggan</SubmitButton>}
+        description={canEdit ? 'Kelola data pelanggan bisnis Anda.' : 'Lihat data pelanggan bisnis Anda.'}
+        actions={canEdit ? <SubmitButton type="button" onClick={openCreateModal}>+ Tambah Pelanggan</SubmitButton> : undefined}
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-4">
@@ -188,12 +190,12 @@ export default function PelangganPage() {
         loading={isLoading}
         rowCount={customers.length}
         minWidth={640}
-        columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Kontak' }, { label: 'Status' }, { label: 'Terdaftar' }, { label: 'Aksi', hidden: true }]}
+        columns={[{ label: 'Nama' }, { label: 'Email' }, { label: 'Kontak' }, { label: 'Status' }, { label: 'Terdaftar' }, ...(canEdit ? [{ label: 'Aksi', hidden: true }] : [])]}
         empty={archived === 'only' && !search && !status
           ? <EmptyState title="Belum ada pelanggan yang diarsipkan" />
           : search || status || archived
           ? <EmptyState title="Tidak ada pelanggan yang cocok" description="Ubah kata kunci pencarian atau filter." />
-          : <EmptyState icon={Users} title="Belum ada pelanggan" action={<TextButton onClick={openCreateModal}>Tambah pelanggan pertama</TextButton>} />}
+          : <EmptyState icon={Users} title="Belum ada pelanggan" action={canEdit ? <TextButton onClick={openCreateModal}>Tambah pelanggan pertama</TextButton> : undefined} />}
       >
         {customers.map((customer) => {
           const stamp = customerStatus[customer.status ?? 'prospect']
@@ -208,11 +210,13 @@ export default function PelangganPage() {
                   : <StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp>}
               </td>
               <td className={`${tableCell} text-body`}>{new Date(customer.created_at).toLocaleDateString('id-ID')}</td>
-              <td className={`${tableCell} whitespace-nowrap text-right`}>
-                <TextButton onClick={() => openEditModal(customer)} className="mr-3">Edit</TextButton>
-                <TextButton onClick={() => archiveConfirm.ask(customer)} className="mr-3">{customer.archived_at ? 'Pulihkan' : 'Arsipkan'}</TextButton>
-                <TextButton tone="danger" onClick={() => handleDelete(customer)}>Hapus</TextButton>
-              </td>
+              {canEdit && (
+                <td className={`${tableCell} whitespace-nowrap text-right`}>
+                  <TextButton onClick={() => openEditModal(customer)} className="mr-3">Edit</TextButton>
+                  <TextButton onClick={() => archiveConfirm.ask(customer)} className="mr-3">{customer.archived_at ? 'Pulihkan' : 'Arsipkan'}</TextButton>
+                  <TextButton tone="danger" onClick={() => handleDelete(customer)}>Hapus</TextButton>
+                </td>
+              )}
             </tr>
           )
         })}

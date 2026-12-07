@@ -76,4 +76,16 @@ describe('activity sentences', () => {
     expect(dayHeading(new Date('2026-12-03T08:00:00').toISOString(), now)).toBe('Hari ini')
     expect(dayHeading(new Date('2026-12-02T08:00:00').toISOString(), now)).toBe('Kemarin')
   })
+
+  it('counts relative days by calendar day, matching the day heading', () => {
+    const now = new Date('2026-12-07T09:00:00')
+    const at = (local: string) => new Date(local).toISOString()
+    // 34 hours ago, but two calendar days back.
+    expect(relativeTime(at('2026-12-05T23:00:00'), now)).toBe('2 hari yang lalu')
+    expect(dayHeading(at('2026-12-05T23:00:00'), now)).not.toBe('Kemarin')
+    // 26 hours ago, one calendar day back.
+    expect(relativeTime(at('2026-12-06T07:00:00'), now)).toBe('kemarin')
+    // Recent hours stay in hours even across midnight.
+    expect(relativeTime(at('2026-12-06T22:00:00'), now)).toBe('11 jam yang lalu')
+  })
 })

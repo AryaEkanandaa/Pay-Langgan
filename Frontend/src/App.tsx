@@ -73,13 +73,13 @@ function App() {
           </Route>
           <Route index element={page(<DashboardIndex />)} />
           <Route element={<RequireRole roles={['admin', 'sales']} fallback="/dashboard" />}>
-            <Route path="pelanggan" element={page(<PelangganPage />)} />
             <Route path="langganan" element={page(<LanggananPage />)} />
             <Route path="katalog" element={page(<KatalogPage />)} />
             <Route path="kupon" element={page(<KuponPage />)} />
             <Route path="persetujuan-harga" element={page(<PersetujuanHargaPage />)} />
           </Route>
           <Route element={<RequireRole roles={['admin', 'sales', 'finance']} fallback="/dashboard" />}>
+            <Route path="pelanggan" element={page(<PelangganPage />)} />
             <Route path="invoices" element={page(<InvoicePage />)} />
             <Route path="email-pelanggan" element={page(<CustomerEmailPage />)} />
           </Route>

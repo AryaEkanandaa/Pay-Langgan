@@ -148,6 +148,13 @@ export function activityDescription(entry: AuditLogEntry) {
 }
 
 const relative = new Intl.RelativeTimeFormat('id-ID', { numeric: 'auto' })
+// numeric: 'auto' turns -2 days into "kemarin dulu"; plain numbers read clearer past yesterday.
+const relativeNumeric = new Intl.RelativeTimeFormat('id-ID', { numeric: 'always' })
+
+/** Local calendar day as a day number, so differences ignore the time of day and DST. */
+function calendarDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+}
 
 /** "baru saja", "5 menit lalu", "kemarin", "3 hari lalu"; older than a month falls back to the date. */
 export function relativeTime(value: string, now = new Date()) {
@@ -155,8 +162,12 @@ export function relativeTime(value: string, now = new Date()) {
   const abs = Math.abs(seconds)
   if (abs < 45) return 'baru saja'
   if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute')
-  if (abs < 86400) return relative.format(Math.round(seconds / 3600), 'hour')
-  if (abs < 30 * 86400) return relative.format(Math.round(seconds / 86400), 'day')
+  if (abs < 12 * 3600) return relative.format(Math.round(seconds / 3600), 'hour')
+  // Count calendar days, not 24-hour blocks: 23:00 two days ago is "2 hari lalu", not "kemarin",
+  // so the label agrees with the dayHeading group the entry sits under.
+  const days = calendarDay(new Date(value)) - calendarDay(now)
+  if (days === 0) return relative.format(Math.round(seconds / 3600), 'hour')
+  if (Math.abs(days) < 30) return Math.abs(days) === 1 ? relative.format(days, 'day') : relativeNumeric.format(days, 'day')
   return new Date(value).toLocaleDateString('id-ID', { dateStyle: 'medium' })
 }
 
