@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AddOn, AddOnAttachment, Plan, Product, Service } from '../api'
 import {
+  archiveConfirmCopy,
   billingCycles,
   isSellable,
   addOnsForPlan,
@@ -295,5 +296,28 @@ describe('runQuickCreate', () => {
 describe('billing cycles', () => {
   it('offers only the cycles the backend accepts', () => {
     expect([...billingCycles]).toEqual(['monthly', 'yearly'])
+  })
+})
+
+describe('archiveConfirmCopy', () => {
+  it('names the item and keeps running subscriptions billed when archiving', () => {
+    const copy = archiveConfirmCopy('products', true)
+    expect(copy.title).toBe('Arsipkan produk?')
+    expect(copy.noun).toBe('Produk')
+    expect(copy.confirmLabel).toBe('Arsipkan')
+    expect(copy.effect).toContain('Langganan yang sudah berjalan tetap ditagih.')
+  })
+
+  it('speaks of adding an add-on, not choosing it', () => {
+    const copy = archiveConfirmCopy('add-ons', true)
+    expect(copy.title).toBe('Arsipkan add-on?')
+    expect(copy.effect).toContain('tidak bisa ditambahkan ke langganan baru')
+  })
+
+  it('offers to restore an archived plan', () => {
+    const copy = archiveConfirmCopy('plans', false)
+    expect(copy.title).toBe('Pulihkan plan?')
+    expect(copy.confirmLabel).toBe('Pulihkan')
+    expect(copy.effect).toBe('akan aktif lagi dan bisa dipilih untuk langganan baru.')
   })
 })

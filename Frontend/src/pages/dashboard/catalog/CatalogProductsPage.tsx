@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Package } from 'lucide-react'
 import DashboardPageHeader from '../../../components/dashboard/DashboardPageHeader'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import CatalogArchiveDialog, { type ArchiveTarget } from './CatalogArchiveDialog'
 import DataTable, { tableCell, tableRow } from '../../../components/ui/DataTable'
 import EmptyState from '../../../components/ui/EmptyState'
 import ErrorMessage, { NoticeMessage } from '../../../components/ui/ErrorMessage'
@@ -15,7 +16,7 @@ import { textButtonClass } from '../../../components/ui/buttonStyles'
 import { useAuth } from '../../../context/AuthContext'
 import { useCatalogData } from '../../../hooks/useCatalogData'
 import { useConfirmAction } from '../../../hooks/useConfirmAction'
-import { ApiError, deleteProduct, setCatalogArchived, updateProduct, type Product } from '../../../lib/api'
+import { deleteProduct, updateProduct, type Product } from '../../../lib/api'
 import { isArchived, type QuickCreateResult } from '../../../lib/catalog'
 import { catalogStatus, pageRows, productRows, searchRows } from '../../../lib/catalogTable'
 import ProductFormModal from './ProductFormModal'
@@ -32,9 +33,8 @@ export default function CatalogProductsPage() {
   const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [archiving, setArchiving] = useState<ArchiveTarget | null>(null)
   const removal = useConfirmAction<Product>()
 
   const rows = searchRows(
@@ -44,18 +44,6 @@ export default function CatalogProductsPage() {
   )
   const shown = pageRows(rows, page, PAGE_SIZE)
 
-  async function toggleArchive(product: Product) {
-    setBusy(product.id)
-    setMessage(null)
-    try {
-      await setCatalogArchived(token, 'products', product.id, !isArchived(product))
-      await reload()
-    } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : 'Gagal mengubah arsip produk.')
-    } finally {
-      setBusy(null)
-    }
-  }
 
   async function handleCreated(result: QuickCreateResult) {
     await reload()
@@ -94,7 +82,7 @@ export default function CatalogProductsPage() {
         className="mb-4 w-full max-w-xs"
       />
 
-      <ErrorMessage message={error ?? message} className="mb-4" />
+      <ErrorMessage message={error} className="mb-4" />
       <NoticeMessage message={notice} className="mb-4" />
 
       <DataTable
@@ -123,7 +111,7 @@ export default function CatalogProductsPage() {
               </td>
               <td className={`${tableCell} whitespace-nowrap text-right`}>
                 <TextButton onClick={() => setEditing(product)} className="mr-3">Edit</TextButton>
-                <TextButton onClick={() => void toggleArchive(product)} disabled={busy === product.id} className={product.subscription_count === 0 ? 'mr-3' : ''}>
+                <TextButton onClick={() => setArchiving({ kind: 'products', id: product.id, name: product.name, archived: isArchived(product) })} className={product.subscription_count === 0 ? 'mr-3' : ''}>
                   {archived ? 'Pulihkan' : 'Arsipkan'}
                 </TextButton>
                 {product.subscription_count === 0 && (
@@ -158,6 +146,7 @@ export default function CatalogProductsPage() {
           await reload()
         }}
       />
+      <CatalogArchiveDialog target={archiving} onClose={() => setArchiving(null)} onDone={reload} />
       <ConfirmDialog
         open={removal.open}
         onClose={removal.close}

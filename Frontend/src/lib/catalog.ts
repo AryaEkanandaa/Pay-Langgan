@@ -57,6 +57,38 @@ const byAttachment = (a: AttachedAddOn, b: AttachedAddOn) =>
 
 export const isArchived = (item: { archived_at?: string | null }) => Boolean(item.archived_at)
 
+/** The catalog items that can be archived, as named in their API path. */
+export type ArchivableKind = 'products' | 'plans' | 'add-ons'
+
+const archivableNoun: Record<ArchivableKind, string> = { products: 'Produk', plans: 'Plan', 'add-ons': 'Add-on' }
+
+export interface ArchiveConfirmCopy {
+  title: string
+  /** Sentence start before the item's name, e.g. "Produk". */
+  noun: string
+  /** Rest of the sentence after the name. */
+  effect: string
+  confirmLabel: string
+}
+
+/** Text of the dialog that confirms archiving or restoring a product, plan or add-on. */
+export function archiveConfirmCopy(kind: ArchivableKind, archiving: boolean): ArchiveConfirmCopy {
+  const noun = archivableNoun[kind]
+  if (!archiving) {
+    return {
+      title: `Pulihkan ${noun.toLowerCase()}?`,
+      noun,
+      effect: 'akan aktif lagi dan bisa dipilih untuk langganan baru.',
+      confirmLabel: 'Pulihkan',
+    }
+  }
+  const effect =
+    kind === 'add-ons'
+      ? 'tidak akan muncul di checkout dan tidak bisa ditambahkan ke langganan baru. Langganan yang sudah memakainya tetap ditagih.'
+      : 'tidak akan muncul di checkout dan tidak bisa dipilih untuk langganan baru. Langganan yang sudah berjalan tetap ditagih.'
+  return { title: `Arsipkan ${noun.toLowerCase()}?`, noun, effect: `${effect} Anda bisa memulihkannya kapan saja.`, confirmLabel: 'Arsipkan' }
+}
+
 /**
  * Whether a plan or add-on can be sold: not archived and approved. Items
  * created by sales wait for an admin; rejected ones can only be deleted.

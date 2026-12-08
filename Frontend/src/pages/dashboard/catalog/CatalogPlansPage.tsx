@@ -4,6 +4,7 @@ import { Tags } from 'lucide-react'
 import DashboardPageHeader from '../../../components/dashboard/DashboardPageHeader'
 import CatalogApprovalBadge from '../../../components/dashboard/CatalogApprovalBadge'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import CatalogArchiveDialog, { type ArchiveTarget } from './CatalogArchiveDialog'
 import DataTable, { tableCell, tableRow } from '../../../components/ui/DataTable'
 import EmptyState from '../../../components/ui/EmptyState'
 import ErrorMessage, { NoticeMessage } from '../../../components/ui/ErrorMessage'
@@ -16,7 +17,7 @@ import { textButtonClass } from '../../../components/ui/buttonStyles'
 import { useAuth } from '../../../context/AuthContext'
 import { useCatalogData } from '../../../hooks/useCatalogData'
 import { useConfirmAction } from '../../../hooks/useConfirmAction'
-import { ApiError, createPlan, deletePlan, setCatalogArchived, updatePlan, type Plan } from '../../../lib/api'
+import { createPlan, deletePlan, updatePlan, type Plan } from '../../../lib/api'
 import { isArchived } from '../../../lib/catalog'
 import { catalogStatus, pageRows, planRows, searchRows } from '../../../lib/catalogTable'
 import { formatCurrency } from '../../../lib/format'
@@ -34,27 +35,14 @@ export default function CatalogPlansPage() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [form, setForm] = useState<{ plan: Plan | null } | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [archiving, setArchiving] = useState<ArchiveTarget | null>(null)
   const removal = useConfirmAction<Plan>()
 
   const products = data?.products ?? []
   const rows = searchRows(planRows(products, data?.plans ?? []), search, (row) => [row.plan.name, row.product?.name])
   const shown = pageRows(rows, page, PAGE_SIZE)
 
-  async function toggleArchive(plan: Plan) {
-    setBusy(plan.id)
-    setMessage(null)
-    try {
-      await setCatalogArchived(token, 'plans', plan.id, !isArchived(plan))
-      await reload()
-    } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : 'Gagal mengubah arsip plan.')
-    } finally {
-      setBusy(null)
-    }
-  }
 
   async function confirmRemoval() {
     await removal.run(async (plan) => {
@@ -88,7 +76,7 @@ export default function CatalogPlansPage() {
         className="mb-4 w-full max-w-xs"
       />
 
-      <ErrorMessage message={error ?? message} className="mb-4" />
+      <ErrorMessage message={error} className="mb-4" />
       <NoticeMessage message={notice} className="mb-4" />
 
       <DataTable
@@ -136,7 +124,7 @@ export default function CatalogPlansPage() {
                 {!rejected && (
                   <>
                     <TextButton onClick={() => setForm({ plan })} className="mr-3">Edit</TextButton>
-                    <TextButton onClick={() => void toggleArchive(plan)} disabled={busy === plan.id} className={plan.subscription_count === 0 ? 'mr-3' : ''}>
+                    <TextButton onClick={() => setArchiving({ kind: 'plans', id: plan.id, name: plan.name, archived: isArchived(plan) })} className={plan.subscription_count === 0 ? 'mr-3' : ''}>
                       {archived ? 'Pulihkan' : 'Arsipkan'}
                     </TextButton>
                   </>
@@ -171,6 +159,7 @@ export default function CatalogPlansPage() {
           await reload()
         }}
       />
+      <CatalogArchiveDialog target={archiving} onClose={() => setArchiving(null)} onDone={reload} />
       <ConfirmDialog
         open={removal.open}
         onClose={removal.close}

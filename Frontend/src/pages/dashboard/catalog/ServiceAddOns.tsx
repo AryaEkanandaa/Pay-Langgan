@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import CatalogArchiveDialog, { type ArchiveTarget } from './CatalogArchiveDialog'
 import StatusStamp from '../../../components/ui/StatusStamp'
 import { useConfirmAction } from '../../../hooks/useConfirmAction'
 import { useAuth } from '../../../context/AuthContext'
-import { ApiError, createAddOn, deleteAddOn, setCatalogArchived, updateAddOn, type AddOn } from '../../../lib/api'
+import { createAddOn, deleteAddOn, updateAddOn, type AddOn } from '../../../lib/api'
 import { addOnUsage, attachmentLabels, isArchived, type CatalogGroup } from '../../../lib/catalog'
 import { formatCurrency } from '../../../lib/format'
 import AddOnFormModal from './AddOnFormModal'
 import { attachmentTone, dashedButton, iconButton, perCycle } from './catalogStyles'
-import ErrorMessage, { NoticeMessage } from '../../../components/ui/ErrorMessage'
+import { NoticeMessage } from '../../../components/ui/ErrorMessage'
 import { savedPricingNotice } from '../../../lib/pricingApproval'
 import CatalogApprovalBadge from '../../../components/dashboard/CatalogApprovalBadge'
 
@@ -25,23 +26,10 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
   const { auth } = useAuth()
   const token = auth?.token ?? ''
   const [form, setForm] = useState<{ addOn: AddOn | null } | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [archiving, setArchiving] = useState<ArchiveTarget | null>(null)
   const removal = useConfirmAction<AddOn>()
 
-  async function toggleArchive(addOn: AddOn) {
-    setBusy(addOn.id)
-    setMessage(null)
-    try {
-      await setCatalogArchived(token, 'add-ons', addOn.id, !isArchived(addOn))
-      await onChanged()
-    } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : 'Gagal mengubah arsip add-on.')
-    } finally {
-      setBusy(null)
-    }
-  }
 
   return (
     <div id="catalog-detail" className="scroll-mt-6 space-y-5">
@@ -53,7 +41,6 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
         </p>
       </div>
 
-      <ErrorMessage message={message} className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 dark:border-red-400/30 dark:bg-red-400/10" />
       <NoticeMessage message={notice} />
 
       <section className="glass rounded-[12px] p-5" aria-label="Add-on layanan">
@@ -107,8 +94,7 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
                           <button
                             type="button"
                             className={iconButton}
-                            disabled={busy === addOn.id}
-                            onClick={() => void toggleArchive(addOn)}
+                            onClick={() => setArchiving({ kind: 'add-ons', id: addOn.id, name: addOn.name, archived: isArchived(addOn) })}
                             aria-label={`${archived ? 'Pulihkan' : 'Arsipkan'} add-on ${addOn.name}`}
                             title={archived ? 'Pulihkan' : 'Arsipkan'}
                           >
@@ -159,6 +145,7 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
           await onChanged()
         }}
       />
+      <CatalogArchiveDialog target={archiving} onClose={() => setArchiving(null)} onDone={onChanged} />
       <ConfirmDialog
         open={removal.open}
         onClose={removal.close}

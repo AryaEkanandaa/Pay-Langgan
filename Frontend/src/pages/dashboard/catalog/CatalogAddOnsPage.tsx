@@ -3,6 +3,7 @@ import { PackagePlus } from 'lucide-react'
 import DashboardPageHeader from '../../../components/dashboard/DashboardPageHeader'
 import CatalogApprovalBadge from '../../../components/dashboard/CatalogApprovalBadge'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import CatalogArchiveDialog, { type ArchiveTarget } from './CatalogArchiveDialog'
 import DataTable, { tableCell, tableRow } from '../../../components/ui/DataTable'
 import EmptyState from '../../../components/ui/EmptyState'
 import ErrorMessage, { NoticeMessage } from '../../../components/ui/ErrorMessage'
@@ -14,7 +15,7 @@ import TextButton from '../../../components/ui/TextButton'
 import { useAuth } from '../../../context/AuthContext'
 import { useCatalogData } from '../../../hooks/useCatalogData'
 import { useConfirmAction } from '../../../hooks/useConfirmAction'
-import { ApiError, createAddOn, deleteAddOn, setCatalogArchived, updateAddOn, type AddOn } from '../../../lib/api'
+import { createAddOn, deleteAddOn, updateAddOn, type AddOn } from '../../../lib/api'
 import { isArchived } from '../../../lib/catalog'
 import { addOnRows, catalogStatus, pageRows, searchRows } from '../../../lib/catalogTable'
 import { formatCurrency } from '../../../lib/format'
@@ -32,9 +33,8 @@ export default function CatalogAddOnsPage() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [form, setForm] = useState<{ addOn: AddOn | null } | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [archiving, setArchiving] = useState<ArchiveTarget | null>(null)
   const removal = useConfirmAction<AddOn>()
 
   const services = data?.services ?? []
@@ -46,18 +46,6 @@ export default function CatalogAddOnsPage() {
   const shown = pageRows(rows, page, PAGE_SIZE)
   const editingService = form?.addOn ? services.find((service) => service.id === form.addOn?.service_id) : undefined
 
-  async function toggleArchive(addOn: AddOn) {
-    setBusy(addOn.id)
-    setMessage(null)
-    try {
-      await setCatalogArchived(token, 'add-ons', addOn.id, !isArchived(addOn))
-      await reload()
-    } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : 'Gagal mengubah arsip add-on.')
-    } finally {
-      setBusy(null)
-    }
-  }
 
   async function confirmRemoval() {
     await removal.run(async (addOn) => {
@@ -91,7 +79,7 @@ export default function CatalogAddOnsPage() {
         className="mb-4 w-full max-w-xs"
       />
 
-      <ErrorMessage message={error ?? message} className="mb-4" />
+      <ErrorMessage message={error} className="mb-4" />
       <NoticeMessage message={notice} className="mb-4" />
 
       <DataTable
@@ -140,7 +128,7 @@ export default function CatalogAddOnsPage() {
                 {!rejected && (
                   <>
                     <TextButton onClick={() => setForm({ addOn })} className="mr-3">Edit</TextButton>
-                    <TextButton onClick={() => void toggleArchive(addOn)} disabled={busy === addOn.id} className={addOn.subscription_count === 0 ? 'mr-3' : ''}>
+                    <TextButton onClick={() => setArchiving({ kind: 'add-ons', id: addOn.id, name: addOn.name, archived: isArchived(addOn) })} className={addOn.subscription_count === 0 ? 'mr-3' : ''}>
                       {archived ? 'Pulihkan' : 'Arsipkan'}
                     </TextButton>
                   </>
@@ -174,6 +162,7 @@ export default function CatalogAddOnsPage() {
           await reload()
         }}
       />
+      <CatalogArchiveDialog target={archiving} onClose={() => setArchiving(null)} onDone={reload} />
       <ConfirmDialog
         open={removal.open}
         onClose={removal.close}

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, Copy, Check, Pencil, Plus, Trash2, Unlink } from 'lucide-react'
 import ConfirmDialog from '../../../components/ui/ConfirmDialog'
+import CatalogArchiveDialog, { type ArchiveTarget } from './CatalogArchiveDialog'
 import Select from '../../../components/ui/Select'
 import StatusStamp from '../../../components/ui/StatusStamp'
 import { useConfirmAction } from '../../../hooks/useConfirmAction'
@@ -13,7 +14,6 @@ import {
   deletePlan,
   deleteProduct,
   detachAddOn,
-  setCatalogArchived,
   updateAddOn,
   updatePlan,
   updateProduct,
@@ -91,6 +91,8 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
   const [pricingNotice, setPricingNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const removal = useConfirmAction<Removal>()
+  const detaching = useConfirmAction<AddOn>()
+  const [archiving, setArchiving] = useState<ArchiveTarget | null>(null)
 
   async function copyId(plan: Plan) {
     try {
@@ -168,8 +170,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
               <button
                 type="button"
                 className={linkButton}
-                disabled={busy === 'product'}
-                onClick={() => void quick('product', () => setCatalogArchived(token, 'products', product.id, !productArchived), 'Gagal mengubah arsip produk.')}
+                onClick={() => setArchiving({ kind: 'products', id: product.id, name: product.name, archived: productArchived })}
               >
                 {productArchived ? 'Pulihkan' : 'Arsipkan'}
               </button>
@@ -246,8 +247,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                           <button
                             type="button"
                             className={iconButton}
-                            disabled={busy === plan.id}
-                            onClick={() => void quick(plan.id, () => setCatalogArchived(token, 'plans', plan.id, !archived), 'Gagal mengubah arsip plan.')}
+                            onClick={() => setArchiving({ kind: 'plans', id: plan.id, name: plan.name, archived })}
                             aria-label={`${archived ? 'Pulihkan' : 'Arsipkan'} plan ${plan.name}`}
                             title={archived ? 'Pulihkan' : 'Arsipkan'}
                           >
@@ -339,8 +339,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                       <button
                         type="button"
                         className={dangerIcon}
-                        disabled={busy === addOn.id}
-                        onClick={() => void quick(addOn.id, () => detachAddOn(token, product.id, addOn.id), 'Gagal melepas add-on.')}
+                        onClick={() => detaching.ask(addOn)}
                         aria-label={`Lepas add-on ${addOn.name} dari produk ini`}
                         title="Lepas dari produk ini"
                       >
@@ -423,6 +422,28 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
           setPricingNotice(savedPricingNotice(saved))
           await onChanged()
         }}
+      />
+      <CatalogArchiveDialog target={archiving} onClose={() => setArchiving(null)} onDone={onChanged} />
+      <ConfirmDialog
+        open={detaching.open}
+        onClose={detaching.close}
+        onConfirm={() => {
+          void detaching.run(async (addOn) => {
+            await detachAddOn(token, product.id, addOn.id)
+            await onChanged()
+          }, 'Gagal melepas add-on.')
+        }}
+        tone="primary"
+        title="Lepas add-on dari produk?"
+        description={
+          <>
+            Add-on <strong className="text-ink">{detaching.target?.name}</strong> tidak lagi ditawarkan di produk{' '}
+            <strong className="text-ink">{product.name}</strong>. Add-on tetap ada di layanan {service.name} dan bisa ditempel lagi kapan saja.
+          </>
+        }
+        confirmLabel="Lepas"
+        busy={detaching.busy}
+        error={detaching.error}
       />
       <ConfirmDialog
         open={removal.open}
