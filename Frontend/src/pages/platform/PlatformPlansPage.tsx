@@ -70,7 +70,7 @@ export default function PlatformPlansPage() {
       <DashboardPageHeader
         title="Paket platform"
         description="Harga yang dibayar bisnis untuk memakai PayLanggan. Perubahan harga berlaku 30 hari setelah disimpan, dan admin setiap bisnis di paket itu mendapat email."
-        actions={<CatalogViewSwitch value={view} onChange={changeView} />}
+        actions={<CatalogViewSwitch value={view} onChange={changeView} label="Tampilan paket" />}
       />
       <ErrorMessage message={error} className="mb-4" />
       {notice && <SuccessMessage message={notice} className="mb-4" />}
@@ -112,7 +112,7 @@ export default function PlatformPlansPage() {
         )
       ) : (
         <DataTable loading={plans === null} rowCount={plans?.length ?? 0} empty="Belum ada paket." columns={[
-          { label: 'Paket' }, { label: 'Harga / bulan', align: 'right' }, { label: 'Masa coba' }, { label: 'Status' },
+          { label: 'Paket' }, { label: 'Harga / bulan', align: 'right' }, { label: 'Lama masa coba' }, { label: 'Status' },
           ...counts.map(([, label]) => ({ label, align: 'right' as const })), { label: 'Aksi', hidden: true },
         ]}>
           {(plans ?? []).map((plan) => (

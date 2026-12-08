@@ -24,6 +24,6 @@ const items = [
 ]
 
 /** Switches the catalog overview between the card view and one table. */
-export default function CatalogViewSwitch({ value, onChange }: { value: CatalogView; onChange: (view: CatalogView) => void }) {
-  return <Tabs items={items} value={value} onChange={onChange} label="Tampilan katalog" variant="segmented" />
+export default function CatalogViewSwitch({ value, onChange, label = 'Tampilan katalog' }: { value: CatalogView; onChange: (view: CatalogView) => void; label?: string }) {
+  return <Tabs items={items} value={value} onChange={onChange} label={label} variant="segmented" />
 }
