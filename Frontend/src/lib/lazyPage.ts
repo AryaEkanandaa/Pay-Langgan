@@ -8,24 +8,27 @@ const RELOAD_KEY = 'paylanggan:chunk-reload'
  * page reloads once to pick up the new version instead of showing an error.
  */
 export function lazyPage<T extends ComponentType<unknown>>(load: () => Promise<{ default: T }>) {
-  return lazy(async () => {
+  return lazy(() => loadOrReload(load))
+}
+
+/** Loads a page file; on the first failure in this tab, reloads the page and never settles. */
+export async function loadOrReload<T>(load: () => Promise<T>, reload = () => window.location.reload()): Promise<T> {
+  try {
+    const module = await load()
+    try { sessionStorage.removeItem(RELOAD_KEY) } catch { /* Storage may be unavailable. */ }
+    return module
+  } catch (error) {
+    let reloaded = false
     try {
-      const module = await load()
-      try { sessionStorage.removeItem(RELOAD_KEY) } catch { /* Storage may be unavailable. */ }
-      return module
-    } catch (error) {
-      let reloaded = false
-      try {
-        reloaded = sessionStorage.getItem(RELOAD_KEY) === '1'
-        if (!reloaded) sessionStorage.setItem(RELOAD_KEY, '1')
-      } catch {
-        reloaded = true
-      }
-      if (!reloaded) {
-        window.location.reload()
-        return new Promise<{ default: T }>(() => {})
-      }
-      throw error
+      reloaded = sessionStorage.getItem(RELOAD_KEY) === '1'
+      if (!reloaded) sessionStorage.setItem(RELOAD_KEY, '1')
+    } catch {
+      reloaded = true
     }
-  })
+    if (!reloaded) {
+      reload()
+      return new Promise<T>(() => {})
+    }
+    throw error
+  }
 }
