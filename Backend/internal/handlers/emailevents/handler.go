@@ -23,14 +23,14 @@ type Handler struct {
 func (h *Handler) SES(c echo.Context) error {
 	body, err := io.ReadAll(io.LimitReader(c.Request().Body, (256<<10)+1))
 	if err != nil || len(body) > 256<<10 {
-		return utils.BadRequest(c, "invalid notification")
+		return utils.BadRequest(c, "Notifikasi tidak valid.")
 	}
 	count, err := h.Service.HandleSNS(c.Request().Context(), body)
 	switch {
 	case errors.Is(err, suppression.ErrNotConfigured):
-		return utils.NotFound(c, "not found")
+		return utils.NotFound(c, "Data tidak ditemukan.")
 	case errors.Is(err, suppression.ErrInvalid):
-		return utils.BadRequest(c, "invalid notification")
+		return utils.BadRequest(c, "Notifikasi tidak valid.")
 	case err != nil:
 		log.Printf("ses notification failed: %v", err)
 		return utils.Error(c, http.StatusServiceUnavailable, "notification not processed")

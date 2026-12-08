@@ -31,9 +31,9 @@ func (h *InvoiceHandler) List(c echo.Context) error {
 
 	invoices, total, err := h.service.List(businessID, page, limit, status, search)
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve invoices")
+		return utils.InternalError(c, "Daftar invoice belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
-	return utils.SuccessList(c, "Invoices retrieved successfully", invoices, &models.Pagination{
+	return utils.SuccessList(c, "Daftar invoice dimuat.", invoices, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -50,9 +50,9 @@ func (h *InvoiceHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Invoice tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve invoice")
+		return utils.InternalError(c, "Invoice belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
-	return utils.Success(c, "Invoice retrieved successfully", invoice)
+	return utils.Success(c, "Invoice dimuat.", invoice)
 }
 
 func (h *InvoiceHandler) MarkPaid(c echo.Context) error {
@@ -71,7 +71,7 @@ func (h *InvoiceHandler) MarkPaid(c echo.Context) error {
 			return utils.Conflict(c, strings.TrimPrefix(err.Error(), utils.ErrConflict.Error()+": "))
 		}
 		log.Printf("ERROR mark invoice paid: %v", err)
-		return utils.InternalError(c, "failed to mark invoice as paid")
+		return utils.InternalError(c, "Invoice belum dapat ditandai lunas. Coba lagi beberapa saat lagi.")
 	}
-	return utils.Success(c, "Invoice marked as paid", invoice)
+	return utils.Success(c, "Invoice ditandai lunas.", invoice)
 }

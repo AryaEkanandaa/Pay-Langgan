@@ -31,10 +31,10 @@ func (h *CustomerHandler) List(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, "Filter pelanggan tidak valid.")
 		}
-		return utils.InternalError(c, "failed to retrieve customers")
+		return utils.InternalError(c, "Daftar pelanggan belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessList(c, "Customers retrieved successfully", customers, &models.Pagination{
+	return utils.SuccessList(c, "Daftar pelanggan dimuat.", customers, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -51,10 +51,10 @@ func (h *CustomerHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Pelanggan tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve customer")
+		return utils.InternalError(c, "Pelanggan belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Customer retrieved successfully", cust)
+	return utils.Success(c, "Pelanggan dimuat.", cust)
 }
 
 func (h *CustomerHandler) Create(c echo.Context) error {
@@ -73,10 +73,10 @@ func (h *CustomerHandler) Create(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
 		}
-		return utils.InternalError(c, "failed to create customer")
+		return utils.InternalError(c, "Pelanggan belum dapat dibuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessCreated(c, "Customer created successfully", cust)
+	return utils.SuccessCreated(c, "Pelanggan berhasil dibuat.", cust)
 }
 
 func (h *CustomerHandler) Update(c echo.Context) error {
@@ -102,10 +102,10 @@ func (h *CustomerHandler) Update(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
 		}
-		return utils.InternalError(c, "failed to update customer")
+		return utils.InternalError(c, "Pelanggan belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Customer updated successfully", cust)
+	return utils.Success(c, "Pelanggan berhasil diperbarui.", cust)
 }
 
 func (h *CustomerHandler) Delete(c echo.Context) error {
@@ -123,10 +123,10 @@ func (h *CustomerHandler) Delete(c echo.Context) error {
 		if errors.Is(err, customerrepo.ErrHasHistory) {
 			return utils.Conflict(c, "Pelanggan ini punya riwayat langganan, invoice, atau pembayaran, jadi tidak bisa dihapus. Arsipkan pelanggan ini agar riwayatnya tetap tersimpan.")
 		}
-		return utils.InternalError(c, "failed to delete customer")
+		return utils.InternalError(c, "Pelanggan belum dapat dihapus. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Customer deleted successfully", nil)
+	return utils.Success(c, "Pelanggan berhasil dihapus.", nil)
 }
 
 // Archive hides a customer from the list and pickers; history stays intact.
@@ -157,7 +157,7 @@ func (h *CustomerHandler) setArchived(c echo.Context, archive bool) error {
 		if errors.Is(err, customerrepo.ErrHasRunningSubscriptions) {
 			return utils.Conflict(c, "Pelanggan ini masih punya langganan yang belum dibatalkan. Batalkan langganannya dulu, lalu arsipkan pelanggan.")
 		}
-		return utils.InternalError(c, "failed to update customer")
+		return utils.InternalError(c, "Pelanggan belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 	return utils.Success(c, message, cust)
 }

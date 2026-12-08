@@ -31,10 +31,10 @@ func (h *SubscriptionHandler) AddAddOn(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, "Jumlah minimal 1.")
 		}
-		return utils.InternalError(c, "failed to add add-on")
+		return utils.InternalError(c, "Add-on belum dapat ditambahkan. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Add-on added to subscription successfully", detail)
+	return utils.Success(c, "Add-on ditambahkan ke langganan.", detail)
 }
 
 func (h *SubscriptionHandler) RemoveAddOn(c echo.Context) error {
@@ -54,8 +54,8 @@ func (h *SubscriptionHandler) RemoveAddOn(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Langganan tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to remove add-on")
+		return utils.InternalError(c, "Add-on belum dapat dilepas. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Add-on removed from subscription successfully", detail)
+	return utils.Success(c, "Add-on dilepas dari langganan.", detail)
 }

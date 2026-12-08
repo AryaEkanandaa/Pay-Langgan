@@ -64,7 +64,7 @@ func (h *Handler) List(c echo.Context) error {
 	if err != nil {
 		return RespondError(c, err, "pricing approvals not found", "failed to retrieve pricing approvals")
 	}
-	return utils.SuccessList(c, "Pricing approvals retrieved successfully", list, &models.Pagination{Page: page, Limit: limit, Total: total})
+	return utils.SuccessList(c, "Daftar persetujuan harga dimuat.", list, &models.Pagination{Page: page, Limit: limit, Total: total})
 }
 
 func (h *Handler) Create(c echo.Context) error {

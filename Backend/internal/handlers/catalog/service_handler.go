@@ -25,10 +25,10 @@ func (h *ServiceHandler) List(c echo.Context) error {
 
 	services, total, err := h.serviceService.GetAll(businessID, page, limit, search)
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve services")
+		return utils.InternalError(c, "Daftar layanan belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessList(c, "Services retrieved successfully", services, &models.Pagination{
+	return utils.SuccessList(c, "Daftar layanan dimuat.", services, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -45,10 +45,10 @@ func (h *ServiceHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Layanan tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve service")
+		return utils.InternalError(c, "Layanan belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Service retrieved successfully", service)
+	return utils.Success(c, "Layanan dimuat.", service)
 }
 
 func (h *ServiceHandler) Create(c echo.Context) error {
@@ -64,10 +64,10 @@ func (h *ServiceHandler) Create(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
 		}
-		return utils.InternalError(c, "failed to create service")
+		return utils.InternalError(c, "Layanan belum dapat dibuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessCreated(c, "Service created successfully", service)
+	return utils.SuccessCreated(c, "Layanan berhasil dibuat.", service)
 }
 
 func (h *ServiceHandler) Update(c echo.Context) error {
@@ -90,10 +90,10 @@ func (h *ServiceHandler) Update(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
 		}
-		return utils.InternalError(c, "failed to update service")
+		return utils.InternalError(c, "Layanan belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Service updated successfully", service)
+	return utils.Success(c, "Layanan berhasil diperbarui.", service)
 }
 
 func (h *ServiceHandler) Delete(c echo.Context) error {
@@ -111,8 +111,8 @@ func (h *ServiceHandler) Delete(c echo.Context) error {
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")
 		}
-		return utils.InternalError(c, "failed to delete service")
+		return utils.InternalError(c, "Layanan belum dapat dihapus. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Service deleted successfully", nil)
+	return utils.Success(c, "Layanan berhasil dihapus.", nil)
 }

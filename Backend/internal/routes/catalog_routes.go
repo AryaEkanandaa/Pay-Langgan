@@ -8,7 +8,7 @@ import (
 )
 
 func registerCatalogRoutes(g *echo.Group, h *AllHandlers) {
-	read := []echo.MiddlewareFunc{middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleSales, models.RoleFinance)}
+	read := []echo.MiddlewareFunc{middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleSales)}
 	write := []echo.MiddlewareFunc{middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleSales)}
 
 	g.GET("/services", h.Service.List, read...)

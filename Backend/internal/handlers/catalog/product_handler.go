@@ -25,10 +25,10 @@ func (h *ProductHandler) List(c echo.Context) error {
 
 	products, total, err := h.productService.GetAll(businessID, page, limit, search)
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve products")
+		return utils.InternalError(c, "Daftar produk belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessList(c, "Products retrieved successfully", products, &models.Pagination{
+	return utils.SuccessList(c, "Daftar produk dimuat.", products, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -45,10 +45,10 @@ func (h *ProductHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve product")
+		return utils.InternalError(c, "Produk belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Product retrieved successfully", product)
+	return utils.Success(c, "Produk dimuat.", product)
 }
 
 func (h *ProductHandler) Create(c echo.Context) error {
@@ -67,10 +67,10 @@ func (h *ProductHandler) Create(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Layanan tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to create product")
+		return utils.InternalError(c, "Produk belum dapat dibuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessCreated(c, "Product created successfully", product)
+	return utils.SuccessCreated(c, "Produk berhasil dibuat.", product)
 }
 
 func (h *ProductHandler) Update(c echo.Context) error {
@@ -93,10 +93,10 @@ func (h *ProductHandler) Update(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
 		}
-		return utils.InternalError(c, "failed to update product")
+		return utils.InternalError(c, "Produk belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Product updated successfully", product)
+	return utils.Success(c, "Produk berhasil diperbarui.", product)
 }
 
 func (h *ProductHandler) Delete(c echo.Context) error {
@@ -114,8 +114,8 @@ func (h *ProductHandler) Delete(c echo.Context) error {
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")
 		}
-		return utils.InternalError(c, "failed to delete product")
+		return utils.InternalError(c, "Produk belum dapat dihapus. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Product deleted successfully", nil)
+	return utils.Success(c, "Produk berhasil dihapus.", nil)
 }

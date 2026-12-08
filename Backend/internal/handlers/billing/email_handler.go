@@ -51,7 +51,7 @@ func (h *EmailHandler) AppearancePreview(c echo.Context) error {
 		}
 		return utils.BadRequest(c, "Preview belum dapat dibuat. Periksa pengaturan invoice.")
 	}
-	return utils.Success(c, "Invoice appearance preview", preview)
+	return utils.Success(c, "Pratinjau tampilan invoice", preview)
 }
 
 func (h *EmailHandler) Status(c echo.Context) error {
@@ -64,7 +64,7 @@ func (h *EmailHandler) Status(c echo.Context) error {
 		return emailError(c, e)
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return utils.Success(c, "Email status", map[string]interface{}{"delivery": result, "mode": h.Config.EmailDeliveryMode})
+	return utils.Success(c, "Status email", map[string]interface{}{"delivery": result, "mode": h.Config.EmailDeliveryMode})
 }
 func (h *EmailHandler) Queue(c echo.Context) error {
 	if h.Config.EmailDeliveryMode == "disabled" {
@@ -78,7 +78,7 @@ func (h *EmailHandler) Queue(c echo.Context) error {
 	if e != nil {
 		return emailError(c, e)
 	}
-	return utils.Success(c, "Invoice email queued", map[string]interface{}{"delivery": result, "mode": h.Config.EmailDeliveryMode})
+	return utils.Success(c, "Email invoice masuk antrean.", map[string]interface{}{"delivery": result, "mode": h.Config.EmailDeliveryMode})
 }
 
 // rendererDown reports whether the React email renderer could not be reached.
@@ -140,7 +140,7 @@ func (h *EmailHandler) Preview(c echo.Context) error {
 	if e != nil {
 		return emailError(c, e)
 	}
-	return utils.Success(c, "Email preview", map[string]string{"subject": rendered.Subject, "html": rendered.HTML, "logo_warning": warning})
+	return utils.Success(c, "Pratinjau email", map[string]string{"subject": rendered.Subject, "html": rendered.HTML, "logo_warning": warning})
 }
 func (h *EmailHandler) Public(c echo.Context) error {
 	id, biz, raw, e := h.Invoice.PublicEmailInvoice(c.Request().Context(), c.Param("token"))

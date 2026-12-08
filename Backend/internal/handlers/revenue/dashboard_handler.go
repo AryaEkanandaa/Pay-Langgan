@@ -23,7 +23,7 @@ func (h *DashboardHandler) Summary(c echo.Context) error {
 	if c.QueryParam("from") != "" || c.QueryParam("to") != "" {
 		location, err := h.dashboardService.RangeLocation(businessID)
 		if err != nil {
-			return utils.InternalError(c, "failed to retrieve business timezone")
+			return utils.InternalError(c, "Zona waktu bisnis belum dapat dimuat. Coba lagi beberapa saat lagi.")
 		}
 		granularity := c.QueryParam("granularity")
 		if granularity == "" {
@@ -34,22 +34,22 @@ func (h *DashboardHandler) Summary(c echo.Context) error {
 		}
 		summary, err := h.dashboardService.GetRangeSummary(businessID, c.QueryParam("from"), c.QueryParam("to"), granularity, location, models.Role(middlewares.GetRole(c)))
 		if err != nil {
-			return utils.InternalError(c, "failed to retrieve dashboard summary")
+			return utils.InternalError(c, "Ringkasan dashboard belum dapat dimuat. Coba lagi beberapa saat lagi.")
 		}
-		return utils.Success(c, "Dashboard summary retrieved successfully", summary)
+		return utils.Success(c, "Ringkasan dashboard dimuat.", summary)
 	}
 	summary, err := h.dashboardService.GetSummary(businessID, models.Role(middlewares.GetRole(c)))
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve dashboard summary")
+		return utils.InternalError(c, "Ringkasan dashboard belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Dashboard summary retrieved successfully", summary)
+	return utils.Success(c, "Ringkasan dashboard dimuat.", summary)
 }
 
 func (h *DashboardHandler) PlatformSummary(c echo.Context) error {
 	summary, err := h.dashboardService.GetPlatformSummary()
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve platform dashboard")
+		return utils.InternalError(c, "Ringkasan platform belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
-	return utils.Success(c, "Platform dashboard retrieved successfully", summary)
+	return utils.Success(c, "Ringkasan platform dimuat.", summary)
 }

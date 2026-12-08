@@ -29,10 +29,10 @@ func (h *CouponHandler) List(c echo.Context) error {
 
 	coupons, total, err := h.couponService.GetAll(businessID, page, limit, search)
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve coupons")
+		return utils.InternalError(c, "Daftar kupon belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessList(c, "Coupons retrieved successfully", coupons, &models.Pagination{
+	return utils.SuccessList(c, "Daftar kupon dimuat.", coupons, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -49,10 +49,10 @@ func (h *CouponHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Kupon tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve coupon")
+		return utils.InternalError(c, "Kupon belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Coupon retrieved successfully", coup)
+	return utils.Success(c, "Kupon dimuat.", coup)
 }
 
 func (h *CouponHandler) Create(c echo.Context) error {
@@ -81,10 +81,10 @@ func (h *CouponHandler) Create(c echo.Context) error {
 		if errors.Is(err, utils.ErrConflict) {
 			return utils.Conflict(c, "Kode kupon sudah dipakai.")
 		}
-		return utils.InternalError(c, "failed to create coupon")
+		return utils.InternalError(c, "Kupon belum dapat dibuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessCreated(c, "Coupon created successfully", coup)
+	return utils.SuccessCreated(c, "Kupon berhasil dibuat.", coup)
 }
 
 func (h *CouponHandler) Update(c echo.Context) error {
@@ -127,10 +127,10 @@ func (h *CouponHandler) Update(c echo.Context) error {
 		if errors.Is(err, utils.ErrConflict) {
 			return utils.Conflict(c, "Kode kupon sudah dipakai.")
 		}
-		return utils.InternalError(c, "failed to update coupon")
+		return utils.InternalError(c, "Kupon belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Coupon updated successfully", coup)
+	return utils.Success(c, "Kupon berhasil diperbarui.", coup)
 }
 
 func (h *CouponHandler) Delete(c echo.Context) error {
@@ -145,8 +145,8 @@ func (h *CouponHandler) Delete(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Kupon tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to delete coupon")
+		return utils.InternalError(c, "Kupon belum dapat dihapus. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Coupon deleted successfully", nil)
+	return utils.Success(c, "Kupon berhasil dihapus.", nil)
 }

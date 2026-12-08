@@ -29,10 +29,10 @@ func (h *AddOnHandler) List(c echo.Context) error {
 
 	addOns, total, err := h.addOnService.GetAll(businessID, page, limit, search)
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve add-ons")
+		return utils.InternalError(c, "Daftar add-on belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessList(c, "Add-ons retrieved successfully", addOns, &models.Pagination{
+	return utils.SuccessList(c, "Daftar add-on dimuat.", addOns, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -49,10 +49,10 @@ func (h *AddOnHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Add-on tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve add-on")
+		return utils.InternalError(c, "Add-on belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Add-on retrieved successfully", addOn)
+	return utils.Success(c, "Add-on dimuat.", addOn)
 }
 
 func (h *AddOnHandler) Create(c echo.Context) error {
@@ -79,10 +79,10 @@ func (h *AddOnHandler) Create(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to create add-on")
+		return utils.InternalError(c, "Add-on belum dapat dibuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessCreated(c, "Add-on created successfully", addOn)
+	return utils.SuccessCreated(c, "Add-on berhasil dibuat.", addOn)
 }
 
 func (h *AddOnHandler) Update(c echo.Context) error {
@@ -116,10 +116,10 @@ func (h *AddOnHandler) Update(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
 		}
-		return utils.InternalError(c, "failed to update add-on")
+		return utils.InternalError(c, "Add-on belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Add-on updated successfully", addOn)
+	return utils.Success(c, "Add-on berhasil diperbarui.", addOn)
 }
 
 func (h *AddOnHandler) Delete(c echo.Context) error {
@@ -137,8 +137,8 @@ func (h *AddOnHandler) Delete(c echo.Context) error {
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")
 		}
-		return utils.InternalError(c, "failed to delete add-on")
+		return utils.InternalError(c, "Add-on belum dapat dihapus. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Add-on deleted successfully", nil)
+	return utils.Success(c, "Add-on berhasil dihapus.", nil)
 }

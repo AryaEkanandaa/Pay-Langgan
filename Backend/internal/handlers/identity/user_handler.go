@@ -23,9 +23,9 @@ func NewUserHandler(userService *identitysvc.UserService) *UserHandler {
 func (h *UserHandler) List(c echo.Context) error {
 	users, err := h.userService.ListBusinessUsers(middlewares.GetBusinessID(c))
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve users")
+		return utils.InternalError(c, "Daftar pengguna belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
-	return utils.Success(c, "Users retrieved successfully", users)
+	return utils.Success(c, "Daftar pengguna dimuat.", users)
 }
 
 func (h *UserHandler) CreateStaff(c echo.Context) error {
@@ -44,10 +44,10 @@ func (h *UserHandler) CreateStaff(c echo.Context) error {
 		case errors.Is(err, utils.ErrConflict):
 			return utils.Conflict(c, identitysvc.StaffEmailTakenMessage)
 		default:
-			return utils.InternalError(c, "failed to create user")
+			return utils.InternalError(c, "Anggota tim belum dapat dibuat. Coba lagi beberapa saat lagi.")
 		}
 	}
-	return utils.SuccessCreated(c, "Staff user created successfully", user)
+	return utils.SuccessCreated(c, "Anggota tim berhasil dibuat.", user)
 }
 
 func (h *UserHandler) UpdateRole(c echo.Context) error {

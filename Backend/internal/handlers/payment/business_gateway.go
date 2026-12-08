@@ -23,12 +23,12 @@ func (h *BusinessGatewayHandler) Get(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	item, err := h.service.Get(c.Request().Context(), middlewares.GetBusinessID(c))
 	if errors.Is(err, utils.ErrNotFound) {
-		return utils.Success(c, "No payment gateway configured", nil)
+		return utils.Success(c, "Payment gateway belum diatur.", nil)
 	}
 	if err != nil {
 		return businessGatewayError(c, err)
 	}
-	return utils.Success(c, "Payment gateway configuration retrieved", item)
+	return utils.Success(c, "Pengaturan payment gateway dimuat.", item)
 }
 
 func (h *BusinessGatewayHandler) Save(c echo.Context) error {
@@ -42,14 +42,14 @@ func (h *BusinessGatewayHandler) Save(c echo.Context) error {
 	if err != nil {
 		return businessGatewayError(c, err)
 	}
-	return utils.Success(c, "Payment gateway configuration saved", item)
+	return utils.Success(c, "Pengaturan payment gateway disimpan.", item)
 }
 
 func (h *BusinessGatewayHandler) Delete(c echo.Context) error {
 	if err := h.service.Delete(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c)); err != nil {
 		return businessGatewayError(c, err)
 	}
-	return utils.Success(c, "Payment gateway configuration removed", map[string]bool{"removed": true})
+	return utils.Success(c, "Pengaturan payment gateway dihapus.", map[string]bool{"removed": true})
 }
 
 func businessGatewayError(c echo.Context, err error) error {
@@ -62,6 +62,6 @@ func businessGatewayError(c echo.Context, err error) error {
 		return utils.NotFound(c, "Pengaturan payment gateway tidak ditemukan.")
 	default:
 		slog.Error("business payment gateway request failed", "error", err)
-		return utils.InternalError(c, "payment gateway configuration request failed")
+		return utils.InternalError(c, "Pengaturan payment gateway belum dapat diproses. Coba lagi beberapa saat lagi.")
 	}
 }

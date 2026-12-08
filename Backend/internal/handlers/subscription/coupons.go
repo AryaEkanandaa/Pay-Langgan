@@ -34,7 +34,7 @@ func (h *SubscriptionHandler) ApplyCoupon(c echo.Context) error {
 		return utils.BadRequest(c, err.Error())
 	}
 
-	return utils.Success(c, "Coupon applied to subscription successfully", detail)
+	return utils.Success(c, "Kupon diterapkan ke langganan.", detail)
 }
 
 func (h *SubscriptionHandler) RemoveCoupon(c echo.Context) error {
@@ -54,8 +54,8 @@ func (h *SubscriptionHandler) RemoveCoupon(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Langganan atau kupon tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to remove coupon")
+		return utils.InternalError(c, "Kupon belum dapat dilepas. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Coupon removed from subscription successfully", detail)
+	return utils.Success(c, "Kupon dilepas dari langganan.", detail)
 }

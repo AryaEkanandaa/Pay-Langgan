@@ -29,10 +29,10 @@ func (h *PlanHandler) List(c echo.Context) error {
 
 	plans, total, err := h.planService.GetAll(businessID, page, limit, search)
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve plans")
+		return utils.InternalError(c, "Daftar paket belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessList(c, "Plans retrieved successfully", plans, &models.Pagination{
+	return utils.SuccessList(c, "Daftar paket dimuat.", plans, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -49,10 +49,10 @@ func (h *PlanHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Plan tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve plan")
+		return utils.InternalError(c, "Paket belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Plan retrieved successfully", plan)
+	return utils.Success(c, "Paket dimuat.", plan)
 }
 
 func (h *PlanHandler) Create(c echo.Context) error {
@@ -79,10 +79,10 @@ func (h *PlanHandler) Create(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Produk tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to create plan")
+		return utils.InternalError(c, "Paket belum dapat dibuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessCreated(c, "Plan created successfully", plan)
+	return utils.SuccessCreated(c, "Paket berhasil dibuat.", plan)
 }
 
 func (h *PlanHandler) Update(c echo.Context) error {
@@ -116,10 +116,10 @@ func (h *PlanHandler) Update(c echo.Context) error {
 		if errors.Is(err, utils.ErrBadRequest) {
 			return utils.BadRequest(c, err.Error())
 		}
-		return utils.InternalError(c, "failed to update plan")
+		return utils.InternalError(c, "Paket belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Plan updated successfully", plan)
+	return utils.Success(c, "Paket berhasil diperbarui.", plan)
 }
 
 func (h *PlanHandler) Delete(c echo.Context) error {
@@ -137,8 +137,8 @@ func (h *PlanHandler) Delete(c echo.Context) error {
 		if errors.Is(err, utils.ErrConflict) {
 			return catalogError(c, err, "", "")
 		}
-		return utils.InternalError(c, "failed to delete plan")
+		return utils.InternalError(c, "Paket belum dapat dihapus. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Plan deleted successfully", nil)
+	return utils.Success(c, "Paket berhasil dihapus.", nil)
 }

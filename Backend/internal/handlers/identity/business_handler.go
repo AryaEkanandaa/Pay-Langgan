@@ -29,10 +29,10 @@ func (h *BusinessHandler) GetMyBusiness(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Bisnis tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve business")
+		return utils.InternalError(c, "Data bisnis belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Business retrieved successfully", business)
+	return utils.Success(c, "Data bisnis dimuat.", business)
 }
 
 func (h *BusinessHandler) UpdateMyBusiness(c echo.Context) error {
@@ -55,7 +55,7 @@ func (h *BusinessHandler) UpdateMyBusiness(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Bisnis tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to update business")
+		return utils.InternalError(c, "Data bisnis belum dapat diperbarui. Coba lagi beberapa saat lagi.")
 	}
 
 	return c.JSON(http.StatusOK, models.APIResponse{

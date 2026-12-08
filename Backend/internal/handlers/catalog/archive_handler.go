@@ -36,7 +36,7 @@ func (h *ProductHandler) setArchived(c echo.Context, archived bool) error {
 	if err != nil {
 		return catalogError(c, err, "Produk tidak ditemukan.", "failed to archive product")
 	}
-	return utils.Success(c, "Product updated successfully", product)
+	return utils.Success(c, "Produk berhasil diperbarui.", product)
 }
 
 func (h *PlanHandler) Archive(c echo.Context) error { return h.setArchived(c, true) }
@@ -51,7 +51,7 @@ func (h *PlanHandler) setArchived(c echo.Context, archived bool) error {
 	if err != nil {
 		return catalogError(c, err, "Plan tidak ditemukan.", "failed to archive plan")
 	}
-	return utils.Success(c, "Plan updated successfully", plan)
+	return utils.Success(c, "Paket berhasil diperbarui.", plan)
 }
 
 func (h *AddOnHandler) Archive(c echo.Context) error { return h.setArchived(c, true) }
@@ -66,7 +66,7 @@ func (h *AddOnHandler) setArchived(c echo.Context, archived bool) error {
 	if err != nil {
 		return catalogError(c, err, "Add-on tidak ditemukan.", "failed to archive add-on")
 	}
-	return utils.Success(c, "Add-on updated successfully", addOn)
+	return utils.Success(c, "Add-on berhasil diperbarui.", addOn)
 }
 
 // Attach handles PUT /products/:id/add-ons/:add_on_id: attach an add-on, or change how.
@@ -87,7 +87,7 @@ func (h *AddOnHandler) Attach(c echo.Context) error {
 	if err != nil {
 		return catalogError(c, err, "product or add-on not found", "failed to attach add-on")
 	}
-	return utils.Success(c, "Add-on attached successfully", addOn)
+	return utils.Success(c, "Add-on berhasil ditambahkan.", addOn)
 }
 
 // Detach handles DELETE /products/:id/add-ons/:add_on_id.
@@ -104,5 +104,5 @@ func (h *AddOnHandler) Detach(c echo.Context) error {
 	if err != nil {
 		return catalogError(c, err, "add-on is not attached to this product", "failed to detach add-on")
 	}
-	return utils.Success(c, "Add-on detached successfully", addOn)
+	return utils.Success(c, "Add-on berhasil dilepas.", addOn)
 }

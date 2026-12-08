@@ -15,7 +15,7 @@ func (h *CheckoutHandler) History(c echo.Context) error {
 		if value := c.QueryParam(key); value != "" {
 			id, err := utils.ParseID(value)
 			if err != nil {
-				return utils.BadRequest(c, "invalid "+key)
+				return utils.BadRequest(c, "Parameter "+key+" tidak valid.")
 			}
 			ids[i] = id
 		}
@@ -24,7 +24,7 @@ func (h *CheckoutHandler) History(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.SuccessList(c, "Payment history retrieved", items, &models.Pagination{Page: page, Limit: limit, Total: total})
+	return utils.SuccessList(c, "Riwayat pembayaran dimuat.", items, &models.Pagination{Page: page, Limit: limit, Total: total})
 }
 
 func (h *CheckoutHandler) Methods(c echo.Context) error {
@@ -36,7 +36,7 @@ func (h *CheckoutHandler) Methods(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Payment methods retrieved", items)
+	return utils.Success(c, "Metode pembayaran dimuat.", items)
 }
 
 func (h *CheckoutHandler) GetAutopay(c echo.Context) error {
@@ -48,7 +48,7 @@ func (h *CheckoutHandler) GetAutopay(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Autopay settings retrieved", settings)
+	return utils.Success(c, "Pengaturan autopay dimuat.", settings)
 }
 
 func (h *CheckoutHandler) SetAutopay(c echo.Context) error {
@@ -64,5 +64,5 @@ func (h *CheckoutHandler) SetAutopay(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Autopay settings updated", settings)
+	return utils.Success(c, "Pengaturan autopay disimpan.", settings)
 }

@@ -32,5 +32,5 @@ func (h *Handler) List(c echo.Context) error {
 		}
 		return utils.InternalError(c, "Aktivitas tim belum dapat dimuat.")
 	}
-	return utils.SuccessList(c, "Audit logs retrieved successfully", entries, &models.Pagination{Page: filter.Page, Limit: filter.Limit, Total: total})
+	return utils.SuccessList(c, "Aktivitas dimuat.", entries, &models.Pagination{Page: filter.Page, Limit: filter.Limit, Total: total})
 }

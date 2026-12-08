@@ -49,7 +49,7 @@ func (h *SubscriptionHandler) Cancel(c echo.Context) error {
 		return utils.BadRequest(c, err.Error())
 	}
 
-	return utils.Success(c, "Subscription cancelled successfully", detail)
+	return utils.Success(c, "Langganan berhasil dibatalkan.", detail)
 }
 
 func (h *SubscriptionHandler) Pause(c echo.Context) error {
@@ -73,7 +73,7 @@ func (h *SubscriptionHandler) Pause(c echo.Context) error {
 		return utils.BadRequest(c, err.Error())
 	}
 
-	return utils.Success(c, "Subscription paused successfully", detail)
+	return utils.Success(c, "Langganan berhasil dijeda.", detail)
 }
 
 func (h *SubscriptionHandler) Resume(c echo.Context) error {
@@ -92,5 +92,5 @@ func (h *SubscriptionHandler) Resume(c echo.Context) error {
 		return utils.BadRequest(c, err.Error())
 	}
 
-	return utils.Success(c, "Subscription resumed successfully", detail)
+	return utils.Success(c, "Langganan berhasil dilanjutkan.", detail)
 }

@@ -37,10 +37,10 @@ func (h *SubscriptionHandler) List(c echo.Context) error {
 
 	subscriptions, total, err := h.subscriptionService.List(businessID, page, limit, status, search)
 	if err != nil {
-		return utils.InternalError(c, "failed to retrieve subscriptions")
+		return utils.InternalError(c, "Daftar langganan belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessList(c, "Subscriptions retrieved successfully", subscriptions, &models.Pagination{
+	return utils.SuccessList(c, "Daftar langganan dimuat.", subscriptions, &models.Pagination{
 		Page: page, Limit: limit, Total: total,
 	})
 }
@@ -57,10 +57,10 @@ func (h *SubscriptionHandler) GetByID(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Langganan tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to retrieve subscription")
+		return utils.InternalError(c, "Langganan belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "Subscription retrieved successfully", detail)
+	return utils.Success(c, "Langganan dimuat.", detail)
 }
 
 func (h *SubscriptionHandler) Create(c echo.Context) error {
@@ -87,10 +87,10 @@ func (h *SubscriptionHandler) Create(c echo.Context) error {
 			return utils.NotFound(c, "Pelanggan atau plan tidak ditemukan.")
 		}
 		log.Printf("ERROR create subscription: %v", err)
-		return utils.InternalError(c, "failed to create subscription")
+		return utils.InternalError(c, "Langganan belum dapat dibuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.SuccessCreated(c, "Subscription created successfully", detail)
+	return utils.SuccessCreated(c, "Langganan berhasil dibuat.", detail)
 }
 
 func (h *SubscriptionHandler) Preview(c echo.Context) error {
@@ -109,5 +109,5 @@ func (h *SubscriptionHandler) Preview(c echo.Context) error {
 		return utils.BadRequest(c, err.Error())
 	}
 
-	return utils.Success(c, "Subscription preview calculated successfully", result)
+	return utils.Success(c, "Pratinjau langganan dihitung.", result)
 }

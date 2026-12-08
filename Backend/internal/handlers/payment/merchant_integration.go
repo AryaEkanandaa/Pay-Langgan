@@ -36,7 +36,7 @@ func (h *MerchantIntegrationHandler) CreateKey(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.SuccessCreated(c, "Integration key created; save it now because it will not be shown again", key)
+	return utils.SuccessCreated(c, "Kunci integrasi dibuat. Simpan sekarang karena tidak akan ditampilkan lagi.", key)
 }
 
 func (h *MerchantIntegrationHandler) ListKeys(c echo.Context) error {
@@ -45,7 +45,7 @@ func (h *MerchantIntegrationHandler) ListKeys(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.Success(c, "Integration keys retrieved", keys)
+	return utils.Success(c, "Daftar kunci integrasi dimuat.", keys)
 }
 
 func (h *MerchantIntegrationHandler) RevokeKey(c echo.Context) error {
@@ -60,7 +60,7 @@ func (h *MerchantIntegrationHandler) RevokeKey(c echo.Context) error {
 	if !revoked {
 		return utils.NotFound(c, "Kunci integrasi tidak ditemukan.")
 	}
-	return utils.Success(c, "Integration key revoked", map[string]bool{"revoked": true})
+	return utils.Success(c, "Kunci integrasi dicabut.", map[string]bool{"revoked": true})
 }
 
 func (h *MerchantIntegrationHandler) businessFromKey(c echo.Context) (string, error) {
@@ -86,7 +86,7 @@ func (h *MerchantIntegrationHandler) CreateOrder(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.SuccessCreated(c, "Order created", order)
+	return utils.SuccessCreated(c, "Pesanan dibuat.", order)
 }
 
 func (h *MerchantIntegrationHandler) GetOrder(c echo.Context) error {
@@ -99,7 +99,7 @@ func (h *MerchantIntegrationHandler) GetOrder(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.Success(c, "Order retrieved", order)
+	return utils.Success(c, "Pesanan dimuat.", order)
 }
 
 func (h *MerchantIntegrationHandler) CreateEmbedSite(c echo.Context) error {
@@ -113,7 +113,7 @@ func (h *MerchantIntegrationHandler) CreateEmbedSite(c echo.Context) error {
 		return merchantError(c, err)
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return utils.SuccessCreated(c, "Embed website created", site)
+	return utils.SuccessCreated(c, "Situs embed dibuat.", site)
 }
 
 func (h *MerchantIntegrationHandler) ListEmbedSites(c echo.Context) error {
@@ -121,7 +121,7 @@ func (h *MerchantIntegrationHandler) ListEmbedSites(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.Success(c, "Embed websites retrieved", sites)
+	return utils.Success(c, "Daftar situs embed dimuat.", sites)
 }
 
 func (h *MerchantIntegrationHandler) RevokeEmbedSite(c echo.Context) error {
@@ -136,7 +136,7 @@ func (h *MerchantIntegrationHandler) RevokeEmbedSite(c echo.Context) error {
 	if !revoked {
 		return utils.NotFound(c, "Website tidak ditemukan.")
 	}
-	return utils.Success(c, "Embed website revoked", map[string]bool{"revoked": true})
+	return utils.Success(c, "Situs embed dicabut.", map[string]bool{"revoked": true})
 }
 
 func (h *MerchantIntegrationHandler) UpdateEmbedSite(c echo.Context) error {
@@ -158,7 +158,7 @@ func (h *MerchantIntegrationHandler) UpdateEmbedSite(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.Success(c, "Embed website updated", site)
+	return utils.Success(c, "Situs embed diperbarui.", site)
 }
 
 // PingEmbedSite is called by paylanggan.js once per page view. It is public
@@ -250,7 +250,7 @@ func (h *MerchantIntegrationHandler) CreateEmbedOrder(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.SuccessCreated(c, "Order created", order)
+	return utils.SuccessCreated(c, "Pesanan dibuat.", order)
 }
 
 func (h *MerchantIntegrationHandler) PreviewEmbedPlan(c echo.Context) error {
@@ -279,13 +279,13 @@ func (h *MerchantIntegrationHandler) PreviewEmbedPlan(c echo.Context) error {
 	if err != nil {
 		return merchantError(c, err)
 	}
-	return utils.Success(c, "Package preview", preview)
+	return utils.Success(c, "Pratinjau paket", preview)
 }
 
 func merchantError(c echo.Context, err error) error {
 	switch {
 	case errors.Is(err, utils.ErrUnauthorized):
-		return utils.Unauthorized(c, "invalid integration key")
+		return utils.Unauthorized(c, "Kunci integrasi tidak valid.")
 	case errors.Is(err, utils.ErrForbidden):
 		return utils.Forbidden(c, err.Error())
 	case errors.Is(err, utils.ErrBadRequest):
@@ -296,6 +296,6 @@ func merchantError(c echo.Context, err error) error {
 		return utils.Conflict(c, err.Error())
 	default:
 		slog.Error("merchant integration request failed", "error", err)
-		return utils.InternalError(c, "merchant request failed")
+		return utils.InternalError(c, "Permintaan belum dapat diproses. Coba lagi beberapa saat lagi.")
 	}
 }

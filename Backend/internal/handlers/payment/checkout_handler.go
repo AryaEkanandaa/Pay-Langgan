@@ -39,7 +39,7 @@ func (h *CheckoutHandler) CreateLink(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.SuccessCreated(c, "Checkout link created", link)
+	return utils.SuccessCreated(c, "Tautan pembayaran dibuat.", link)
 }
 
 func (h *CheckoutHandler) Get(c echo.Context) error {
@@ -48,7 +48,7 @@ func (h *CheckoutHandler) Get(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Checkout retrieved", checkout)
+	return utils.Success(c, "Checkout dimuat.", checkout)
 }
 
 func (h *CheckoutHandler) Cancel(c echo.Context) error {
@@ -57,7 +57,7 @@ func (h *CheckoutHandler) Cancel(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Checkout cancelled", checkout)
+	return utils.Success(c, "Checkout dibatalkan.", checkout)
 }
 
 func (h *CheckoutHandler) ListWebhookLogs(c echo.Context) error {
@@ -74,7 +74,7 @@ func (h *CheckoutHandler) ListWebhookLogs(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Webhook logs retrieved", logs)
+	return utils.Success(c, "Log webhook dimuat.", logs)
 }
 
 func (h *CheckoutHandler) NewWebhookCount(c echo.Context) error {
@@ -83,7 +83,7 @@ func (h *CheckoutHandler) NewWebhookCount(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "New webhook count", count)
+	return utils.Success(c, "Jumlah webhook baru", count)
 }
 
 func (h *CheckoutHandler) MarkWebhookLogsSeen(c echo.Context) error {
@@ -98,7 +98,7 @@ func (h *CheckoutHandler) MarkWebhookLogsSeen(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Webhook logs marked read", count)
+	return utils.Success(c, "Log webhook ditandai sudah dibaca.", count)
 }
 
 func (h *CheckoutHandler) Start(c echo.Context) error {
@@ -111,7 +111,7 @@ func (h *CheckoutHandler) Start(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Checkout started", checkout)
+	return utils.Success(c, "Checkout dimulai.", checkout)
 }
 
 func (h *CheckoutHandler) ChargeMidtransCard(c echo.Context) error {
@@ -130,7 +130,7 @@ func (h *CheckoutHandler) ChargeMidtransCard(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Card payment started", result)
+	return utils.Success(c, "Pembayaran kartu dimulai.", result)
 }
 
 func (h *CheckoutHandler) VerifyMidtransCard(c echo.Context) error {
@@ -139,7 +139,7 @@ func (h *CheckoutHandler) VerifyMidtransCard(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Payment status verified", checkout)
+	return utils.Success(c, "Status pembayaran diperiksa.", checkout)
 }
 
 // AuthorizeMidtransTrialCard takes a single-use card token (getCardToken),
@@ -160,7 +160,7 @@ func (h *CheckoutHandler) AuthorizeMidtransTrialCard(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Card verification started", result)
+	return utils.Success(c, "Verifikasi kartu dimulai.", result)
 }
 
 // RegisterMidtransTrialCard takes the Register Card receipt (saved token and
@@ -173,16 +173,16 @@ func (h *CheckoutHandler) RegisterMidtransTrialCard(c echo.Context) error {
 	decoder := json.NewDecoder(c.Request().Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil {
-		return utils.BadRequest(c, "invalid registration receipt")
+		return utils.BadRequest(c, "Tanda terima pendaftaran kartu tidak valid.")
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		return utils.BadRequest(c, "invalid registration receipt")
+		return utils.BadRequest(c, "Tanda terima pendaftaran kartu tidak valid.")
 	}
 	result, err := h.service.RegisterMidtransTrialCard(c.Request().Context(), c.Param("token"), request)
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Card registration recorded", result)
+	return utils.Success(c, "Pendaftaran kartu dicatat.", result)
 }
 
 func (h *CheckoutHandler) VerifyMidtransTrialCard(c echo.Context) error {
@@ -191,7 +191,7 @@ func (h *CheckoutHandler) VerifyMidtransTrialCard(c echo.Context) error {
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Card verification checked", result)
+	return utils.Success(c, "Verifikasi kartu diperiksa.", result)
 }
 
 func (h *CheckoutHandler) XenditWebhook(c echo.Context) error {
@@ -199,13 +199,13 @@ func (h *CheckoutHandler) XenditWebhook(c echo.Context) error {
 	request.Body = http.MaxBytesReader(c.Response(), request.Body, maxWebhookBody)
 	payload, err := io.ReadAll(request.Body)
 	if err != nil {
-		return utils.BadRequest(c, "invalid webhook body")
+		return utils.BadRequest(c, "Isi webhook tidak valid.")
 	}
 	duplicate, err := h.service.ProcessWebhook(request.Context(), request.Header.Get("x-callback-token"), payload)
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Webhook accepted", map[string]bool{"duplicate": duplicate})
+	return utils.Success(c, "Webhook diterima.", map[string]bool{"duplicate": duplicate})
 }
 
 func (h *CheckoutHandler) BusinessGatewayWebhook(c echo.Context) error {
@@ -213,13 +213,13 @@ func (h *CheckoutHandler) BusinessGatewayWebhook(c echo.Context) error {
 	request.Body = http.MaxBytesReader(c.Response(), request.Body, maxWebhookBody)
 	payload, err := io.ReadAll(request.Body)
 	if err != nil {
-		return utils.BadRequest(c, "invalid webhook body")
+		return utils.BadRequest(c, "Isi webhook tidak valid.")
 	}
 	duplicate, err := h.service.ProcessBusinessGatewayWebhook(request.Context(), c.Param("webhookID"), request.Header.Get("x-callback-token"), payload)
 	if err != nil {
 		return checkoutError(c, err)
 	}
-	return utils.Success(c, "Webhook accepted", map[string]bool{"duplicate": duplicate})
+	return utils.Success(c, "Webhook diterima.", map[string]bool{"duplicate": duplicate})
 }
 
 func checkoutError(c echo.Context, err error) error {
@@ -227,13 +227,13 @@ func checkoutError(c echo.Context, err error) error {
 	case errors.Is(err, utils.ErrNotFound):
 		return utils.NotFound(c, "Checkout atau invoice tidak ditemukan.")
 	case errors.Is(err, utils.ErrUnauthorized):
-		return utils.Unauthorized(c, "invalid webhook token")
+		return utils.Unauthorized(c, "Token webhook tidak valid.")
 	case errors.Is(err, utils.ErrConflict):
 		return utils.Conflict(c, err.Error())
 	case errors.Is(err, utils.ErrBadRequest):
 		return utils.BadRequest(c, err.Error())
 	default:
 		slog.Error("payment request failed", "error", err)
-		return utils.InternalError(c, "payment processing failed")
+		return utils.InternalError(c, "Pembayaran belum dapat diproses. Coba lagi beberapa saat lagi.")
 	}
 }
