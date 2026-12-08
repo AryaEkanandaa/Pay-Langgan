@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"pay-langgan/internal/config"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -202,5 +203,48 @@ UPDATE platform_plans SET pending_price=350000,pending_price_effective_at=NOW()-
 	// The invoice predates the new consent, so it is still paid manually.
 	if result, err = svc.RunOnce(ctx, 10); err != nil || result.AutopayStarted != 0 {
 		t.Fatalf("debit of invoice from before consent: %+v %v", result, err)
+	}
+}
+
+func TestCancelledPriceChangeEmailIsNotSentPostgres(t *testing.T) {
+	if os.Getenv("PLATFORM_BILLING_INTEGRATION") != "1" {
+		t.Skip("set PLATFORM_BILLING_INTEGRATION=1 to run isolated PostgreSQL integration test")
+	}
+	db := platformTestDB(t)
+	const business = "9d4e5b12-6e87-4fc2-9a05-4b6c7d8e9f01"
+	var planID string
+	if err := db.Get(&planID, `UPDATE platform_plans SET pending_price=350000,pending_price_effective_at=NOW()+INTERVAL '30 days'
+ WHERE is_default RETURNING id`); err != nil {
+		t.Fatal(err)
+	}
+	var effective time.Time
+	if err := db.Get(&effective, `SELECT pending_price_effective_at FROM platform_plans WHERE id=$1`, planID); err != nil {
+		t.Fatal(err)
+	}
+	key := "price_change:" + planID + ":" + effective.UTC().Format(time.RFC3339)
+	if _, err := db.Exec(`INSERT INTO businesses(id,name) VALUES ($1,'Batal harga')`, business); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO platform_email_deliveries(business_id,kind,dedupe_key,recipient,props)
+ VALUES ($1,'price_change',$2,'pemilik@example.com','{"subject":"Harga berubah"}')`, business, key+":user-1"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{EmailDeliveryMode: "preview"}
+	m := NewMailer(db, cfg)
+	ctx := context.Background()
+	if current, err := m.priceChangeCurrent(ctx, key+":user-1"); err != nil || !current {
+		t.Fatalf("scheduled change: current=%v %v", current, err)
+	}
+	// Saving the current price again clears the schedule: the email is dropped unsent.
+	if _, err := db.Exec(`UPDATE platform_plans SET pending_price=NULL,pending_price_effective_at=NULL WHERE id=$1`, planID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RunEmailBatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var status, lastError string
+	if err := db.QueryRow(`SELECT status,COALESCE(last_error,'') FROM platform_email_deliveries WHERE business_id=$1`, business).Scan(&status, &lastError); err != nil ||
+		status != "cancelled" || lastError != "price_change_cancelled" {
+		t.Fatalf("email after cancel: %s %s %v", status, lastError, err)
 	}
 }
