@@ -21,6 +21,11 @@ type BatchResult struct {
 	StuckCharges    int `json:"stuck_charges"`
 	StuckSessions   int `json:"stuck_sessions"`
 	Failures        int `json:"failures"`
+	TrialsStarted   int `json:"trials_started"`
+	TrialsEnded     int `json:"trials_ended"`
+	Deactivated     int `json:"deactivated"`
+	PricesApplied   int `json:"prices_applied"`
+	EmailsQueued    int `json:"emails_queued"`
 }
 
 // A charge still "creating" without a provider request ID after
@@ -78,6 +83,31 @@ func (s *Service) RunOnce(ctx context.Context, limit int) (BatchResult, error) {
 	if limit < 1 || limit > 1000 {
 		return result, fmt.Errorf("limit must be 1..1000")
 	}
+	applied, err := s.applyScheduledPrices(ctx)
+	if err != nil {
+		return result, err
+	}
+	result.PricesApplied = applied
+	for i := 0; i < limit; i++ {
+		started, err := s.recordTrialStartOne(ctx)
+		if err != nil {
+			return result, err
+		}
+		if !started {
+			break
+		}
+		result.TrialsStarted++
+	}
+	for i := 0; i < limit; i++ {
+		ended, err := s.endTrialOne(ctx)
+		if err != nil {
+			return result, err
+		}
+		if !ended {
+			break
+		}
+		result.TrialsEnded++
+	}
 	for i := 0; i < limit; i++ {
 		created, err := s.renewOne(ctx)
 		if err != nil {
@@ -88,6 +118,21 @@ func (s *Service) RunOnce(ctx context.Context, limit int) (BatchResult, error) {
 		}
 		result.InvoicesCreated++
 	}
+	for i := 0; i < limit; i++ {
+		done, err := s.deactivateOne(ctx)
+		if err != nil {
+			return result, err
+		}
+		if !done {
+			break
+		}
+		result.Deactivated++
+	}
+	queued, err := s.queueReminders(ctx, time.Now().UTC())
+	if err != nil {
+		return result, err
+	}
+	result.EmailsQueued += queued
 	if err := s.sweepStuck(ctx, &result); err != nil {
 		return result, err
 	}
@@ -227,9 +272,12 @@ func (s *Service) renewOne(ctx context.Context) (bool, error) {
 		Anchor     time.Time `db:"billing_anchor"`
 		Start      time.Time `db:"paid_through"`
 	}
-	err = tx.GetContext(ctx, &row, `SELECT business_id,billing_anchor,paid_through FROM platform_subscriptions
- WHERE status='active' AND paid_through <= (NOW() AT TIME ZONE 'UTC')
- AND auto_renew_revoked_at IS NULL ORDER BY paid_through,business_id LIMIT 1 FOR UPDATE SKIP LOCKED`)
+	// A cancelled subscription is billed too once its paid period is over:
+	// without auto-debit the invoice waits for manual payment, and the
+	// business becomes inactive after the grace period like any other.
+	err = tx.GetContext(ctx, &row, `SELECT business_id,COALESCE(billing_anchor,paid_through) AS billing_anchor,paid_through
+ FROM platform_subscriptions WHERE status IN ('active','cancelled') AND paid_through <= (NOW() AT TIME ZONE 'UTC')
+ ORDER BY paid_through,business_id LIMIT 1 FOR UPDATE SKIP LOCKED`)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -240,12 +288,16 @@ func (s *Service) renewOne(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO platform_invoices(business_id,period_start,period_end,amount,due_date)
- VALUES($1,$2,$3,$4,$2) ON CONFLICT(business_id,period_start) DO NOTHING`, row.BusinessID, row.Start, end, MonthlyPrice); err != nil {
+	plan, err := SubscriptionPlan(ctx, tx, row.BusinessID)
+	if err != nil {
+		return false, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO platform_invoices(business_id,plan_id,period_start,period_end,amount,due_date)
+ VALUES($1,$2,$3,$4,$5,$3) ON CONFLICT(business_id,period_start) DO NOTHING`, row.BusinessID, plan.ID, row.Start, end, plan.PriceAt(row.Start)); err != nil {
 		return false, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET status='past_due',next_billing_date=$2,
- updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1`, row.BusinessID, end); err != nil {
+ grace_ends_at=$3,updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1`, row.BusinessID, end, graceEnd(row.Start)); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
@@ -273,7 +325,7 @@ func (s *Service) claimCharge(ctx context.Context) (*chargeWork, error) {
  WHERE i.status='pending' AND i.due_date <= (NOW() AT TIME ZONE 'UTC') AND s.status='past_due'
  AND s.payment_token_id IS NOT NULL AND s.auto_renew_consent_at IS NOT NULL
  AND s.auto_renew_revoked_at IS NULL AND s.auto_renew_consent_expires_at > (NOW() AT TIME ZONE 'UTC')
- AND i.period_start >= s.auto_renew_consent_at
+ AND i.period_start >= s.auto_renew_consent_at AND i.amount <= COALESCE(s.consented_amount,0)
  AND NOT EXISTS(SELECT 1 FROM platform_autopay_charges ac WHERE ac.invoice_id=i.id)
  AND NOT EXISTS(SELECT 1 FROM platform_checkout_sessions cs WHERE cs.invoice_id=i.id AND cs.status IN ('creating','active'))
  ORDER BY i.due_date,i.id LIMIT 1 FOR UPDATE OF i,s SKIP LOCKED`)

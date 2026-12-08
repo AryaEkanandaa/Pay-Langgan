@@ -62,7 +62,7 @@ export default function CatalogAddOnsPage() {
         title="Add-on"
         description="Tambahan berbayar milik sebuah layanan. Satu add-on bisa dipakai di beberapa produk."
         actions={
-          <SubmitButton type="button" onClick={() => setForm({ addOn: null })} disabled={!data || services.length === 0}>
+          <SubmitButton write type="button" onClick={() => setForm({ addOn: null })} disabled={!data || services.length === 0}>
             + Add-on baru
           </SubmitButton>
         }
@@ -92,7 +92,7 @@ export default function CatalogAddOnsPage() {
         ) : services.length === 0 ? (
           <EmptyState icon={PackagePlus} title="Belum ada add-on" description="Buat layanan dulu, lalu tambahkan add-on-nya." />
         ) : (
-          <EmptyState icon={PackagePlus} title="Belum ada add-on" action={<TextButton onClick={() => setForm({ addOn: null })}>Tambah add-on pertama</TextButton>} />
+          <EmptyState icon={PackagePlus} title="Belum ada add-on" action={<TextButton write onClick={() => setForm({ addOn: null })}>Tambah add-on pertama</TextButton>} />
         )}
       >
         {shown.items.map(({ addOn, service, products }) => {
@@ -127,14 +127,14 @@ export default function CatalogAddOnsPage() {
                 {/* An add-on refused by an admin can only be deleted. */}
                 {!rejected && (
                   <>
-                    <TextButton onClick={() => setForm({ addOn })} className="mr-3">Edit</TextButton>
-                    <TextButton onClick={() => setArchiving({ kind: 'add-ons', id: addOn.id, name: addOn.name, archived: isArchived(addOn) })} className={addOn.subscription_count === 0 ? 'mr-3' : ''}>
+                    <TextButton write onClick={() => setForm({ addOn })} className="mr-3">Edit</TextButton>
+                    <TextButton write onClick={() => setArchiving({ kind: 'add-ons', id: addOn.id, name: addOn.name, archived: isArchived(addOn) })} className={addOn.subscription_count === 0 ? 'mr-3' : ''}>
                       {archived ? 'Pulihkan' : 'Arsipkan'}
                     </TextButton>
                   </>
                 )}
                 {addOn.subscription_count === 0 && (
-                  <TextButton tone="danger" onClick={() => removal.ask(addOn)}>Hapus</TextButton>
+                  <TextButton write tone="danger" onClick={() => removal.ask(addOn)}>Hapus</TextButton>
                 )}
               </td>
             </tr>

@@ -146,7 +146,7 @@ export default function LanggananPage() {
       <DashboardPageHeader
         title="Langganan"
         description="Pantau status dan siklus hidup langganan pelanggan."
-        actions={<SubmitButton type="button" onClick={() => setCreateOpen(true)}>+ Buat Langganan</SubmitButton>}
+        actions={<SubmitButton write type="button" onClick={() => setCreateOpen(true)}>+ Buat Langganan</SubmitButton>}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -189,7 +189,7 @@ export default function LanggananPage() {
         columns={[{ label: 'Pelanggan' }, { label: 'Plan' }, { label: 'Status' }, { label: 'Mulai' }, { label: 'Tagihan berikutnya' }, { label: 'Aksi', hidden: true }]}
         empty={search || status
           ? <EmptyState title="Tidak ada langganan yang cocok" description="Ubah kata kunci pencarian atau filter status." />
-          : <EmptyState icon={Repeat} title="Belum ada langganan" action={<TextButton onClick={() => setCreateOpen(true)}>Buat langganan pertama</TextButton>} />}
+          : <EmptyState icon={Repeat} title="Belum ada langganan" action={<TextButton write onClick={() => setCreateOpen(true)}>Buat langganan pertama</TextButton>} />}
       >
         {subscriptions.map((subscription) => (
           <tr key={subscription.id} className={tableRow}>
@@ -217,14 +217,14 @@ export default function LanggananPage() {
               <div className="flex items-center justify-end gap-3 whitespace-nowrap">
                 <TextButton tone="ink" onClick={() => setDetailID(subscription.id)} aria-label={`Detail langganan ${subscription.customer_name ?? ''} ${subscription.plan_name ?? ''}`.trim()}>Detail</TextButton>
                 {subscription.status === 'paused' && (
-                  <TextButton onClick={() => handleAction(subscription, 'resume')} disabled={actionID === subscription.id}>Lanjutkan</TextButton>
+                  <TextButton write onClick={() => handleAction(subscription, 'resume')} disabled={actionID === subscription.id}>Lanjutkan</TextButton>
                 )}
                 {(subscription.status === 'active' || subscription.status === 'trial') && (
-                  <TextButton tone="warning" onClick={() => handleAction(subscription, 'pause')} disabled={actionID === subscription.id}>Jeda</TextButton>
+                  <TextButton write tone="warning" onClick={() => handleAction(subscription, 'pause')} disabled={actionID === subscription.id}>Jeda</TextButton>
                 )}
                 {(subscription.status === 'pending' || subscription.status === 'active' || subscription.status === 'trial' || subscription.status === 'paused')
                   && !(isSales && subscription.pending_cancellation) && (
-                  <TextButton tone="danger" onClick={() => handleAction(subscription, 'cancel')} disabled={actionID === subscription.id}>{cancelCopy.button}</TextButton>
+                  <TextButton write tone="danger" onClick={() => handleAction(subscription, 'cancel')} disabled={actionID === subscription.id}>{cancelCopy.button}</TextButton>
                 )}
                 {actionID === subscription.id && <span className="text-muted">Memproses...</span>}
               </div>

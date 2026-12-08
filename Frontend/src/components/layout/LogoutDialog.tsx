@@ -48,6 +48,7 @@ export default function LogoutDialog({ open, onClose }: LogoutDialogProps) {
   // dialog inside it.
   return createPortal(
     <ConfirmDialog
+      allowInactive
       open={open}
       onClose={close}
       onConfirm={() => { void confirm() }}

@@ -108,6 +108,19 @@ export interface AccessLinkProps {
   expiresInMinutes: number
 }
 
+// PayLanggan's own notice to a business admin. Subject, heading and text are
+// written by the API; actionUrl opens the dashboard.
+export interface PlatformNoticeProps {
+  brand: BusinessBrand
+  recipient: string
+  subject: string
+  heading: string
+  paragraphs: string[]
+  items?: string[] | null
+  actionLabel: string
+  actionUrl: string
+}
+
 export interface EmailPropsByType {
   'payment-success': PaymentSuccessProps
   'invoice-issued': InvoiceIssuedProps
@@ -116,6 +129,7 @@ export interface EmailPropsByType {
   'trial-ending': TrialEndingProps
   'portal-link': AccessLinkProps
   'password-reset': AccessLinkProps
+  'platform-notice': PlatformNoticeProps
 }
 
 export type EmailType = keyof EmailPropsByType

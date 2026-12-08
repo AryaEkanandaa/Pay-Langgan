@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useNewWebhookCount, WebhookNotificationsContext } from '../../hooks/useNewWebhookCount'
 import DashboardSidebar from './DashboardSidebar'
 import { NoticeMessage } from '../ui/ErrorMessage'
+import PlatformAccessBanner from './PlatformAccessBanner'
 
 const COLLAPSED_KEY = 'paylanggan_sidebar_collapsed'
 
@@ -101,7 +102,9 @@ export default function DashboardLayout() {
           {(location.state as { accessDenied?: boolean } | null)?.accessDenied && (
             <NoticeMessage className="mb-6" message="Halaman yang Anda buka tidak tersedia untuk peran Anda, jadi Anda diarahkan ke sini." />
           )}
-          <Outlet />
+          <PlatformAccessBanner token={auth?.token} role={auth?.user.role}>
+            <Outlet />
+          </PlatformAccessBanner>
         </main>
       </div>
     </div>

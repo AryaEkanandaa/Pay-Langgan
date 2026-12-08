@@ -59,7 +59,7 @@ export default function CatalogPlansPage() {
         title="Plan"
         description="Setiap plan adalah satu pilihan harga dari sebuah produk. Pelanggan berlangganan ke salah satunya."
         actions={
-          <SubmitButton type="button" onClick={() => setForm({ plan: null })} disabled={!data || products.length === 0}>
+          <SubmitButton write type="button" onClick={() => setForm({ plan: null })} disabled={!data || products.length === 0}>
             + Plan baru
           </SubmitButton>
         }
@@ -89,7 +89,7 @@ export default function CatalogPlansPage() {
         ) : products.length === 0 ? (
           <EmptyState icon={Tags} title="Belum ada plan" description="Buat produk dulu, lalu tambahkan plan harganya." />
         ) : (
-          <EmptyState icon={Tags} title="Belum ada plan" action={<TextButton onClick={() => setForm({ plan: null })}>Tambah plan pertama</TextButton>} />
+          <EmptyState icon={Tags} title="Belum ada plan" action={<TextButton write onClick={() => setForm({ plan: null })}>Tambah plan pertama</TextButton>} />
         )}
       >
         {shown.items.map(({ plan, product }) => {
@@ -123,14 +123,14 @@ export default function CatalogPlansPage() {
                 {/* A plan refused by an admin can only be deleted. */}
                 {!rejected && (
                   <>
-                    <TextButton onClick={() => setForm({ plan })} className="mr-3">Edit</TextButton>
-                    <TextButton onClick={() => setArchiving({ kind: 'plans', id: plan.id, name: plan.name, archived: isArchived(plan) })} className={plan.subscription_count === 0 ? 'mr-3' : ''}>
+                    <TextButton write onClick={() => setForm({ plan })} className="mr-3">Edit</TextButton>
+                    <TextButton write onClick={() => setArchiving({ kind: 'plans', id: plan.id, name: plan.name, archived: isArchived(plan) })} className={plan.subscription_count === 0 ? 'mr-3' : ''}>
                       {archived ? 'Pulihkan' : 'Arsipkan'}
                     </TextButton>
                   </>
                 )}
                 {plan.subscription_count === 0 && (
-                  <TextButton tone="danger" onClick={() => removal.ask(plan)}>Hapus</TextButton>
+                  <TextButton write tone="danger" onClick={() => removal.ask(plan)}>Hapus</TextButton>
                 )}
               </td>
             </tr>

@@ -70,10 +70,10 @@ export default function PlatformAdminPage() {
 
     <section aria-label="Kondisi platform" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <KpiCard label="Bisnis terdaftar" caption={`${count(overview?.new_businesses_this_month) ?? 0} baru bulan ini`} value={count(overview?.businesses)} loading={loading} />
-      <KpiCard label="Langganan aktif" caption={`${count(overview?.cancelled_subscriptions) ?? 0} sudah berhenti`} value={count(overview?.active_subscriptions)} loading={loading} />
+      <KpiCard label="Langganan aktif" caption={`${count(overview?.trialing_subscriptions) ?? 0} masa coba, ${count(overview?.cancelled_subscriptions) ?? 0} sudah berhenti`} value={count(overview?.active_subscriptions)} loading={loading} />
       <KpiCard label="MRR platform" caption="Langganan aktif yang ditagih lagi bulan depan" value={overview ? formatCurrency(overview.mrr) : undefined} loading={loading} />
       <KpiCard label="Pendapatan bulan ini" caption="Tagihan platform yang lunas" value={overview ? formatCurrency(overview.revenue_this_month) : undefined} loading={loading} />
-      <KpiCard label="Bisnis menunggak" caption="Langganan lewat masa bayar" value={count(overview?.past_due_subscriptions)} loading={loading} />
+      <KpiCard label="Bisnis menunggak" caption={`Masa tenggang; ${count(overview?.inactive_subscriptions) ?? 0} sudah tidak aktif`} value={count(overview?.past_due_subscriptions)} loading={loading} />
       <KpiCard label="Belum dibayar" caption="Total tagihan platform menunggu" value={overview ? formatCurrency(overview.outstanding_amount) : undefined} loading={loading} />
       <KpiCard label="Debit otomatis gagal" caption="Kegagalan bulan ini" value={count(overview?.failed_autopay_this_month)} loading={loading} />
       <KpiCard label="Bisnis ditangguhkan" caption="Tidak bisa masuk dan menagih" value={count(overview?.suspended_businesses)} loading={loading} />

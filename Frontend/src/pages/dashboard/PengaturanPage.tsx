@@ -148,7 +148,7 @@ export default function PengaturanPage() {
             <SettingsRow title="Email Admin">{auth?.user.email || '—'}</SettingsRow>
             <SettingsRow title="Zona Waktu"><div className="flex flex-wrap items-center gap-3 sm:justify-end"><span>{timezone}</span><span className="whitespace-nowrap rounded-[5px] border border-current px-2 py-0.5 text-[12px] font-bold leading-tight text-paid dark:text-emerald-300">{business?.status === 'active' ? 'Aktif' : business?.status === 'inactive' ? 'Tidak aktif' : business?.status === 'suspended' ? 'Ditangguhkan' : 'Belum aktif'}</span></div></SettingsRow>
             </div>
-            <footer className="pt-6"><div className="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-700"><SubmitButton type="button" onClick={() => { setError(null); setSuccess(null); setBusinessModalOpen(true) }} className="px-4 py-2 text-xs">Edit Identitas</SubmitButton></div></footer>
+            <footer className="pt-6"><div className="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-700"><SubmitButton write type="button" onClick={() => { setError(null); setSuccess(null); setBusinessModalOpen(true) }} className="px-4 py-2 text-xs">Edit Identitas</SubmitButton></div></footer>
             {success && <p role="status" className="mt-4 text-sm text-emerald-700 dark:text-emerald-200">{success}</p>}
           </GlassPanel>}
         </SettingsSection>

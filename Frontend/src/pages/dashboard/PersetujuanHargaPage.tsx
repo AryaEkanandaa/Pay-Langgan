@@ -173,9 +173,9 @@ export default function PersetujuanHargaPage() {
                   </div>
                   {isAdmin && approval.status === 'pending' && (
                     <div className="flex items-center gap-4">
-                      <TextButton tone="danger" onClick={() => decision.ask({ approval, approve: false })}>Tolak</TextButton>
+                      <TextButton write tone="danger" onClick={() => decision.ask({ approval, approve: false })}>Tolak</TextButton>
                       {canApprove(approval) && (
-                        <TextButton onClick={() => decision.ask({ approval, approve: true })}>Setujui</TextButton>
+                        <TextButton write onClick={() => decision.ask({ approval, approve: true })}>Setujui</TextButton>
                       )}
                     </div>
                   )}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"pay-langgan/internal/services/platformaccess"
 	"sort"
 	"strings"
 	"time"
@@ -162,12 +163,13 @@ func (s *MerchantIntegrationService) CreateOrder(ctx context.Context, businessID
 	if err != nil {
 		return nil, err
 	}
-	var entitled bool
-	if err := s.db.GetContext(ctx, &entitled, `SELECT EXISTS (SELECT 1 FROM platform_subscriptions
- WHERE business_id=$1 AND status='active' AND paid_through > (NOW() AT TIME ZONE 'UTC'))`, businessID); err != nil {
+	// Orders are taken during the PayLanggan trial, while paid and in the
+	// grace period; an inactive business takes none (also from the embed).
+	platformStatus, err := platformaccess.Status(ctx, s.db, businessID)
+	if err != nil {
 		return nil, err
 	}
-	if !entitled {
+	if !platformaccess.AcceptsOrders(platformStatus) {
 		return nil, fmt.Errorf("%w: penjual ini belum bisa menerima pesanan. Hubungi penjual untuk bantuan", utils.ErrForbidden)
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)

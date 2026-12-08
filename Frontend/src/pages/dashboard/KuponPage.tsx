@@ -112,7 +112,7 @@ export default function KuponPage() {
       <DashboardPageHeader
         title="Kupon"
         description="Buat dan kelola kode kupon diskon."
-        actions={<SubmitButton type="button" onClick={openCreateModal}>+ Tambah Kupon</SubmitButton>}
+        actions={<SubmitButton write type="button" onClick={openCreateModal}>+ Tambah Kupon</SubmitButton>}
       />
 
       <SearchInput
@@ -135,7 +135,7 @@ export default function KuponPage() {
         columns={[{ label: 'Kode' }, { label: 'Diskon' }, { label: 'Durasi' }, { label: 'Kuota' }, { label: 'Berlaku sampai' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}
         empty={search
           ? <EmptyState title="Tidak ada kupon yang cocok" description="Periksa lagi kode yang Anda cari." />
-          : <EmptyState icon={TicketPercent} title="Belum ada kupon" action={<TextButton onClick={openCreateModal}>Tambah kupon pertama</TextButton>} />}
+          : <EmptyState icon={TicketPercent} title="Belum ada kupon" action={<TextButton write onClick={openCreateModal}>Tambah kupon pertama</TextButton>} />}
       >
         {coupons.map((coupon) => {
           const status = couponStatus(coupon)
@@ -170,9 +170,9 @@ export default function KuponPage() {
               </td>
               <td className={`${tableCell} whitespace-nowrap text-right`}>
                 {coupon.approval_status !== 'rejected' && (
-                  <TextButton onClick={() => openEditModal(coupon)} className="mr-3">Edit</TextButton>
+                  <TextButton write onClick={() => openEditModal(coupon)} className="mr-3">Edit</TextButton>
                 )}
-                <TextButton tone="danger" onClick={() => handleDelete(coupon)}>Hapus</TextButton>
+                <TextButton write tone="danger" onClick={() => handleDelete(coupon)}>Hapus</TextButton>
               </td>
             </tr>
           )

@@ -97,12 +97,12 @@ export default function KatalogPage() {
           <>
             {/* The service form lives in the card view's list. */}
             {view === 'kartu' && (
-              <SubmitButton type="button" variant="secondary" onClick={() => setCreatingService(true)} disabled={!data}>
+              <SubmitButton write type="button" variant="secondary" onClick={() => setCreatingService(true)} disabled={!data}>
                 <Plus size={16} aria-hidden="true" />
                 Layanan baru
               </SubmitButton>
             )}
-            <SubmitButton type="button" onClick={() => openCreate('')} disabled={!data}>
+            <SubmitButton write type="button" onClick={() => openCreate('')} disabled={!data}>
               <Plus size={16} aria-hidden="true" />
               Buat produk
             </SubmitButton>
@@ -168,7 +168,7 @@ export default function KatalogPage() {
                   Buat produk beserta plan dan add-on-nya dalam satu langkah. Setelah itu produk langsung bisa dipakai untuk langganan.
                 </p>
                 {canWrite && (
-                  <SubmitButton type="button" className="mt-5" onClick={() => openCreate('')}>
+                  <SubmitButton write type="button" className="mt-5" onClick={() => openCreate('')}>
                     Buat produk pertama
                   </SubmitButton>
                 )}

@@ -74,11 +74,15 @@ func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []s
 	}
 	defer tx.Rollback()
 	// Suspended businesses get no new invoices; missed periods are issued
-	// once the business is reactivated.
+	// once the business is reactivated. A business whose PayLanggan account
+	// is inactive gets none either; when it pays again only the current
+	// period is issued (see the reactivated_at check below).
 	query := `SELECT id, status, next_billing_date, billing_anchor, billing_cycle FROM subscriptions
   WHERE status IN ('active','trial') AND next_billing_date <= ? AND billing_anchor IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM customers c JOIN businesses b ON b.id = c.business_id
-    WHERE c.id = subscriptions.customer_id AND b.status = 'suspended')`
+    WHERE c.id = subscriptions.customer_id AND b.status = 'suspended')
+  AND NOT EXISTS (SELECT 1 FROM customers c JOIN platform_subscriptions ps ON ps.business_id = c.business_id
+    WHERE c.id = subscriptions.customer_id AND ps.status = 'inactive')`
 	args := []interface{}{at}
 	if len(skipped) > 0 {
 		query += ` AND id NOT IN (?)`
@@ -103,9 +107,29 @@ func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []s
 	if err != nil {
 		return "", false, err
 	}
+	var businessID string
+	if err = tx.GetContext(ctx, &businessID, `SELECT c.business_id FROM subscriptions s JOIN customers c ON c.id = s.customer_id WHERE s.id = $1`, sub.ID); err != nil {
+		return sub.ID, false, err
+	}
+	var reactivated sql.NullTime
+	if err = tx.GetContext(ctx, &reactivated, `SELECT reactivated_at FROM platform_subscriptions WHERE business_id = $1`, businessID); err != nil && err != sql.ErrNoRows {
+		return sub.ID, false, err
+	}
 	end, err := NextPeriod(sub.Anchor, sub.Start, sub.Cycle)
 	if err != nil {
 		return sub.ID, false, err
+	}
+	// Periods that ended while the business's PayLanggan account was
+	// inactive are not billed: renewal resumes with the current period.
+	missed := 0
+	if reactivated.Valid && sub.Start.Before(reactivated.Time) {
+		for !end.After(at) && missed < 1000 {
+			sub.Start = end
+			if end, err = NextPeriod(sub.Anchor, sub.Start, sub.Cycle); err != nil {
+				return sub.ID, false, err
+			}
+			missed++
+		}
 	}
 	invoice, err := IssueInvoiceContext(ctx, tx, s.invoices, sub.ID, sub.Start, end, sub.Cycle, false)
 	if err != nil {
@@ -123,12 +147,12 @@ func (s *RenewalService) renewOne(ctx context.Context, at time.Time, skipped []s
 	if err != nil {
 		return sub.ID, false, err
 	}
-	var businessID string
-	if err = tx.GetContext(ctx, &businessID, `SELECT c.business_id FROM subscriptions s JOIN customers c ON c.id = s.customer_id WHERE s.id = $1`, sub.ID); err != nil {
-		return sub.ID, false, err
+	newValue := models.JSONMap{
+		"invoice_id": invoice.ID, "period_start": sub.Start.Format(time.RFC3339Nano), "period_end": end.Format(time.RFC3339Nano)}
+	if missed > 0 {
+		newValue["skipped_periods"] = missed
 	}
-	entry := audit.Entry(businessID, "", "renew_subscription", "subscription", sub.ID, nil, models.JSONMap{
-		"invoice_id": invoice.ID, "period_start": sub.Start.Format(time.RFC3339Nano), "period_end": end.Format(time.RFC3339Nano)})
+	entry := audit.Entry(businessID, "", "renew_subscription", "subscription", sub.ID, nil, newValue)
 	if err = audit.Record(ctx, tx, entry); err != nil {
 		return sub.ID, false, err
 	}

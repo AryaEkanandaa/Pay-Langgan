@@ -1,4 +1,5 @@
 import type { AuditLogEntry, UserRole } from './api'
+import { formatCurrency as rupiah } from './format'
 
 export const roleNames: Record<UserRole, string> = { super_admin: 'Super Admin', admin: 'Admin', sales: 'Sales', finance: 'Finance' }
 
@@ -14,7 +15,7 @@ export const activityGroups: Array<{ value: string; label: string; actions: stri
   { value: 'email', label: 'Email pelanggan', actions: ['queue_invoice_email', 'retry_customer_email', 'update_email_reminders', 'customer_unsubscribed_reminders', 'remove_email_suppression'] },
   { value: 'branding', label: 'Logo bisnis', actions: ['update_business_logo', 'remove_business_logo'] },
   { value: 'gateway', label: 'Payment gateway', actions: ['update_payment_gateway', 'delete_payment_gateway'] },
-  { value: 'platform', label: 'Langganan PayLanggan', actions: ['resume_platform_auto_renew', 'cancel_platform_auto_renew'] },
+  { value: 'platform', label: 'Langganan PayLanggan', actions: ['resume_platform_auto_renew', 'cancel_platform_auto_renew', 'reconsent_platform_auto_renew', 'platform_trial_started', 'platform_trial_ended', 'platform_account_inactive', 'void_platform_invoice'] },
 ]
 
 export function activityGroupOf(action: string) {
@@ -146,6 +147,11 @@ export function activityDescription(entry: AuditLogEntry) {
     case 'remove_business_logo': return 'menghapus logo bisnis'
     case 'resume_platform_auto_renew': return 'mengaktifkan lagi perpanjangan otomatis langganan PayLanggan'
     case 'cancel_platform_auto_renew': return 'menghentikan perpanjangan otomatis langganan PayLanggan'
+    case 'reconsent_platform_auto_renew': return `menyetujui harga baru langganan PayLanggan${typeof next.consented_amount === 'number' ? ` ${rupiah(next.consented_amount)}` : ''} untuk didebit otomatis`
+    case 'platform_trial_started': return 'mencatat masa coba PayLanggan dimulai'
+    case 'platform_trial_ended': return 'mencatat masa coba PayLanggan berakhir dan tagihan pertama terbit'
+    case 'platform_account_inactive': return 'mencatat akun PayLanggan tidak aktif karena tagihan belum dibayar'
+    case 'void_platform_invoice': return `membatalkan tagihan PayLanggan${typeof prev.amount === 'number' ? ` ${rupiah(prev.amount)}` : ''} yang tidak dibayar`
     default: return `melakukan aksi ${entry.action.replaceAll('_', ' ')}`
   }
 }

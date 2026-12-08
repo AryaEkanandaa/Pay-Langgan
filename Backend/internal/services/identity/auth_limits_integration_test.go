@@ -174,6 +174,16 @@ func TestSignupAndStaffDuplicatesPostgres(t *testing.T) {
 	if won != 1 {
 		t.Fatalf("%d racing sign-ups succeeded", won)
 	}
+	// The new business starts a 7-day PayLanggan trial on the default plan.
+	var trial struct {
+		Status string `db:"status"`
+		Days   int    `db:"days"`
+	}
+	if err := db.Get(&trial, `SELECT s.status, round(extract(epoch FROM s.trial_ends_at - s.created_at)/86400)::int AS days
+ FROM platform_subscriptions s JOIN users u ON u.business_id=s.business_id JOIN platform_plans p ON p.id=s.plan_id
+ WHERE u.email='balapan@example.invalid' AND p.is_default`); err != nil || trial.Status != "trialing" || trial.Days != 7 {
+		t.Fatalf("trial at sign-up: %+v %v", trial, err)
+	}
 	var businesses int
 	if err := db.Get(&businesses, `SELECT COUNT(*) FROM businesses WHERE name='Toko'`); err != nil || businesses != 1 {
 		t.Fatalf("losing sign-ups left businesses behind: %d %v", businesses, err)

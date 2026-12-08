@@ -51,7 +51,7 @@ export default function CatalogServicesPage() {
       <DashboardPageHeader
         title="Layanan"
         description="Kelompok besar dari yang Anda jual. Setiap layanan berisi produk dan add-on."
-        actions={<SubmitButton type="button" onClick={() => setForm({ service: null })} disabled={!data}>+ Layanan baru</SubmitButton>}
+        actions={<SubmitButton write type="button" onClick={() => setForm({ service: null })} disabled={!data}>+ Layanan baru</SubmitButton>}
       />
 
       <SearchInput
@@ -74,7 +74,7 @@ export default function CatalogServicesPage() {
         columns={[{ label: 'Nama' }, { label: 'Deskripsi' }, { label: 'Produk' }, { label: 'Aksi', hidden: true }]}
         empty={search
           ? <EmptyState title="Tidak ada layanan yang cocok" description="Periksa lagi nama yang Anda cari." />
-          : <EmptyState icon={Layers} title="Belum ada layanan" action={<TextButton onClick={() => setForm({ service: null })}>Tambah layanan pertama</TextButton>} />}
+          : <EmptyState icon={Layers} title="Belum ada layanan" action={<TextButton write onClick={() => setForm({ service: null })}>Tambah layanan pertama</TextButton>} />}
       >
         {shown.items.map(({ service, productCount }) => (
           <tr key={service.id} className={tableRow}>
@@ -82,9 +82,9 @@ export default function CatalogServicesPage() {
             <td className={`${tableCell} max-w-[360px] text-body`}>{service.description || <span className="text-muted">—</span>}</td>
             <td className={`${tableCell} text-body`}>{productCount > 0 ? `${productCount} produk` : 'Belum ada produk'}</td>
             <td className={`${tableCell} whitespace-nowrap text-right`}>
-              <TextButton onClick={() => setForm({ service })} className="mr-3">Edit</TextButton>
+              <TextButton write onClick={() => setForm({ service })} className="mr-3">Edit</TextButton>
               {/* Deleting takes archived products along, so count those too. */}
-              <TextButton
+              <TextButton write
                 tone="danger"
                 onClick={() => removal.ask({ service, productCount: (data?.products ?? []).filter((product) => product.service_id === service.id).length })}
               >

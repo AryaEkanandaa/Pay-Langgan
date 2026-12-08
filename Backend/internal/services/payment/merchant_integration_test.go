@@ -95,10 +95,18 @@ func TestMerchantOrderIsScopedAndIdempotent(t *testing.T) {
 	if _, err := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req); !errors.Is(err, utils.ErrNotFound) {
 		t.Fatalf("missing plan: %v", err)
 	}
+	// The grace period still takes orders; an inactive account does not.
 	if _, err := db.Exec(`UPDATE platform_subscriptions SET status='past_due' WHERE business_id='b4e3c702-c7fa-595f-a950-3a764254372b'`); err != nil {
 		t.Fatal(err)
 	}
 	req.PlanID = "00000000-0000-4000-8000-000000000001"
+	req.ExternalOrderID = "order-in-grace"
+	if _, err := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req); err != nil {
+		t.Fatalf("order during grace period: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE platform_subscriptions SET status='inactive' WHERE business_id='b4e3c702-c7fa-595f-a950-3a764254372b'`); err != nil {
+		t.Fatal(err)
+	}
 	req.ExternalOrderID = "order-after-expiry"
 	if _, err := svc.CreateOrder(ctx, "b4e3c702-c7fa-595f-a950-3a764254372b", req); !errors.Is(err, utils.ErrForbidden) {
 		t.Fatalf("inactive platform subscription: %v", err)

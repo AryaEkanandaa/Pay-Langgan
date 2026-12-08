@@ -365,10 +365,10 @@ export default function InvoicePage() {
               </SubmitButton>
               {canMarkPaid && selectedInvoice.status === 'pending' && (
                 <>
-                  <SubmitButton type="button" variant="secondary" onClick={() => handleCreateCheckout(selectedInvoice)} disabled={actionID === selectedInvoice.id}>
+                  <SubmitButton write type="button" variant="secondary" onClick={() => handleCreateCheckout(selectedInvoice)} disabled={actionID === selectedInvoice.id}>
                     <Link2 size={15} /> {checkoutLink ? 'Buat Link Baru' : 'Buat Link Bayar'}
                   </SubmitButton>
-                  <SubmitButton type="button" onClick={() => handleMarkPaid(selectedInvoice)} disabled={actionID === selectedInvoice.id}>
+                  <SubmitButton write type="button" onClick={() => handleMarkPaid(selectedInvoice)} disabled={actionID === selectedInvoice.id}>
                     {actionID === selectedInvoice.id ? 'Memproses...' : 'Tandai Sudah Dibayar'}
                   </SubmitButton>
                 </>

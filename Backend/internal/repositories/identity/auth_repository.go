@@ -107,6 +107,20 @@ func (r *AuthRepository) CreateBusinessAndUserTx(business *models.Business, user
 		return fmt.Errorf("insert user: %w", err)
 	}
 
+	// Every new business starts on the default PayLanggan plan with a free
+	// trial; the worker bills it when the trial ends.
+	trialQuery := `INSERT INTO platform_subscriptions (business_id, status, plan_id, trial_ends_at, created_at, updated_at)
+		SELECT $1, 'trialing', id, (NOW() AT TIME ZONE 'UTC') + make_interval(days => trial_days),
+			(NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC')
+		FROM platform_plans WHERE is_default`
+	result, err := tx.Exec(trialQuery, business.ID)
+	if err != nil {
+		return fmt.Errorf("start platform trial: %w", err)
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("start platform trial: default plan missing")
+	}
+
 	return tx.Commit()
 }
 

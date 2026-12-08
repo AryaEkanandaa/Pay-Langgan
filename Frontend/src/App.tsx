@@ -29,6 +29,8 @@ const PlatformChargesPage = lazyPage(() => import('./pages/platform/PlatformChar
 const PlatformHealthPage = lazyPage(() => import('./pages/platform/PlatformHealthPage'))
 const PlatformActivityPage = lazyPage(() => import('./pages/platform/PlatformActivityPage'))
 const PlatformTeamPage = lazyPage(() => import('./pages/platform/PlatformTeamPage'))
+const PlatformPlansPage = lazyPage(() => import('./pages/platform/PlatformPlansPage'))
+const WelcomePage = lazyPage(() => import('./pages/dashboard/WelcomePage'))
 const InvoicePage = lazyPage(() => import('./pages/dashboard/InvoicePage'))
 const InvoiceCustomizationPage = lazyPage(() => import('./pages/dashboard/InvoiceCustomizationPage'))
 const PlatformBillingRedirect = lazyPage(() => import('./routes/PlatformBillingRedirect'))
@@ -79,8 +81,12 @@ function App() {
             <Route path="platform/kesehatan" element={page(<PlatformHealthPage />)} />
             <Route path="platform/aktivitas" element={page(<PlatformActivityPage />)} />
             <Route path="platform/tim" element={page(<PlatformTeamPage />)} />
+            <Route path="platform/paket" element={page(<PlatformPlansPage />)} />
           </Route>
           <Route index element={page(<DashboardIndex />)} />
+          <Route element={<RequireRole roles={['admin']} fallback="/dashboard" />}>
+            <Route path="mulai" element={page(<WelcomePage />)} />
+          </Route>
           <Route element={<RequireRole roles={['admin', 'sales']} fallback="/dashboard" />}>
             <Route path="langganan" element={page(<LanggananPage />)} />
             <Route path="katalog" element={page(<KatalogPage />)} />

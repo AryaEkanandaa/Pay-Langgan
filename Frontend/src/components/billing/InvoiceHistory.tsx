@@ -15,6 +15,7 @@ interface InvoiceHistoryProps {
 }
 
 function Status({ status }: { status: PlatformInvoice['status'] }) {
+  if (status === 'void') return <StatusStamp tone="void">Dibatalkan</StatusStamp>
   return <StatusStamp tone={status === 'paid' ? 'paid' : 'waiting'}>{status === 'paid' ? 'Lunas' : 'Menunggu pembayaran'}</StatusStamp>
 }
 

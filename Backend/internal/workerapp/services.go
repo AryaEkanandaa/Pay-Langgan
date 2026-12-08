@@ -59,6 +59,7 @@ func (s *services) Job(name string, settings Settings, opts Options) (worker.Job
 			Invoices: billing.NewInvoiceService(s.db, billingrepo.NewInvoiceRepository(s.db)),
 			Auth:     identity.NewAuthService(identityrepo.NewAuthRepository(s.db), s.cfg),
 			Portal:   portal.NewService(s.db, s.cfg),
+			Platform: platformbilling.NewMailer(s.db, s.cfg),
 			Locker:   s.db,
 			Interval: settings.Interval,
 			Timeout:  settings.Timeout,
@@ -149,7 +150,9 @@ func PlatformJob(runner PlatformRunner, settings Settings) (worker.Job, error) {
 		attrs := []any{"invoices_created", result.InvoicesCreated, "sessions_checked", result.SessionsChecked,
 			"autopay_started", result.AutopayStarted, "autopay_checked", result.AutopayChecked,
 			"review_required", result.ReviewRequired, "stuck_charges", result.StuckCharges,
-			"stuck_sessions", result.StuckSessions, "failures", result.Failures}
+			"stuck_sessions", result.StuckSessions, "failures", result.Failures,
+			"trials_started", result.TrialsStarted, "trials_ended", result.TrialsEnded, "deactivated", result.Deactivated,
+			"prices_applied", result.PricesApplied, "emails_queued", result.EmailsQueued}
 		if err != nil {
 			return attrs, err
 		}

@@ -319,7 +319,7 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 		return s.identity, "", nil
 	}
 	switch parts[2] {
-	case "signup", "login", "forgot-password", "reset-password":
+	case "signup", "login", "forgot-password", "reset-password", "public":
 		return s.identity, "", nil
 	case "logout":
 		// Ending a session writes user_sessions, which only the identity

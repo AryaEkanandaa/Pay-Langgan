@@ -150,7 +150,7 @@ export default function PelangganPage() {
       <DashboardPageHeader
         title="Pelanggan"
         description={canEdit ? 'Kelola data pelanggan bisnis Anda.' : 'Lihat data pelanggan bisnis Anda.'}
-        actions={canEdit ? <SubmitButton type="button" onClick={openCreateModal}>+ Tambah Pelanggan</SubmitButton> : undefined}
+        actions={canEdit ? <SubmitButton write type="button" onClick={openCreateModal}>+ Tambah Pelanggan</SubmitButton> : undefined}
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-4">
@@ -196,7 +196,7 @@ export default function PelangganPage() {
           ? <EmptyState title="Belum ada pelanggan yang diarsipkan" />
           : search || status || archived
           ? <EmptyState title="Tidak ada pelanggan yang cocok" description="Ubah kata kunci pencarian atau filter." />
-          : <EmptyState icon={Users} title="Belum ada pelanggan" action={canEdit ? <TextButton onClick={openCreateModal}>Tambah pelanggan pertama</TextButton> : undefined} />}
+          : <EmptyState icon={Users} title="Belum ada pelanggan" action={canEdit ? <TextButton write onClick={openCreateModal}>Tambah pelanggan pertama</TextButton> : undefined} />}
       >
         {customers.map((customer) => {
           const stamp = customerStatus[customer.status ?? 'prospect']
@@ -213,9 +213,9 @@ export default function PelangganPage() {
               <td className={`${tableCell} text-body`}>{formatDate(customer.created_at)}</td>
               {canEdit && (
                 <td className={`${tableCell} whitespace-nowrap text-right`}>
-                  <TextButton onClick={() => openEditModal(customer)} className="mr-3">Edit</TextButton>
-                  <TextButton onClick={() => archiveConfirm.ask(customer)} className="mr-3">{customer.archived_at ? 'Pulihkan' : 'Arsipkan'}</TextButton>
-                  <TextButton tone="danger" onClick={() => handleDelete(customer)}>Hapus</TextButton>
+                  <TextButton write onClick={() => openEditModal(customer)} className="mr-3">Edit</TextButton>
+                  <TextButton write onClick={() => archiveConfirm.ask(customer)} className="mr-3">{customer.archived_at ? 'Pulihkan' : 'Arsipkan'}</TextButton>
+                  <TextButton write tone="danger" onClick={() => handleDelete(customer)}>Hapus</TextButton>
                 </td>
               )}
             </tr>

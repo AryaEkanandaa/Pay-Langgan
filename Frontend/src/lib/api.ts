@@ -6,6 +6,8 @@ export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8
 
 /** Fired when an authenticated request returns 401, so the app can sign out. */
 export const UNAUTHORIZED_EVENT = 'paylanggan:unauthorized'
+/** Fired when the API refuses a change because the business's PayLanggan account is inactive. */
+export const PLATFORM_INACTIVE_EVENT = 'paylanggan:platform-inactive'
 const REQUEST_TIMEOUT_MS = 30_000
 
 export interface WebhookLogDTO {
@@ -32,11 +34,14 @@ export async function markWebhookLogsSeen(token: string, through: string, signal
 export class ApiError extends Error {
   /** HTTP status, or 0 when the server could not be reached. */
   readonly status: number
+  /** Machine-readable reason sent by the API, such as "platform_inactive". */
+  readonly code?: string
 
-  constructor(message: string, status = 0) {
+  constructor(message: string, status = 0, code?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -163,6 +168,10 @@ async function request<T>(
     // Many 500 responses still carry an English text from the server
     // ("failed to retrieve customers"); show one Indonesian sentence instead.
     if (res.status === 500) throw new ApiError('Terjadi kesalahan di server. Coba lagi beberapa saat lagi.', 500)
+    if (json?.error === 'platform_inactive') {
+      window.dispatchEvent(new Event(PLATFORM_INACTIVE_EVENT))
+      throw new ApiError(json.message || 'Akun PayLanggan Anda tidak aktif.', res.status, json.error)
+    }
     throw new ApiError(json?.error || json?.message || 'Terjadi kesalahan, coba lagi.', res.status)
   }
 
@@ -1389,14 +1398,19 @@ export interface PlatformPlan {
   amount: number
   currency: string
   billing_cycle: string
+  trial_days?: number
+  /** Amount a new auto-debit consent covers (the scheduled price when higher). */
+  auto_renew_consent_amount?: number
   /** Auto-debit agreement shown next to the consent checkbox. */
   auto_renew_consent_text: string
+  pending_price?: number | null
+  pending_price_effective_at?: string | null
 }
 
 export interface PlatformInvoice {
   id: string
   amount: number
-  status: 'pending' | 'paid'
+  status: 'pending' | 'paid' | 'void'
   period_start: string
   period_end: string
   due_date: string
@@ -1406,7 +1420,7 @@ export interface PlatformInvoice {
 
 export interface PlatformSubscription {
   business_id: string
-  status: 'not_subscribed' | 'pending' | 'active' | 'past_due' | 'cancelled'
+  status: PlatformSubscriptionStatus
   paid_through: string | null
   next_billing_date: string | null
   auto_renew: boolean
@@ -1416,6 +1430,13 @@ export interface PlatformSubscription {
   legacy_checkout_active: boolean
   /** Cancelled, the paid period still runs and a card is saved. */
   can_resume_renewal: boolean
+  trial_ends_at?: string | null
+  grace_ends_at?: string | null
+  inactive_at?: string | null
+  consented_amount?: number | null
+  /** Auto-debit is on but the admin has not agreed to the current or scheduled price. */
+  needs_reconsent?: boolean
+  plan?: PlatformPlan
 }
 
 export interface PlatformCheckout {
@@ -1431,6 +1452,13 @@ export interface PlatformCheckout {
 
 export async function getPlatformPlan(token: string) {
   return (await request<PlatformPlan>('/api/v1/platform/plan', { token })).data
+}
+
+export type PlatformAccessState = Pick<PlatformSubscription, 'status' | 'trial_ends_at' | 'grace_ends_at'>
+
+/** Trial, grace or inactive state for every member; carries no price. */
+export async function getPlatformAccess(token: string) {
+  return (await request<PlatformAccessState>('/api/v1/platform-access', { token })).data
 }
 
 export async function getPlatformSubscription(token: string) {
@@ -1463,6 +1491,29 @@ export async function resumePlatformRenewal(token: string) {
     '/api/v1/platform/subscription/resume-renewal',
     { method: 'POST', token, body: { auto_renew_consent: true } },
   )).data
+}
+
+/** Agrees to the plan's new price, so auto-debit keeps paying the invoices. */
+export async function reconsentPlatformPrice(token: string) {
+  return (await request<PlatformSubscription>(
+    '/api/v1/platform/subscription/reconsent',
+    { method: 'POST', token, body: { auto_renew_consent: true } },
+  )).data
+}
+
+/** A PayLanggan plan as the landing page shows it (no sign-in needed). */
+export interface PublicPlatformPlan {
+  code: string
+  name: string
+  monthly_price: number
+  trial_days: number
+  landing_features: string[]
+  pending_price: number | null
+  pending_price_effective_at: string | null
+}
+
+export async function getPublicPlatformPlans() {
+  return (await request<PublicPlatformPlan[]>('/api/v1/public/platform-plans')).data
 }
 
 export async function cancelPlatformSubscription(token: string) {
@@ -1529,7 +1580,7 @@ export async function previewInvoiceAppearance(token: string, settings: JSONMap,
 // ---------------------------------------------------------------------------
 // Super Admin console (/api/v1/admin). Business data here is read-only.
 
-export type PlatformSubscriptionStatus = 'not_subscribed' | 'pending' | 'active' | 'past_due' | 'cancelled'
+export type PlatformSubscriptionStatus = 'not_subscribed' | 'pending' | 'trialing' | 'active' | 'past_due' | 'inactive' | 'cancelled'
 export type BusinessStatus = 'active' | 'suspended'
 
 export interface AdminMonthPoint { month: string; revenue: number; new_businesses: number }
@@ -1540,6 +1591,7 @@ export interface AdminAttentionItem {
 export interface AdminOverview {
   businesses: number; new_businesses_this_month: number; suspended_businesses: number
   active_subscriptions: number; past_due_subscriptions: number; cancelled_subscriptions: number
+  trialing_subscriptions?: number; inactive_subscriptions?: number
   mrr: number; revenue_this_month: number; outstanding_amount: number; failed_autopay_this_month: number
   series: AdminMonthPoint[]; attention: AdminAttentionItem[]; generated_at: string
 }
@@ -1631,6 +1683,23 @@ export async function reactivateBusiness(token: string, id: string) {
 }
 export async function extendPlatformSubscription(token: string, id: string, months: number, note: string) {
   return (await request<AdminBusinessDetail>(`/api/v1/admin/businesses/${encodeURIComponent(id)}/platform-subscription/extend`, { token, method: 'POST', body: { months, note } })).data
+}
+/** A PayLanggan plan in the Super Admin console, with its businesses per status. */
+export interface AdminPlatformPlan {
+  id: string; code: string; name: string; monthly_price: number; trial_days: number
+  landing_features: string[]; is_default: boolean; active: boolean; sort_order: number
+  pending_price: number | null; pending_price_effective_at: string | null
+  created_at: string; updated_at: string
+  businesses: { trialing: number; active: number; past_due: number; inactive: number; cancelled: number }
+}
+export interface AdminPlatformPlanInput {
+  name: string; monthly_price: number; trial_days: number; landing_features: string[]; active: boolean
+}
+export async function listAdminPlatformPlans(token: string, signal?: AbortSignal) {
+  return (await request<AdminPlatformPlan[]>('/api/v1/admin/platform-plans', { token, signal })).data
+}
+export async function updateAdminPlatformPlan(token: string, id: string, input: AdminPlatformPlanInput) {
+  return (await request<AdminPlatformPlan>(`/api/v1/admin/platform-plans/${encodeURIComponent(id)}`, { token, method: 'PUT', body: input })).data
 }
 export function listAdminPlatformInvoices(token: string, query: { page?: number; status?: string }, signal?: AbortSignal) {
   return adminList<AdminPlatformInvoice>(token, '/platform-invoices', query, signal)

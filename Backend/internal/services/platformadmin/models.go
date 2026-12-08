@@ -14,6 +14,8 @@ type Overview struct {
 	ActiveSubscriptions int             `db:"active_subscriptions" json:"active_subscriptions"`
 	PastDue             int             `db:"past_due" json:"past_due_subscriptions"`
 	Cancelled           int             `db:"cancelled" json:"cancelled_subscriptions"`
+	Trialing            int             `db:"trialing" json:"trialing_subscriptions"`
+	Inactive            int             `db:"inactive" json:"inactive_subscriptions"`
 	MRR                 int64           `db:"mrr" json:"mrr"`
 	RevenueThisMonth    int64           `db:"revenue_month" json:"revenue_this_month"`
 	OutstandingAmount   int64           `db:"outstanding" json:"outstanding_amount"`

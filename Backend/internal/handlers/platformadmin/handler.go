@@ -235,6 +235,28 @@ func (h *Handler) Extend(c echo.Context) error {
 	return utils.Success(c, "Langganan diperpanjang.", d)
 }
 
+// Plans lists the PayLanggan plans with their businesses per status.
+func (h *Handler) Plans(c echo.Context) error {
+	plans, err := h.Service.Plans(c.Request().Context())
+	if err != nil {
+		return fail(c, err, "Paket PayLanggan belum dapat dimuat.")
+	}
+	return utils.Success(c, "Paket PayLanggan dimuat.", plans)
+}
+
+// UpdatePlan saves a plan; a new price is scheduled 30 days ahead.
+func (h *Handler) UpdatePlan(c echo.Context) error {
+	var body adminsvc.PlanInput
+	if err := c.Bind(&body); err != nil {
+		return utils.BadRequest(c, "Data tidak valid.")
+	}
+	plan, err := h.Service.UpdatePlan(c.Request().Context(), c.Param("id"), body, middlewares.GetUserID(c))
+	if err != nil {
+		return fail(c, err, "Paket belum dapat disimpan.")
+	}
+	return utils.Success(c, "Paket disimpan.", plan)
+}
+
 func (h *Handler) PlatformInvoices(c echo.Context) error {
 	page, limit := pageParams(c)
 	rows, total, err := h.Service.Repo().PlatformInvoices(c.Request().Context(), "", c.QueryParam("status"), page, limit)

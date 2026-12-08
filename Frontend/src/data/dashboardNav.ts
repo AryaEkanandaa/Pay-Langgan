@@ -13,6 +13,7 @@ import {
   Plug,
   Receipt,
   Repeat,
+  Tags,
   Ticket,
   UserCog,
   Users,
@@ -55,6 +56,7 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
     label: 'Platform',
     items: [
       { label: 'Bisnis', to: '/dashboard/platform/bisnis', icon: Building2, allowedRoles: ['super_admin'] },
+      { label: 'Paket platform', to: '/dashboard/platform/paket', icon: Tags, allowedRoles: ['super_admin'] },
       { label: 'Tagihan platform', to: '/dashboard/platform/tagihan', icon: Receipt, allowedRoles: ['super_admin'] },
       { label: 'Autopay & checkout', to: '/dashboard/platform/pembayaran', icon: CreditCard, allowedRoles: ['super_admin'] },
     ],

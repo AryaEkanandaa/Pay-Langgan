@@ -15,6 +15,8 @@ export const platformStatusStamps: Record<PlatformSubscriptionStatus, Stamp> = {
   active: { tone: 'paid', label: 'Aktif' },
   past_due: { tone: 'void', label: 'Menunggak' },
   pending: { tone: 'waiting', label: 'Menunggu bayar' },
+  trialing: { tone: 'info', label: 'Masa coba' },
+  inactive: { tone: 'void', label: 'Tidak aktif' },
   cancelled: { tone: 'muted', label: 'Berhenti' },
   not_subscribed: { tone: 'muted', label: 'Belum berlangganan' },
 }
@@ -26,7 +28,9 @@ export const businessStatusStamps: Record<BusinessStatus, Stamp> = {
 
 export const platformStatusFilters: Array<{ value: PlatformSubscriptionStatus; label: string }> = [
   { value: 'active', label: 'Langganan aktif' },
+  { value: 'trialing', label: 'Masa coba' },
   { value: 'past_due', label: 'Menunggak' },
+  { value: 'inactive', label: 'Tidak aktif' },
   { value: 'pending', label: 'Menunggu bayar' },
   { value: 'cancelled', label: 'Berhenti' },
   { value: 'not_subscribed', label: 'Belum berlangganan' },
@@ -126,6 +130,13 @@ export function platformActivityDescription(entry: AdminActivityEntry) {
     case 'platform_duplicate_payment': {
       const amount = typeof next.amount === 'number' ? ` ${formatCurrency(next.amount)}` : ''
       return `mencatat pembayaran checkout ganda${amount} dari${business || ' sebuah bisnis'} untuk tagihan yang sudah lunas`
+    }
+    case 'update_platform_plan': {
+      const name = text(next.name) || text(prev.name)
+      const price = typeof next.pending_price === 'number' && next.pending_price !== prev.pending_price
+        ? `, harga baru ${formatCurrency(next.pending_price)} berlaku ${typeof next.pending_price_effective_at === 'string' ? new Date(next.pending_price_effective_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }) : '30 hari lagi'}`
+        : typeof prev.pending_price === 'number' && next.pending_price === undefined ? ', membatalkan perubahan harga' : ''
+      return `mengubah paket PayLanggan${name ? ` ${name}` : ''}${price}`
     }
     case 'create_super_admin':
       return `menambahkan super admin ${text(next.name) || text(next.email)}`.trim()

@@ -9,6 +9,7 @@ import TrialStartedEmail from './templates/trial-started'
 import TrialEndingEmail from './templates/trial-ending'
 import PortalLinkEmail from './templates/portal-link'
 import PasswordResetEmail from './templates/password-reset'
+import PlatformNoticeEmail from './templates/platform-notice'
 
 export interface EmailRegistryEntry<P> {
   component: ComponentType<P>
@@ -51,5 +52,10 @@ export const emailRegistry: { [K in EmailType]: EmailRegistryEntry<EmailPropsByT
     component: PasswordResetEmail,
     subject: () => copy.passwordReset.subject,
     previewProps: PasswordResetEmail.PreviewProps,
+  },
+  'platform-notice': {
+    component: PlatformNoticeEmail,
+    subject: ({ subject }) => subject,
+    previewProps: PlatformNoticeEmail.PreviewProps,
   },
 }

@@ -219,7 +219,7 @@ export default function EmbedSitesPanel() {
           {activeSite && (
       <GlassPanel className="space-y-4">
         <div><h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink"><Trash2 size={18} aria-hidden="true" />Cabut ID integrasi</h2><p className="mt-3 text-[13px] leading-6 text-body">Semua tombol checkout yang memakai ID ini akan berhenti membuat pesanan.</p></div>
-        <SubmitButton type="button" variant="dangerOutline" onClick={() => setRevokeTarget(activeSite)} disabled={busy}><Trash2 size={16} aria-hidden="true" />Cabut</SubmitButton>
+        <SubmitButton write type="button" variant="dangerOutline" onClick={() => setRevokeTarget(activeSite)} disabled={busy}><Trash2 size={16} aria-hidden="true" />Cabut</SubmitButton>
       </GlassPanel>
           )}
         </div>
@@ -230,7 +230,7 @@ export default function EmbedSitesPanel() {
           <div className="flex items-center gap-3"><p className="text-[13px] font-semibold text-ink">ID integrasi bisnis</p>{activeSite && <StatusStamp tone="paid">Aktif</StatusStamp>}</div>
           {activeSite ? <div className="mt-2 flex items-center gap-3"><code className="min-w-0 flex-1 break-all font-mono text-[13px] text-ink">{activeSite.public_id}</code><CopyButton text={activeSite.public_id} label="Salin ID integrasi bisnis" iconOnly /></div> : <p role="status" className="mt-2 text-[13px] text-body">{plansLoaded ? 'Buat ID integrasi untuk menampilkan skrip header dan kode tombol checkout.' : 'Memuat ID integrasi...'}</p>}
         </div>
-        {!activeSite && <SubmitButton type="button" onClick={() => void create()} disabled={busy || !plansLoaded}>{busy ? 'Menyiapkan...' : 'Buat ID integrasi'}</SubmitButton>}
+        {!activeSite && <SubmitButton write type="button" onClick={() => void create()} disabled={busy || !plansLoaded}>{busy ? 'Menyiapkan...' : 'Buat ID integrasi'}</SubmitButton>}
       </div>
       <p className="mt-3 text-[12px] leading-5 text-body">Gunakan satu ID integrasi untuk memasang tombol checkout pada halaman penjualan Anda.</p>
     </GlassPanel>

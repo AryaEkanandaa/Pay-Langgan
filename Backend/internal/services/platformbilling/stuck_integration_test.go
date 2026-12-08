@@ -100,9 +100,9 @@ func TestStuckAutopayChargesPostgres(t *testing.T) {
 		`INSERT INTO businesses(id,name) VALUES ('`+bizRenew+`','Renew'),('`+bizPolled+`','Polled'),('`+bizOld+`','Old'),('`+bizNew+`','New')`,
 		// bizRenew is due for an automatic debit.
 		`INSERT INTO platform_subscriptions(business_id,status,billing_anchor,paid_through,next_billing_date,payment_token_id,
- auto_renew_consent_at,auto_renew_consent_expires_at) VALUES ('`+bizRenew+`','past_due',
+ auto_renew_consent_at,auto_renew_consent_expires_at,consented_amount) VALUES ('`+bizRenew+`','past_due',
  (NOW() AT TIME ZONE 'UTC')-INTERVAL '1 month',(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day',(NOW() AT TIME ZONE 'UTC')+INTERVAL '1 month',
- 'pt-renew',(NOW() AT TIME ZONE 'UTC')-INTERVAL '2 months',(NOW() AT TIME ZONE 'UTC')+INTERVAL '10 months')`,
+ 'pt-renew',(NOW() AT TIME ZONE 'UTC')-INTERVAL '2 months',(NOW() AT TIME ZONE 'UTC')+INTERVAL '10 months',300000)`,
 		`INSERT INTO platform_invoices(id,business_id,period_start,period_end,amount,due_date) VALUES
  ('`+invRenew+`','`+bizRenew+`',(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day',(NOW() AT TIME ZONE 'UTC')+INTERVAL '29 days',300000,(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day'),
  ('`+invPolled+`','`+bizPolled+`',(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day',(NOW() AT TIME ZONE 'UTC')+INTERVAL '29 days',300000,(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day'),

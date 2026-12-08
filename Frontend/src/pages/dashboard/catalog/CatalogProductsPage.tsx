@@ -68,7 +68,7 @@ export default function CatalogProductsPage() {
       <DashboardPageHeader
         title="Produk"
         description="Semua produk dari setiap layanan. Buka produk untuk mengatur plan dan add-on-nya."
-        actions={<SubmitButton type="button" onClick={() => setCreating(true)} disabled={!data}>+ Buat produk</SubmitButton>}
+        actions={<SubmitButton write type="button" onClick={() => setCreating(true)} disabled={!data}>+ Buat produk</SubmitButton>}
       />
 
       <SearchInput
@@ -91,7 +91,7 @@ export default function CatalogProductsPage() {
         columns={[{ label: 'Nama' }, { label: 'Layanan' }, { label: 'Plan' }, { label: 'Langganan' }, { label: 'Status' }, { label: 'Aksi', hidden: true }]}
         empty={search
           ? <EmptyState title="Tidak ada produk yang cocok" description="Periksa lagi nama yang Anda cari." />
-          : <EmptyState icon={Package} title="Belum ada produk" action={<TextButton onClick={() => setCreating(true)}>Buat produk pertama</TextButton>} />}
+          : <EmptyState icon={Package} title="Belum ada produk" action={<TextButton write onClick={() => setCreating(true)}>Buat produk pertama</TextButton>} />}
       >
         {shown.items.map(({ product, service, planCount }) => {
           const status = catalogStatus(product)
@@ -110,12 +110,12 @@ export default function CatalogProductsPage() {
                 <StatusStamp tone={status.tone}>{status.label}</StatusStamp>
               </td>
               <td className={`${tableCell} whitespace-nowrap text-right`}>
-                <TextButton onClick={() => setEditing(product)} className="mr-3">Edit</TextButton>
-                <TextButton onClick={() => setArchiving({ kind: 'products', id: product.id, name: product.name, archived: isArchived(product) })} className={product.subscription_count === 0 ? 'mr-3' : ''}>
+                <TextButton write onClick={() => setEditing(product)} className="mr-3">Edit</TextButton>
+                <TextButton write onClick={() => setArchiving({ kind: 'products', id: product.id, name: product.name, archived: isArchived(product) })} className={product.subscription_count === 0 ? 'mr-3' : ''}>
                   {archived ? 'Pulihkan' : 'Arsipkan'}
                 </TextButton>
                 {product.subscription_count === 0 && (
-                  <TextButton tone="danger" onClick={() => removal.ask(product)}>Hapus</TextButton>
+                  <TextButton write tone="danger" onClick={() => removal.ask(product)}>Hapus</TextButton>
                 )}
               </td>
             </tr>

@@ -22,8 +22,9 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+// MonthlyPrice is the price of the default plan seeded by migration 79. The
+// price charged comes from platform_plans; this constant is for tests.
 const MonthlyPrice int64 = 300000
-const PlanName = "PayLanggan Bulanan"
 
 type Provider interface {
 	CreatePlatformComponentsSession(context.Context, provider.PlatformComponentsRequest) (*provider.XenditSessionResponse, error)
@@ -52,22 +53,25 @@ func NewService(db *database.DB, p Provider, publicURL, returnURL string) (*Serv
 	return &Service{db: db, provider: p, publicURL: publicURL, returnURL: returnURL}, nil
 }
 
+// Plan is the PayLanggan plan as a business admin sees it.
 type Plan struct {
 	Code         string `json:"code"`
 	Name         string `json:"name"`
 	Amount       int64  `json:"amount"`
 	Currency     string `json:"currency"`
 	BillingCycle string `json:"billing_cycle"`
-	ConsentText  string `json:"auto_renew_consent_text"`
+	TrialDays    int    `json:"trial_days"`
+	// ConsentAmount is what a new auto-debit consent covers: the scheduled
+	// price when it is higher than the current one.
+	ConsentAmount           int64      `json:"auto_renew_consent_amount"`
+	ConsentText             string     `json:"auto_renew_consent_text"`
+	PendingPrice            *int64     `json:"pending_price"`
+	PendingPriceEffectiveAt *time.Time `json:"pending_price_effective_at"`
 }
 
-// ConsentVersion names the wording of AutoRenewConsentText. Change both
-// together so every recorded consent points at the text the admin agreed to.
+// ConsentVersion names the wording of ConsentText. Change both together so
+// every recorded consent points at the text the admin agreed to.
 const ConsentVersion = "v2"
-
-// AutoRenewConsentText is the auto-debit agreement shown next to the checkbox,
-// both when subscribing and when turning auto-renewal back on.
-const AutoRenewConsentText = "Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui Pengaturan."
 
 // ErrRenewalPeriodEnded means the paid period is over, so auto-renewal cannot
 // simply be switched back on: the business has to pay for a new period.
@@ -82,11 +86,24 @@ var ErrRenewalNotCancelled = errors.New("Perpanjangan otomatis tidak sedang dihe
 // RenewalConflict reports the 409 errors of ResumeRenewal, whose messages are
 // meant for the admin.
 func RenewalConflict(err error) bool {
-	return errors.Is(err, ErrRenewalPeriodEnded) || errors.Is(err, ErrNoSavedPaymentMethod) || errors.Is(err, ErrRenewalNotCancelled)
+	return errors.Is(err, ErrRenewalPeriodEnded) || errors.Is(err, ErrNoSavedPaymentMethod) || errors.Is(err, ErrRenewalNotCancelled) ||
+		errors.Is(err, ErrNoAutoRenew)
 }
 
-func CurrentPlan() Plan {
-	return Plan{"paylanggan_monthly", PlanName, MonthlyPrice, "IDR", "monthly", AutoRenewConsentText}
+// CurrentPlan is the plan of a business (the default plan before it has one).
+func (s *Service) CurrentPlan(ctx context.Context, businessID string) (*Plan, error) {
+	plan, err := SubscriptionPlan(ctx, s.db, businessID)
+	if err != nil {
+		return nil, err
+	}
+	return planView(plan, time.Now().UTC()), nil
+}
+
+func planView(plan *PlatformPlan, now time.Time) *Plan {
+	consent := plan.UpcomingPrice()
+	return &Plan{Code: plan.Code, Name: plan.Name, Amount: plan.PriceAt(now), Currency: "IDR", BillingCycle: "monthly",
+		TrialDays: plan.TrialDays, ConsentAmount: consent, ConsentText: ConsentText(consent),
+		PendingPrice: plan.PendingPrice, PendingPriceEffectiveAt: plan.PendingPriceEffectiveAt}
 }
 
 type Invoice struct {
@@ -113,19 +130,32 @@ type Subscription struct {
 	LegacyCheckoutActive bool       `json:"legacy_checkout_active"`
 	// CanResumeRenewal: auto-renewal was cancelled, the paid period is still
 	// running and the saved card is still there.
-	CanResumeRenewal bool `json:"can_resume_renewal"`
+	CanResumeRenewal bool       `json:"can_resume_renewal"`
+	TrialEndsAt      *time.Time `db:"trial_ends_at" json:"trial_ends_at"`
+	GraceEndsAt      *time.Time `db:"grace_ends_at" json:"grace_ends_at"`
+	InactiveAt       *time.Time `db:"inactive_at" json:"inactive_at"`
+	ConsentedAmount  *int64     `db:"consented_amount" json:"consented_amount"`
+	// NeedsReconsent: auto-debit is on, but a scheduled or current price is
+	// higher than what the admin agreed to. Such invoices are paid manually.
+	NeedsReconsent bool  `json:"needs_reconsent"`
+	Plan           *Plan `json:"plan"`
 }
 
 func (s *Service) Status(ctx context.Context, businessID string) (*Subscription, error) {
 	var sub Subscription
-	err := s.db.GetContext(ctx, &sub, `SELECT business_id,status,paid_through,next_billing_date,auto_renew_consent_at
- FROM platform_subscriptions WHERE business_id=$1`, businessID)
+	plan, err := s.CurrentPlan(ctx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	err = s.db.GetContext(ctx, &sub, `SELECT business_id,status,paid_through,next_billing_date,auto_renew_consent_at,
+ trial_ends_at,grace_ends_at,inactive_at,consented_amount FROM platform_subscriptions WHERE business_id=$1`, businessID)
 	if err == sql.ErrNoRows {
-		return &Subscription{BusinessID: businessID, Status: "not_subscribed"}, nil
+		return &Subscription{BusinessID: businessID, Status: "not_subscribed", Plan: plan}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	sub.Plan = plan
 	var revoked *time.Time
 	if err := s.db.GetContext(ctx, &revoked, `SELECT auto_renew_revoked_at FROM platform_subscriptions WHERE business_id=$1`, businessID); err != nil {
 		return nil, err
@@ -135,6 +165,7 @@ func (s *Service) Status(ctx context.Context, businessID string) (*Subscription,
 		return nil, err
 	}
 	sub.AutoRenew = sub.ConsentAt != nil && revoked == nil && token != nil && *token != ""
+	sub.NeedsReconsent = sub.AutoRenew && (sub.ConsentedAmount == nil || *sub.ConsentedAmount < plan.ConsentAmount)
 	sub.CanResumeRenewal = sub.Status == "cancelled" && sub.PaidThrough != nil && sub.PaidThrough.After(time.Now().UTC()) &&
 		token != nil && *token != ""
 	var inv Invoice
@@ -234,14 +265,20 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO platform_subscriptions(business_id) VALUES($1) ON CONFLICT DO NOTHING`, businessID); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO platform_subscriptions(business_id,plan_id)
+ VALUES($1,(SELECT id FROM platform_plans WHERE is_default)) ON CONFLICT DO NOTHING`, businessID); err != nil {
 		return nil, err
 	}
 	var sub struct {
 		Status      string     `db:"status"`
 		PaidThrough *time.Time `db:"paid_through"`
+		TrialEndsAt *time.Time `db:"trial_ends_at"`
 	}
-	if err = tx.GetContext(ctx, &sub, `SELECT status,paid_through FROM platform_subscriptions WHERE business_id=$1 FOR UPDATE`, businessID); err != nil {
+	if err = tx.GetContext(ctx, &sub, `SELECT status,paid_through,trial_ends_at FROM platform_subscriptions WHERE business_id=$1 FOR UPDATE`, businessID); err != nil {
+		return nil, err
+	}
+	plan, err := SubscriptionPlan(ctx, tx, businessID)
+	if err != nil {
 		return nil, err
 	}
 	paidUp := sub.PaidThrough != nil && sub.PaidThrough.After(time.Now().UTC())
@@ -264,14 +301,20 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 		return nil, err
 	}
 	if err == sql.ErrNoRows {
-		start := time.Now().UTC()
+		now := time.Now().UTC()
+		// Paying during the trial buys the first month after the trial, so
+		// the remaining trial days are not lost.
+		start := now
+		if sub.Status == "trialing" && sub.TrialEndsAt != nil && sub.TrialEndsAt.After(now) {
+			start = sub.TrialEndsAt.UTC()
+		}
 		end, err := billing.NextPeriod(start, start, "monthly")
 		if err != nil {
 			return nil, err
 		}
-		if err = tx.GetContext(ctx, &invoice, `INSERT INTO platform_invoices(business_id,period_start,period_end,amount,due_date)
- VALUES($1,$2,$3,$4,$2) RETURNING id,business_id,amount,status,period_start,period_end,due_date,paid_at,created_at`,
-			businessID, start, end, MonthlyPrice); err != nil {
+		if err = tx.GetContext(ctx, &invoice, `INSERT INTO platform_invoices(business_id,plan_id,period_start,period_end,amount,due_date)
+ VALUES($1,$2,$3,$4,$5,$6) RETURNING id,business_id,amount,status,period_start,period_end,due_date,paid_at,created_at`,
+			businessID, plan.ID, start, end, plan.PriceAt(start), now); err != nil {
 			return nil, err
 		}
 	} else if invoice.PeriodEnd.Before(time.Now().UTC()) {
@@ -297,8 +340,8 @@ func (s *Service) Start(ctx context.Context, businessID string, userID string, c
 	now := time.Now().UTC()
 	if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET auto_renew_consent_at=$2,
  auto_renew_consent_expires_at=$3,auto_renew_revoked_at=NULL,
- consent_reference=$4,updated_at=$2 WHERE business_id=$1`, businessID, now, now.AddDate(1, 0, 0),
-		consentReference(userID, now)); err != nil {
+ consent_reference=$4,consented_amount=$5,updated_at=$2 WHERE business_id=$1`, businessID, now, now.AddDate(1, 0, 0),
+		consentReference(userID, now), plan.UpcomingPrice()); err != nil {
 		return nil, err
 	}
 	random := make([]byte, 12)
@@ -418,11 +461,16 @@ func (s *Service) ResumeRenewal(ctx context.Context, businessID, userID string, 
 	if sub.Token == nil || *sub.Token == "" {
 		return nil, ErrNoSavedPaymentMethod
 	}
+	plan, err := SubscriptionPlan(ctx, tx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	amount := plan.UpcomingPrice()
 	reference := consentReference(userID, now)
 	expires := now.AddDate(1, 0, 0)
 	if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET status='active',auto_renew_consent_at=$2,
- auto_renew_consent_expires_at=$3,auto_renew_revoked_at=NULL,consent_reference=$4,updated_at=$2
- WHERE business_id=$1`, businessID, now, expires, reference); err != nil {
+ auto_renew_consent_expires_at=$3,auto_renew_revoked_at=NULL,consent_reference=$4,consented_amount=$5,updated_at=$2
+ WHERE business_id=$1`, businessID, now, expires, reference, amount); err != nil {
 		return nil, err
 	}
 	old := models.JSONMap{"status": "cancelled", "paid_through": sub.PaidThrough.Format(time.RFC3339)}
@@ -431,7 +479,72 @@ func (s *Service) ResumeRenewal(ctx context.Context, businessID, userID string, 
 	}
 	if err = audit.Record(ctx, tx, audit.Entry(businessID, userID, "resume_platform_auto_renew", "platform_subscription", "", old, models.JSONMap{
 		"status": "active", "consent_at": now.Format(time.RFC3339Nano), "consent_expires_at": expires.Format(time.RFC3339),
-		"consent_reference": reference, "consent_version": ConsentVersion, "consent_text": AutoRenewConsentText,
+		"consent_reference": reference, "consent_version": ConsentVersion, "consent_text": ConsentText(amount),
+		"consented_amount": amount,
+	})); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.Status(ctx, businessID)
+}
+
+// ErrNoAutoRenew means there is no auto-debit consent to renew.
+var ErrNoAutoRenew = errors.New("Debit otomatis tidak sedang aktif, jadi tidak perlu persetujuan ulang.")
+
+// Reconsent records an admin's agreement to the plan's new price, so
+// auto-debit keeps paying invoices at that price. Without it, invoices above
+// the consented amount are left for manual payment.
+func (s *Service) Reconsent(ctx context.Context, businessID, userID string, consent bool) (*Subscription, error) {
+	if businessID == "" || !utils.IsID(userID) || !consent {
+		return nil, fmt.Errorf("%w: persetujuan debit otomatis bulanan wajib diberikan", utils.ErrBadRequest)
+	}
+	var adminID string
+	if err := s.db.GetContext(ctx, &adminID, `SELECT id FROM users WHERE id=$1 AND business_id=$2 AND role='admin' AND deactivated_at IS NULL`, userID, businessID); err != nil {
+		return nil, fmt.Errorf("%w: admin bisnis tidak ditemukan", utils.ErrUnauthorized)
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var sub struct {
+		ConsentAt *time.Time `db:"auto_renew_consent_at"`
+		RevokedAt *time.Time `db:"auto_renew_revoked_at"`
+		Token     *string    `db:"payment_token_id"`
+		Amount    *int64     `db:"consented_amount"`
+	}
+	err = tx.GetContext(ctx, &sub, `SELECT auto_renew_consent_at,auto_renew_revoked_at,payment_token_id,consented_amount
+ FROM platform_subscriptions WHERE business_id=$1 FOR UPDATE`, businessID)
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("%w: langganan PayLanggan tidak ditemukan", utils.ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if sub.ConsentAt == nil || sub.RevokedAt != nil || sub.Token == nil || *sub.Token == "" {
+		return nil, ErrNoAutoRenew
+	}
+	plan, err := SubscriptionPlan(ctx, tx, businessID)
+	if err != nil {
+		return nil, err
+	}
+	amount := plan.UpcomingPrice()
+	now := time.Now().UTC()
+	reference := consentReference(userID, now)
+	expires := now.AddDate(1, 0, 0)
+	if _, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET auto_renew_consent_at=$2,auto_renew_consent_expires_at=$3,
+ consent_reference=$4,consented_amount=$5,updated_at=$2 WHERE business_id=$1`, businessID, now, expires, reference, amount); err != nil {
+		return nil, err
+	}
+	old := models.JSONMap{}
+	if sub.Amount != nil {
+		old["consented_amount"] = *sub.Amount
+	}
+	if err = audit.Record(ctx, tx, audit.Entry(businessID, userID, "reconsent_platform_auto_renew", "platform_subscription", "", old, models.JSONMap{
+		"consented_amount": amount, "consent_at": now.Format(time.RFC3339Nano), "consent_expires_at": expires.Format(time.RFC3339),
+		"consent_reference": reference, "consent_version": ConsentVersion, "consent_text": ConsentText(amount),
 	})); err != nil {
 		return nil, err
 	}
@@ -549,7 +662,8 @@ func (s *Service) applySessionEvent(ctx context.Context, event sessionEvent) err
 
 // MarkInvoicePaid settles a pending platform invoice inside tx: the invoice
 // becomes paid and the subscription is paid through the invoice's period end
-// (never moved backwards). A cancelled subscription stays cancelled. Checkout,
+// (never moved backwards). A trialing, overdue or inactive subscription
+// becomes active; a cancelled subscription stays cancelled. Checkout,
 // autopay and the Super Admin console all use it, so a paid invoice looks the
 // same whichever way it was paid.
 func MarkInvoicePaid(ctx context.Context, tx sqlx.ExecerContext, businessID, invoiceID string, periodStart, periodEnd time.Time) error {
@@ -563,7 +677,12 @@ func MarkInvoicePaid(ctx context.Context, tx sqlx.ExecerContext, businessID, inv
 	} else if rows != 1 {
 		return utils.ErrConflict
 	}
+	// Every SET expression sees the row as it was: an inactive business that
+	// pays is recorded as reactivated, so its customers' renewals resume with
+	// the current period only (see billing.RenewalService).
 	_, err = tx.ExecContext(ctx, `UPDATE platform_subscriptions SET status=CASE WHEN status='cancelled' THEN 'cancelled' ELSE 'active' END,
+ reactivated_at=CASE WHEN status='inactive' THEN (NOW() AT TIME ZONE 'UTC') ELSE reactivated_at END,
+ grace_ends_at=NULL,inactive_at=NULL,
  billing_anchor=COALESCE(billing_anchor,$2),
  next_billing_date=GREATEST(COALESCE(paid_through,$3),$3),paid_through=GREATEST(COALESCE(paid_through,$3),$3),
  updated_at=(NOW() AT TIME ZONE 'UTC') WHERE business_id=$1`, businessID, periodStart, periodEnd)

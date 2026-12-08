@@ -24,6 +24,10 @@ type Queues struct {
 	Invoices *billing.InvoiceService
 	Auth     *identity.AuthService
 	Portal   *portal.Service
+	// Platform sends PayLanggan's own emails to business admins (optional).
+	Platform interface {
+		RunEmailBatch(ctx context.Context) error
+	}
 	// Now is the clock used for reminder scheduling (tests replace it).
 	Now func() time.Time
 	// Locker, when set, lets only one replica queue reminders at a time. The
@@ -119,6 +123,11 @@ func (q Queues) Job() worker.Job {
 			}
 			if err := q.Portal.RunEmailBatch(ctx); err != nil {
 				errs = append(errs, fmt.Errorf("portal links: %w", err))
+			}
+			if q.Platform != nil {
+				if err := q.Platform.RunEmailBatch(ctx); err != nil {
+					errs = append(errs, fmt.Errorf("platform emails: %w", err))
+				}
 			}
 			invoices, err := q.Invoices.RunEmailBatch(ctx, q.Config)
 			if err != nil {

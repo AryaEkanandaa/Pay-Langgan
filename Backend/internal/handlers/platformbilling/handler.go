@@ -15,7 +15,37 @@ import (
 type Handler struct{ Service *service.Service }
 
 func (h *Handler) Plan(c echo.Context) error {
-	return utils.Success(c, "Paket PayLanggan", service.CurrentPlan())
+	plan, err := h.Service.CurrentPlan(c.Request().Context(), middlewares.GetBusinessID(c))
+	if err != nil {
+		return handleError(c, err)
+	}
+	return utils.Success(c, "Paket PayLanggan", plan)
+}
+
+// PublicPlans lists the active plans for the landing page. It needs no
+// sign-in and is cached briefly by browsers.
+func (h *Handler) PublicPlans(c echo.Context) error {
+	items, err := h.Service.PublicPlans(c.Request().Context())
+	if err != nil {
+		return handleError(c, err)
+	}
+	c.Response().Header().Set("Cache-Control", "public, max-age=300")
+	return utils.Success(c, "Paket PayLanggan dimuat.", items)
+}
+
+// Reconsent records the admin's agreement to a new plan price for auto-debit.
+func (h *Handler) Reconsent(c echo.Context) error {
+	var body struct {
+		Consent bool `json:"auto_renew_consent"`
+	}
+	if err := c.Bind(&body); err != nil {
+		return utils.BadRequest(c, "Data permintaan tidak valid.")
+	}
+	item, err := h.Service.Reconsent(c.Request().Context(), middlewares.GetBusinessID(c), middlewares.GetUserID(c), body.Consent)
+	if err != nil {
+		return handleError(c, err)
+	}
+	return utils.Success(c, "Persetujuan harga baru disimpan.", item)
 }
 
 func (h *Handler) Status(c echo.Context) error {
@@ -24,6 +54,19 @@ func (h *Handler) Status(c echo.Context) error {
 		return handleError(c, err)
 	}
 	return utils.Success(c, "Langganan PayLanggan dimuat.", item)
+}
+
+// Access tells every member of the business where it stands with PayLanggan,
+// without any price, so the dashboard can show a trial, grace or inactive
+// banner to sales and finance too.
+func (h *Handler) Access(c echo.Context) error {
+	item, err := h.Service.Status(c.Request().Context(), middlewares.GetBusinessID(c))
+	if err != nil {
+		return handleError(c, err)
+	}
+	return utils.Success(c, "Status akses PayLanggan dimuat.", map[string]any{
+		"status": item.Status, "trial_ends_at": item.TrialEndsAt, "grace_ends_at": item.GraceEndsAt,
+	})
 }
 
 func (h *Handler) Invoices(c echo.Context) error {

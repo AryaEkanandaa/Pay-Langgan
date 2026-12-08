@@ -232,7 +232,7 @@ export default function IntegrationKeysPage() {
             <SubmitButton type="button" variant="secondary" onClick={refresh} disabled={refreshing || loading}>
               <RotateCw size={16} aria-hidden="true" className={refreshing ? 'animate-spin' : ''} /> Perbarui
             </SubmitButton>
-            <SubmitButton type="button" disabled={Boolean(newKey)} onClick={() => { setError(null); setCreateOpen(true) }}>
+            <SubmitButton write type="button" disabled={Boolean(newKey)} onClick={() => { setError(null); setCreateOpen(true) }}>
               <Plus size={16} aria-hidden="true" /> Buat kunci
             </SubmitButton>
           </div>
@@ -254,7 +254,7 @@ export default function IntegrationKeysPage() {
                   <p className="mt-1 text-[12px] text-muted">Dibuat {formatDate(key.created_at)}{key.revoked_at ? ` · Dicabut ${formatDate(key.revoked_at)}` : ''}</p>
                 </div>
                 {!key.revoked_at && (
-                  <SubmitButton type="button" variant="dangerOutline" disabled={revokingId !== null} onClick={() => revoke(key)}><Trash2 size={14} aria-hidden="true" /> {revokingId === key.id ? 'Mencabut...' : 'Cabut kunci'}</SubmitButton>
+                  <SubmitButton write type="button" variant="dangerOutline" disabled={revokingId !== null} onClick={() => revoke(key)}><Trash2 size={14} aria-hidden="true" /> {revokingId === key.id ? 'Mencabut...' : 'Cabut kunci'}</SubmitButton>
                 )}
               </div>
             ))}

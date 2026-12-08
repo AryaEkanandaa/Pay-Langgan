@@ -29,7 +29,10 @@ func (r *Repository) Overview(ctx context.Context) (*Overview, error) {
  (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='active') AS active_subscriptions,
  (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='past_due') AS past_due,
  (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='cancelled') AS cancelled,
- (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='active' AND s.auto_renew_revoked_at IS NULL) * 300000 AS mrr,
+ (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='trialing') AS trialing,
+ (SELECT COUNT(*) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id WHERE NOT b.deleted AND s.status='inactive') AS inactive,
+ (SELECT COALESCE(SUM(p.monthly_price),0) FROM platform_subscriptions s JOIN businesses b ON b.id=s.business_id
+   JOIN platform_plans p ON p.id=s.plan_id WHERE NOT b.deleted AND s.status='active' AND s.auto_renew_revoked_at IS NULL) AS mrr,
  (SELECT COALESCE(SUM(amount),0) FROM platform_invoices WHERE status='paid' AND paid_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')) AS revenue_month,
  (SELECT COALESCE(SUM(amount),0) FROM platform_invoices WHERE status='pending') AS outstanding,
  (SELECT COUNT(*) FROM platform_autopay_charges WHERE status='failed' AND updated_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')) AS failed_autopay_month`)

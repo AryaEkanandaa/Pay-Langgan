@@ -204,8 +204,18 @@ auto_renew_consent_at=(NOW() AT TIME ZONE 'UTC')-INTERVAL '2 months' WHERE busin
 	if _, err := db.Exec(`UPDATE platform_subscriptions SET paid_through=(NOW() AT TIME ZONE 'UTC')-INTERVAL '1 day' WHERE business_id='88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2'`); err != nil {
 		t.Fatal(err)
 	}
+	// After a cancelled period ends, the next invoice is issued for manual
+	// payment (the grace period starts) but the card is never debited.
 	afterCancel, err := svc.RunOnce(ctx, 10)
-	if err != nil || afterCancel.InvoicesCreated != 0 || afterCancel.AutopayStarted != 0 || fake.charges != 1 {
+	if err != nil || afterCancel.InvoicesCreated != 1 || afterCancel.AutopayStarted != 0 || fake.charges != 1 {
 		t.Fatalf("debit after cancellation: %+v err=%v charges=%d", afterCancel, err, fake.charges)
+	}
+	status, err = svc.Status(ctx, "88d5537c-e7c5-5f08-a2fa-d1b989a1e1e2")
+	if err != nil || status.Status != "past_due" || status.GraceEndsAt == nil || status.PendingInvoice == nil {
+		t.Fatalf("cancelled period end: %+v %v", status, err)
+	}
+	again, err := svc.RunOnce(ctx, 10)
+	if err != nil || again.AutopayStarted != 0 || fake.charges != 1 {
+		t.Fatalf("debit after cancelled period: %+v err=%v charges=%d", again, err, fake.charges)
 	}
 }

@@ -3,7 +3,7 @@ import { emailRegistry } from '../registry'
 import { renderEmail } from '../render'
 import type { EmailType } from '../types'
 
-const expectedTypes = ['payment-success', 'invoice-issued', 'payment-failed', 'trial-started', 'trial-ending', 'portal-link', 'password-reset'] as const satisfies readonly EmailType[]
+const expectedTypes = ['payment-success', 'invoice-issued', 'payment-failed', 'trial-started', 'trial-ending', 'portal-link', 'password-reset', 'platform-notice'] as const satisfies readonly EmailType[]
 
 describe('transactional email registry', () => {
   it('registers every template in this stage', () => {
@@ -69,6 +69,15 @@ describe('transactional email registry', () => {
     expect(result.html).toContain('Dikirim oleh PayLanggan.')
     expect(result.html).not.toContain('Dikirim melalui PayLanggan untuk')
     expect(result.text).toContain('Password Anda belum berubah')
+  })
+
+  it('renders the PayLanggan notice with its points and payment button', async () => {
+    const result = await renderEmail('platform-notice', emailRegistry['platform-notice'].previewProps)
+    expect(result.subject).toBe('Akun PayLanggan menjadi tidak aktif besok')
+    expect(result.html).toContain('Dikirim oleh PayLanggan.')
+    expect(result.html).toContain('/dashboard/bayar-paylanggan')
+    expect(result.text).toContain('data tidak bisa ditambah')
+    expect(result.text).toContain('Bayar sekarang')
   })
 
   it('keeps the fallback link when the button is hidden for a local http link', async () => {

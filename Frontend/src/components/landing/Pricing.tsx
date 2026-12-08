@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { ArrowRight, Check } from 'lucide-react'
 import { CountUp, ease, Magnetic, Reveal, WordsReveal } from './motion'
 import BusinessMarquee from './PaymentMarquee'
+import { getPublicPlatformPlans, type PublicPlatformPlan } from '../../lib/api'
 
-const included = [
+// Shown until the plan list arrives, and when it cannot be loaded.
+const fallbackIncluded = [
   'Katalog layanan, produk, paket, dan add-on',
   'Pelanggan dan langganan tanpa batas',
   'Invoice dan email tagihan otomatis',
@@ -15,7 +18,22 @@ const included = [
   'Tim dengan peran Admin, Sales, dan Finance',
 ]
 
+const fallbackPlan: PublicPlatformPlan = {
+  code: 'paylanggan_monthly', name: 'PayLanggan', monthly_price: 300000, trial_days: 7,
+  landing_features: fallbackIncluded, pending_price: null, pending_price_effective_at: null,
+}
+
 export default function Pricing() {
+  const [plan, setPlan] = useState<PublicPlatformPlan>(fallbackPlan)
+  useEffect(() => {
+    let cancelled = false
+    getPublicPlatformPlans()
+      .then((plans) => { if (!cancelled && plans[0]) setPlan(plans[0]) })
+      .catch(() => { /* keep the fallback */ })
+    return () => { cancelled = true }
+  }, [])
+  const included = plan.landing_features.length ? plan.landing_features : fallbackIncluded
+  const trial = plan.trial_days > 0
   return (
     <section id="harga" className="lp-pricing lp-snap">
       <div className="lp-wrap">
@@ -31,20 +49,20 @@ export default function Pricing() {
           <div className="lp-price-shell">
             <div className="lp-price-card">
               <div>
-                <p className="lp-h3">PayLanggan</p>
+                <p className="lp-h3">{plan.name}</p>
                 <p className="lp-price">
                   <strong className="lp-num">
-                    <CountUp to={300000} prefix="Rp " duration={1.6} />
+                    <CountUp key={plan.monthly_price} to={plan.monthly_price} prefix="Rp " duration={1.6} />
                   </strong>
                   <span className="lp-muted">per bulan</span>
                 </p>
                 <p className="lp-body">
-                  Untuk setiap bisnis. Dibayar dari dashboard, dan perpanjangan otomatis bisa dihentikan kapan saja.
+                  {trial ? `Coba gratis ${plan.trial_days} hari tanpa kartu. ` : ''}Untuk setiap bisnis. Dibayar dari dashboard, dan perpanjangan otomatis bisa dihentikan kapan saja.
                 </p>
                 <div style={{ marginTop: 28 }}>
                   <Magnetic>
                     <Link to="/register" className="lp-btn is-primary">
-                      Daftarkan bisnis <ArrowRight size={17} aria-hidden="true" />
+                      {trial ? `Coba gratis ${plan.trial_days} hari` : 'Daftarkan bisnis'} <ArrowRight size={17} aria-hidden="true" />
                     </Link>
                   </Magnetic>
                 </div>

@@ -77,7 +77,7 @@ export default function MemberDialogs({ token, request, onClose, onChanged }: Me
         <ErrorMessage message={roleError} />
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" disabled={saving} onClick={onClose} className="doc-line h-10 rounded-[8px] border px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">Kembali</button>
-          <SubmitButton type="button" disabled={saving || role === member.role} onClick={saveRole}>{saving ? 'Menyimpan...' : 'Simpan peran'}</SubmitButton>
+          <SubmitButton write type="button" disabled={saving || role === member.role} onClick={saveRole}>{saving ? 'Menyimpan...' : 'Simpan peran'}</SubmitButton>
         </div>
       </div>}
     </Modal>

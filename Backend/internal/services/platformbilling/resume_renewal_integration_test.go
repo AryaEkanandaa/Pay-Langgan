@@ -114,7 +114,7 @@ func TestResumeRenewalPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	if entry.UserID == nil || *entry.UserID != admin || entry.EntityType != "platform_subscription" ||
-		entry.NewValue["consent_text"] != AutoRenewConsentText || entry.NewValue["consent_version"] != ConsentVersion ||
+		entry.NewValue["consent_text"] != ConsentText(MonthlyPrice) || entry.NewValue["consent_version"] != ConsentVersion ||
 		entry.NewValue["consent_reference"] != sub.Reference || entry.NewValue["consent_at"] == nil || entry.OldValue["status"] != "cancelled" {
 		t.Fatalf("audit entry: %+v old=%v new=%v", entry, entry.OldValue, entry.NewValue)
 	}

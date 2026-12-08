@@ -55,6 +55,7 @@ import (
 	customersvc "pay-langgan/internal/services/customer"
 	identitysvc "pay-langgan/internal/services/identity"
 	paymentsvc "pay-langgan/internal/services/payment"
+	"pay-langgan/internal/services/platformaccess"
 	adminsvc "pay-langgan/internal/services/platformadmin"
 	platformsvc "pay-langgan/internal/services/platformbilling"
 	portalsvc "pay-langgan/internal/services/portal"
@@ -201,29 +202,34 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 		return c.JSON(http.StatusOK, map[string]interface{}{"success": true, "message": "ready"})
 	})
 
+	platformBillingHandler := &platformhttp.Handler{Service: platformService}
 	routes.RegisterRoutes(e, &routes.AllHandlers{
-		Auth:            authHandler,
-		Business:        businessHandler,
-		User:            userHandler,
-		Service:         serviceHandler,
-		Product:         productHandler,
-		Plan:            planHandler,
-		AddOn:           addOnHandler,
-		Coupon:          couponHandler,
-		Pricing:         &pricinghttp.Handler{Service: pricingService},
-		Customer:        customerHandler,
-		Subscription:    subscriptionHandler,
-		Invoice:         invoiceHandler,
-		InvoiceEmail:    &billinghttp.EmailHandler{Invoice: invoiceService, Checkout: checkoutService, Config: cfg},
-		EmailEvents:     &emaileventshttp.Handler{Service: suppression.NewService(db, cfg.SESTopicARN)},
-		Branding:        &brandinghttp.Handler{Service: brandingsvc.NewService(db, assetStore)},
-		Portal:          &portalhttp.Handler{Service: portalsvc.NewService(db, cfg), Invoice: invoiceService, Checkout: checkoutService},
-		Checkout:        checkoutHandler,
-		Merchant:        merchantHandler,
-		BusinessGateway: businessGatewayHandler,
-		PlatformBilling: &platformhttp.Handler{Service: platformService},
-		Dashboard:       dashboardHandler,
-		Audit:           &audithttp.Handler{Service: auditsvc.NewService(auditLogRepo)},
+		Auth:                authHandler,
+		Business:            businessHandler,
+		User:                userHandler,
+		Service:             serviceHandler,
+		Product:             productHandler,
+		Plan:                planHandler,
+		AddOn:               addOnHandler,
+		Coupon:              couponHandler,
+		Pricing:             &pricinghttp.Handler{Service: pricingService},
+		Customer:            customerHandler,
+		Subscription:        subscriptionHandler,
+		Invoice:             invoiceHandler,
+		InvoiceEmail:        &billinghttp.EmailHandler{Invoice: invoiceService, Checkout: checkoutService, Config: cfg},
+		EmailEvents:         &emaileventshttp.Handler{Service: suppression.NewService(db, cfg.SESTopicARN)},
+		Branding:            &brandinghttp.Handler{Service: brandingsvc.NewService(db, assetStore)},
+		Portal:              &portalhttp.Handler{Service: portalsvc.NewService(db, cfg), Invoice: invoiceService, Checkout: checkoutService},
+		Checkout:            checkoutHandler,
+		Merchant:            merchantHandler,
+		BusinessGateway:     businessGatewayHandler,
+		PlatformBilling:     platformBillingHandler,
+		PublicPlatformPlans: platformBillingHandler.PublicPlans,
+		PlatformStatus: func(ctx context.Context, businessID string) (string, error) {
+			return platformaccess.Status(ctx, db, businessID)
+		},
+		Dashboard: dashboardHandler,
+		Audit:     &audithttp.Handler{Service: auditsvc.NewService(auditLogRepo)},
 		PlatformAdmin: &adminhttp.Handler{
 			Service: adminsvc.NewService(db, xenditProvider), Customers: customerService, Subscription: subscriptionService,
 			Invoices: invoiceService, Audit: auditsvc.NewService(auditLogRepo), Dashboard: dashboardService,

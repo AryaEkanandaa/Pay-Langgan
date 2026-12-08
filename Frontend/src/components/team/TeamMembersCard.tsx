@@ -28,7 +28,7 @@ export default function TeamMembersCard({ members, onAdd, notice, manage }: Team
       <header className="mb-4 flex items-start justify-end gap-4"><button type="button" onClick={() => setExpanded(true)} aria-label="Layar besar Tim Bisnis" className="flex size-9 shrink-0 items-center justify-center rounded-full border border-slate-300 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:border-slate-600"><Maximize2 size={16} aria-hidden="true" /></button></header>
       <MemberGrid members={members} actionsFor={actionsFor} />
       {notice && <p role="status" className="mt-4 text-sm text-emerald-700 dark:text-emerald-200">{notice}</p>}
-      <footer className="pt-6"><div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4 dark:border-slate-700"><p className="text-sm text-body">{memberCountLabel(members)}</p><SubmitButton type="button" onClick={onAdd} className="px-4 py-2 text-xs">Tambah Anggota</SubmitButton></div></footer>
+      <footer className="pt-6"><div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4 dark:border-slate-700"><p className="text-sm text-body">{memberCountLabel(members)}</p><SubmitButton write type="button" onClick={onAdd} className="px-4 py-2 text-xs">Tambah Anggota</SubmitButton></div></footer>
     </GlassPanel>
     {expanded && <TeamModal open onClose={() => setExpanded(false)} members={members} actionsFor={actionsFor} onAdd={() => { setExpanded(false); onAdd() }} />}
     {manage && <MemberDialogs token={manage.token} request={request} onClose={() => setRequest(null)} onChanged={manage.onChanged} />}

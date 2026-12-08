@@ -54,12 +54,20 @@ type AllHandlers struct {
 	Dashboard       *revenue.DashboardHandler
 	Audit           *audithttp.Handler
 	PlatformAdmin   *adminhttp.Handler
+	// PlatformStatus reads a business's PayLanggan subscription status; with
+	// it, an inactive business gets a read-only dashboard.
+	PlatformStatus middlewares.PlatformStatusFunc
+	// PublicPlatformPlans lists the plans shown on the landing page.
+	PublicPlatformPlans echo.HandlerFunc
 }
 
 func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	api := e.Group("/api/v1")
 
 	api.POST("/signup", h.Auth.Signup)
+	if h.PublicPlatformPlans != nil {
+		api.GET("/public/platform-plans", h.PublicPlatformPlans)
+	}
 	api.POST("/login", h.Auth.Login)
 	api.POST("/forgot-password", h.Auth.ForgotPassword, h.Auth.PasswordResetLimit())
 	api.POST("/reset-password", h.Auth.ResetPassword, h.Auth.PasswordResetLimit())
@@ -129,6 +137,9 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 		return false
 	}))
 	protected.Use(h.Auth.RequireCurrentSession)
+	if h.PlatformStatus != nil {
+		protected.Use(middlewares.RequirePlatformWritable(h.PlatformStatus))
+	}
 
 	registerIdentityRoutes(protected, h)
 	registerCatalogRoutes(protected, h)
@@ -154,6 +165,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	embedSites.GET("", h.Merchant.ListEmbedSites)
 	embedSites.DELETE("/:id", h.Merchant.RevokeEmbedSite)
 	embedSites.PATCH("/:id", h.Merchant.UpdateEmbedSite)
+	protected.GET("/platform-access", h.PlatformBilling.Access, middlewares.RequireTenantUser)
 	platform := protected.Group("/platform", middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin))
 	platform.GET("/plan", h.PlatformBilling.Plan)
 	platform.GET("/subscription", h.PlatformBilling.Status)
@@ -163,6 +175,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	platform.POST("/subscription/checkout/simulate", h.PlatformBilling.SimulatePayment)
 	platform.POST("/subscription/cancel", h.PlatformBilling.Cancel)
 	platform.POST("/subscription/resume-renewal", h.PlatformBilling.ResumeRenewal)
+	platform.POST("/subscription/reconsent", h.PlatformBilling.Reconsent)
 	if h.Audit != nil {
 		protected.GET("/audit-logs", h.Audit.List, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleFinance))
 	}
@@ -195,6 +208,8 @@ func registerPlatformAdminRoutes(protected *echo.Group, a *adminhttp.Handler) {
 	g.POST("/businesses/:id/suspend", a.Suspend)
 	g.POST("/businesses/:id/reactivate", a.Reactivate)
 	g.POST("/businesses/:id/platform-subscription/extend", a.Extend)
+	g.GET("/platform-plans", a.Plans)
+	g.PUT("/platform-plans/:id", a.UpdatePlan)
 	g.GET("/platform-invoices", a.PlatformInvoices)
 	g.POST("/platform-invoices/:id/mark-paid", a.MarkInvoicePaid)
 	g.GET("/platform-charges", a.Charges)

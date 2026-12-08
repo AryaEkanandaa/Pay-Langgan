@@ -31,7 +31,7 @@ export default function RegisterForm() {
         password,
       })
       setAuth(result)
-      navigate('/dashboard')
+      navigate('/dashboard/mulai', { state: { welcome: true } })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Terjadi kesalahan, coba lagi.')
     } finally {

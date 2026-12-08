@@ -231,8 +231,11 @@ func (s *Service) Extend(ctx context.Context, businessID string, months int, not
 			Status      string    `db:"status"`
 			PaidThrough time.Time `db:"paid_through"`
 		}
+		// Extending also ends a trial, the grace period or inactive mode.
 		if err := tx.GetContext(ctx, &updated, `UPDATE platform_subscriptions SET
  status=CASE WHEN status='cancelled' THEN 'cancelled' ELSE 'active' END,
+ reactivated_at=CASE WHEN status='inactive' THEN NOW() AT TIME ZONE 'UTC' ELSE reactivated_at END,
+ grace_ends_at=NULL, inactive_at=NULL,
  billing_anchor=COALESCE(billing_anchor, NOW() AT TIME ZONE 'UTC'),
  paid_through=GREATEST(COALESCE(paid_through, NOW() AT TIME ZONE 'UTC'), NOW() AT TIME ZONE 'UTC') + make_interval(months => $2),
  next_billing_date=GREATEST(COALESCE(paid_through, NOW() AT TIME ZONE 'UTC'), NOW() AT TIME ZONE 'UTC') + make_interval(months => $2),

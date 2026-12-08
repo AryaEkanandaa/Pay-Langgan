@@ -30,6 +30,8 @@ var Actions = map[string]bool{
 	"change_user_role": true, "deactivate_user": true,
 	"update_payment_gateway": true, "delete_payment_gateway": true,
 	"resume_platform_auto_renew": true, "cancel_platform_auto_renew": true,
+	"reconsent_platform_auto_renew": true, "platform_trial_started": true, "platform_trial_ended": true,
+	"platform_account_inactive": true, "void_platform_invoice": true,
 	"renew_subscription": true, "set_autopay": true, "customer_consented_autopay": true,
 	"autopay_outside_consent": true,
 	"queue_invoice_email":     true, "retry_customer_email": true, "update_email_reminders": true,
@@ -43,6 +45,7 @@ var PlatformActions = map[string]bool{
 	"mark_platform_invoice_paid": true, "extend_platform_subscription": true,
 	"resolve_platform_charge": true, "platform_duplicate_payment": true,
 	"create_super_admin": true, "deactivate_super_admin": true,
+	"update_platform_plan": true,
 }
 
 type Service struct {

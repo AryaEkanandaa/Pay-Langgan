@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { renderEmail } from '../src/emails/render'
 import { allowLocalAssets } from '../src/emails/lib/format'
-import type { AccessLinkProps, EmailType, InvoiceIssuedProps, PaymentFailedProps, PaymentSuccessProps, TrialEndingProps, TrialStartedProps } from '../src/emails/types'
+import type { AccessLinkProps, EmailType, PlatformNoticeProps, InvoiceIssuedProps, PaymentFailedProps, PaymentSuccessProps, TrialEndingProps, TrialStartedProps } from '../src/emails/types'
 
 const maxRequestBytes = 256 * 1024
 const port = Number(process.env.EMAIL_RENDER_PORT ?? '3101')
@@ -43,6 +43,18 @@ function validAccessLinkProps(value: unknown): value is AccessLinkProps {
   if (typeof value.recipient !== 'string' || typeof value.link !== 'string' || typeof value.expiresInMinutes !== 'number') return false
   try {
     const url = new URL(value.link)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch { return false }
+}
+
+function validPlatformNoticeProps(value: unknown): value is PlatformNoticeProps {
+  if (!isObject(value) || !isObject(value.brand) || typeof value.brand.name !== 'string') return false
+  const strings = (list: unknown) => Array.isArray(list) && list.every((item) => typeof item === 'string')
+  if (typeof value.subject !== 'string' || !value.subject || typeof value.heading !== 'string' || !strings(value.paragraphs)) return false
+  if (value.items != null && !strings(value.items)) return false
+  if (typeof value.actionLabel !== 'string' || typeof value.actionUrl !== 'string') return false
+  try {
+    const url = new URL(value.actionUrl)
     return url.protocol === 'https:' || url.protocol === 'http:'
   } catch { return false }
 }
@@ -116,6 +128,13 @@ const server = createServer(async (request, response) => {
         break
       case 'trial-ending':
         if (!validTrialEndingProps(payload.props)) {
+          respond(response, 422, { error: 'Data email tidak valid' })
+          return
+        }
+        result = await renderEmail(type, payload.props)
+        break
+      case 'platform-notice':
+        if (!validPlatformNoticeProps(payload.props)) {
           respond(response, 422, { error: 'Data email tidak valid' })
           return
         }

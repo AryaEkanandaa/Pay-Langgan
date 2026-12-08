@@ -16,8 +16,8 @@ func TestApplicationRoleGrants(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO platform_subscriptions(business_id) VALUES ($1)`, biz); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO platform_invoices(business_id,period_start,period_end,due_date)
- VALUES ($1, NOW() AT TIME ZONE 'UTC', (NOW() AT TIME ZONE 'UTC') + INTERVAL '1 month', NOW() AT TIME ZONE 'UTC')`, biz); err != nil {
+	if _, err := db.Exec(`INSERT INTO platform_invoices(business_id,period_start,period_end,amount,due_date)
+ VALUES ($1, NOW() AT TIME ZONE 'UTC', (NOW() AT TIME ZONE 'UTC') + INTERVAL '1 month', 300000, NOW() AT TIME ZONE 'UTC')`, biz); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO audit_logs(business_id,action,entity_type,entity_id) VALUES ($1,'create_customer','customer','x')`, biz); err != nil {

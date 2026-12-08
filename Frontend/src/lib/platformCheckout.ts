@@ -20,7 +20,8 @@ export const platformCheckoutSteps = ['Paket', 'Persetujuan', 'Kartu', 'Selesai'
 export function needsPlatformPayment(subscription: PlatformSubscription | null, now = new Date()): boolean {
   if (!subscription) return false
   return subscription.status === 'not_subscribed' || subscription.status === 'pending' ||
-    subscription.status === 'past_due' || renewalState(subscription, now) === 'ended'
+    subscription.status === 'trialing' || subscription.status === 'past_due' ||
+    subscription.status === 'inactive' || renewalState(subscription, now) === 'ended'
 }
 
 /**
