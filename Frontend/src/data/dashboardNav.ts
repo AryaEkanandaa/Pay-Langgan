@@ -22,12 +22,22 @@ import {
 } from 'lucide-react'
 import type { NavSection } from '../lib/navigation'
 
+export interface DashboardNavChild {
+  label: string
+  to: string
+  allowedRoles: string[]
+}
+
 export interface DashboardNavItem {
   label: string
   to: string
   icon: LucideIcon
   allowedRoles: string[]
+  /** Sub-menu shown as a dropdown under the item. */
+  children?: DashboardNavChild[]
 }
+
+const catalogRoles = ['admin', 'sales']
 
 /**
  * The dashboard menu, grouped by the job a person is doing: daily billing work
@@ -70,7 +80,19 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
   {
     label: 'Produk',
     items: [
-      { label: 'Katalog', to: '/dashboard/katalog', icon: LayoutGrid, allowedRoles: ['admin', 'sales'] },
+      {
+        label: 'Katalog',
+        to: '/dashboard/katalog',
+        icon: LayoutGrid,
+        allowedRoles: catalogRoles,
+        children: [
+          { label: 'Ringkasan', to: '/dashboard/katalog', allowedRoles: catalogRoles },
+          { label: 'Layanan', to: '/dashboard/katalog/layanan', allowedRoles: catalogRoles },
+          { label: 'Produk', to: '/dashboard/katalog/produk', allowedRoles: catalogRoles },
+          { label: 'Plan', to: '/dashboard/katalog/plan', allowedRoles: catalogRoles },
+          { label: 'Add-on', to: '/dashboard/katalog/add-on', allowedRoles: catalogRoles },
+        ],
+      },
       { label: 'Kupon', to: '/dashboard/kupon', icon: Ticket, allowedRoles: ['admin', 'sales'] },
       { label: 'Persetujuan', to: '/dashboard/persetujuan-harga', icon: BadgeCheck, allowedRoles: ['admin', 'sales'] },
     ],

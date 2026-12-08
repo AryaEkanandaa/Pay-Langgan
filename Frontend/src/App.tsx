@@ -14,6 +14,10 @@ const DashboardIndex = lazyPage(() => import('./routes/DashboardIndex'))
 const PelangganPage = lazyPage(() => import('./pages/dashboard/PelangganPage'))
 const LanggananPage = lazyPage(() => import('./pages/dashboard/LanggananPage'))
 const KatalogPage = lazyPage(() => import('./pages/dashboard/KatalogPage'))
+const CatalogServicesPage = lazyPage(() => import('./pages/dashboard/catalog/CatalogServicesPage'))
+const CatalogProductsPage = lazyPage(() => import('./pages/dashboard/catalog/CatalogProductsPage'))
+const CatalogPlansPage = lazyPage(() => import('./pages/dashboard/catalog/CatalogPlansPage'))
+const CatalogAddOnsPage = lazyPage(() => import('./pages/dashboard/catalog/CatalogAddOnsPage'))
 const KuponPage = lazyPage(() => import('./pages/dashboard/KuponPage'))
 const PersetujuanHargaPage = lazyPage(() => import('./pages/dashboard/PersetujuanHargaPage'))
 const PengaturanPage = lazyPage(() => import('./pages/dashboard/PengaturanPage'))
@@ -80,6 +84,10 @@ function App() {
           <Route element={<RequireRole roles={['admin', 'sales']} fallback="/dashboard" />}>
             <Route path="langganan" element={page(<LanggananPage />)} />
             <Route path="katalog" element={page(<KatalogPage />)} />
+            <Route path="katalog/layanan" element={page(<CatalogServicesPage />)} />
+            <Route path="katalog/produk" element={page(<CatalogProductsPage />)} />
+            <Route path="katalog/plan" element={page(<CatalogPlansPage />)} />
+            <Route path="katalog/add-on" element={page(<CatalogAddOnsPage />)} />
             <Route path="kupon" element={page(<KuponPage />)} />
             <Route path="persetujuan-harga" element={page(<PersetujuanHargaPage />)} />
           </Route>

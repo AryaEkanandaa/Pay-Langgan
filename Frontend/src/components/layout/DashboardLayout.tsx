@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { Menu } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Menu } from 'lucide-react'
 import Logo from '../ui/Logo'
 import { useAuth } from '../../context/AuthContext'
 import { useNewWebhookCount, WebhookNotificationsContext } from '../../hooks/useNewWebhookCount'
@@ -50,16 +50,22 @@ export default function DashboardLayout() {
         Langsung ke konten utama
       </a>
       <aside
-        className={`doc-surface doc-line sticky top-0 hidden h-screen shrink-0 border-r transition-[width] duration-200 motion-reduce:transition-none md:block ${
+        className={`doc-surface doc-line sticky top-0 z-30 hidden h-screen shrink-0 border-r transition-[width] duration-200 motion-reduce:transition-none md:block ${
           collapsed ? 'w-[88px]' : 'w-60'
         }`}
       >
-        <DashboardSidebar
-          pathname={location.pathname}
-          collapsed={collapsed}
-          webhookCount={webhooks.count}
-          onToggleCollapsed={() => setCollapsed((value) => !value)}
-        />
+        <DashboardSidebar pathname={location.pathname} collapsed={collapsed} webhookCount={webhooks.count} />
+        {/* Sits on the sidebar's right edge, level with the logo. */}
+        <button
+          type="button"
+          onClick={() => setCollapsed((value) => !value)}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Lebarkan menu' : 'Ciutkan menu'}
+          title={collapsed ? 'Lebarkan menu' : 'Ciutkan menu'}
+          className="doc-surface doc-line absolute -right-3 top-[28px] z-10 flex size-6 items-center justify-center rounded-full border text-muted shadow-sm transition-colors hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:hover:text-indigo-200"
+        >
+          {collapsed ? <ChevronRight size={14} strokeWidth={2.5} aria-hidden="true" /> : <ChevronLeft size={14} strokeWidth={2.5} aria-hidden="true" />}
+        </button>
       </aside>
 
       {drawerOpen && (

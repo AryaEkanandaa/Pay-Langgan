@@ -1,12 +1,12 @@
-import { useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { ArrowRight, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, LogOut, Moon, Sun, X } from 'lucide-react'
 import logo from '../../assets/logo_paylanggan.png'
-import { dashboardNavSections } from '../../data/dashboardNav'
+import { dashboardNavSections, type DashboardNavItem } from '../../data/dashboardNav'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
-import { activeNavPath, initials, sectionsForRole } from '../../lib/navigation'
+import { activeNavPath, initials, navItemContains, navPaths, sectionsForRole } from '../../lib/navigation'
 import NavBadge from '../ui/NavBadge'
 import LogoutDialog from './LogoutDialog'
 
@@ -23,8 +23,6 @@ interface DashboardSidebarProps {
   pathname: string
   collapsed: boolean
   webhookCount: number
-  /** Desktop only: the "Ciutkan" row. */
-  onToggleCollapsed?: () => void
   /** Mobile drawer only: the close button. */
   onClose?: () => void
 }
@@ -35,20 +33,55 @@ interface Tooltip {
   left: number
 }
 
+/** The sub-menu of an item, floating beside the narrow sidebar. */
+interface Flyout {
+  item: DashboardNavItem
+  top: number
+  left: number
+  /** The icon that opened it; focus goes back there on Escape. */
+  trigger: HTMLElement
+}
+
 const rowBase =
   'relative flex h-10 w-full items-center rounded-[8px] text-[14px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand'
 const rowIdle = 'text-body hover:bg-canvas hover:text-ink'
 const rowActive = 'bg-brand/10 text-brand dark:bg-brand/30 dark:text-indigo-100'
 
 /** The dashboard menu: wide (240px) with labels, or narrow (88px) with tooltips. */
-export default function DashboardSidebar({ pathname, collapsed, webhookCount, onToggleCollapsed, onClose }: DashboardSidebarProps) {
+export default function DashboardSidebar({ pathname, collapsed, webhookCount, onClose }: DashboardSidebarProps) {
   const { auth } = useAuth()
   const [logoutOpen, setLogoutOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
   const role = auth?.user.role
   const sections = sectionsForRole(dashboardNavSections, role)
-  const active = activeNavPath(sections.flatMap((section) => section.items.map((item) => item.to)), pathname)
+  const active = activeNavPath(navPaths(sections), pathname)
   const [tooltip, setTooltip] = useState<Tooltip | null>(null)
+  // Dropdowns the user opened or closed; one they never touched is open while it holds the active page.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
+  const [flyout, setFlyout] = useState<Flyout | null>(null)
+  const flyoutRef = useRef<HTMLDivElement>(null)
+
+  // The floating sub-menu closes on navigation, on Escape and on a click elsewhere.
+  useEffect(() => setFlyout(null), [pathname, collapsed])
+  useEffect(() => {
+    if (!flyout) return
+    flyoutRef.current?.querySelector<HTMLElement>('a')?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      flyout.trigger.focus()
+      setFlyout(null)
+    }
+    const onDown = (event: globalThis.MouseEvent) => {
+      const target = event.target as Node
+      if (!flyoutRef.current?.contains(target) && !(target instanceof Element && target.closest('[data-flyout-trigger]'))) setFlyout(null)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onDown)
+    }
+  }, [flyout])
   const [tipDismissed, setTipDismissed] = useState(() => localStorage.getItem(TIP_KEY) === '1')
   const isDark = theme === 'dark'
   const showTip = role === 'admin' && !collapsed && !tipDismissed && active !== '/dashboard/integrasi'
@@ -91,7 +124,7 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
         )}
       </div>
 
-      <nav aria-label="Menu dashboard" className="-mx-1 mt-6 flex-1 overflow-y-auto px-1 pb-2" onScroll={() => setTooltip(null)}>
+      <nav aria-label="Menu dashboard" className="-mx-1 mt-6 flex-1 overflow-y-auto px-1 pb-2" onScroll={() => { setTooltip(null); setFlyout(null) }}>
         {sections.map((section, index) => (
           <div key={section.label ?? 'utama'} className={index > 0 ? 'mt-5' : ''}>
             {section.label &&
@@ -103,6 +136,69 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
             <ul className="space-y-1">
               {section.items.map((item) => {
                 const Icon = item.icon
+                if (item.children) {
+                  const holdsActive = navItemContains(item, active)
+                  const open = openGroups[item.to] ?? holdsActive
+                  const submenuId = `submenu-${item.to.replace(/\W+/g, '-')}`
+                  if (collapsed) {
+                    const flyoutOpen = flyout?.item.to === item.to
+                    return (
+                      <li key={item.to}>
+                        <button
+                          type="button"
+                          data-flyout-trigger
+                          aria-expanded={flyoutOpen}
+                          aria-controls={flyoutOpen ? submenuId : undefined}
+                          aria-label={item.label}
+                          onClick={(event) => {
+                            setTooltip(null)
+                            const box = event.currentTarget.getBoundingClientRect()
+                            // Keep the whole sub-menu on screen when the icon sits low.
+                            const top = Math.max(8, Math.min(box.top - 6, window.innerHeight - 56 - item.children!.length * 38))
+                            setFlyout(flyoutOpen ? null : { item, top, left: box.right + 12, trigger: event.currentTarget })
+                          }}
+                          className={`${rowBase} ${rowPadding} ${holdsActive || flyoutOpen ? rowActive : rowIdle}`}
+                          {...(flyoutOpen ? {} : tip(item.label))}
+                        >
+                          <Icon size={18} strokeWidth={holdsActive ? 2.25 : 2} className="shrink-0" aria-hidden="true" />
+                        </button>
+                      </li>
+                    )
+                  }
+                  return (
+                    <li key={item.to}>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={submenuId}
+                        onClick={() => setOpenGroups((groups) => ({ ...groups, [item.to]: !open }))}
+                        className={`${rowBase} ${rowPadding} ${holdsActive ? 'text-ink hover:bg-canvas' : rowIdle}`}
+                      >
+                        <Icon size={18} strokeWidth={holdsActive ? 2.25 : 2} className="shrink-0" aria-hidden="true" />
+                        {label(item.label)}
+                        <ChevronDown size={16} aria-hidden="true" className={`ml-auto shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+                      </button>
+                      {open && (
+                        <ul id={submenuId} className="ml-[21px] mt-1 space-y-0.5 border-l border-border pl-2">
+                          {item.children.map((child) => {
+                            const childActive = child.to === active
+                            return (
+                              <li key={child.to}>
+                                <Link
+                                  to={child.to}
+                                  aria-current={childActive ? 'page' : undefined}
+                                  className={`${rowBase} h-9 px-3 text-[13px] ${childActive ? rowActive : rowIdle}`}
+                                >
+                                  <span className="truncate">{child.label}</span>
+                                </Link>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </li>
+                  )
+                }
                 const isActive = item.to === active
                 const isWebhook = item.to === '/dashboard/webhook-logs'
                 return (
@@ -191,24 +287,37 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
             <LogOut size={17} aria-hidden="true" />
           </button>
         </div>
-
-        {onToggleCollapsed && (
-          <button
-            type="button"
-            onClick={() => {
-              setTooltip(null)
-              onToggleCollapsed()
-            }}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? 'Lebarkan menu' : 'Ciutkan menu'}
-            className={`${rowBase} ${rowPadding} h-9 text-[13px] text-muted hover:bg-canvas hover:text-ink`}
-            {...tip('Lebarkan menu')}
-          >
-            {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
-            {!collapsed && <span>Ciutkan</span>}
-          </button>
-        )}
       </div>
+
+      {flyout &&
+        createPortal(
+          <div
+            ref={flyoutRef}
+            id={`submenu-${flyout.item.to.replace(/\W+/g, '-')}`}
+            className="doc-surface doc-line fixed z-[60] min-w-[180px] rounded-[12px] border p-1.5 shadow-lg"
+            style={{ top: flyout.top, left: flyout.left }}
+          >
+            <p className="px-3 pb-1 pt-1.5 text-[12px] font-medium text-muted">{flyout.item.label}</p>
+            <ul className="space-y-0.5">
+              {flyout.item.children?.map((child) => {
+                const childActive = child.to === active
+                return (
+                  <li key={child.to}>
+                    <Link
+                      to={child.to}
+                      aria-current={childActive ? 'page' : undefined}
+                      onClick={() => setFlyout(null)}
+                      className={`${rowBase} h-9 px-3 text-[13px] ${childActive ? rowActive : rowIdle}`}
+                    >
+                      {child.label}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>,
+          document.body,
+        )}
 
       {tooltip &&
         createPortal(

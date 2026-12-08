@@ -3,7 +3,7 @@ import Modal from '../../../components/ui/Modal'
 import Input from '../../../components/ui/Input'
 import Select from '../../../components/ui/Select'
 import SubmitButton from '../../../components/ui/SubmitButton'
-import type { AddOn, AddOnAttachmentKind, Product } from '../../../lib/api'
+import type { AddOn, AddOnAttachmentKind, Product, Service } from '../../../lib/api'
 import { priceError } from '../../../lib/money'
 import { attachmentHints, attachmentLabels } from '../../../lib/catalog'
 import ErrorMessage from '../../../components/ui/ErrorMessage'
@@ -14,6 +14,8 @@ export interface AddOnFormValues {
   price: string
   billing_cycle: string
   attachment: AddOnAttachmentKind
+  /** The owning service, picked in the form when it is opened with `services`. */
+  service_id: string
 }
 
 interface AddOnFormModalProps {
@@ -21,23 +23,27 @@ interface AddOnFormModalProps {
   onClose: () => void
   onSubmit: (values: AddOnFormValues) => Promise<void>
   addOn: AddOn | null
-  /** The service that owns the add-on. */
-  serviceName: string
+  /** The service that owns the add-on. Leave empty to pick one from `services`. */
+  serviceName?: string
   /** When creating from a product, the new add-on is attached to it right away. */
   product?: Product | null
+  /** Services to choose from when creating outside a service (the Add-on page). */
+  services?: Service[]
 }
 
-export default function AddOnFormModal({ open, onClose, onSubmit, addOn, serviceName, product = null }: AddOnFormModalProps) {
+export default function AddOnFormModal({ open, onClose, onSubmit, addOn, serviceName = '', product = null, services = [] }: AddOnFormModalProps) {
   const [values, setValues] = useState<AddOnFormValues>({
     visible_in_checkout: true,
     name: '',
     price: '',
     billing_cycle: 'monthly',
     attachment: 'optional',
+    service_id: '',
   })
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const attachToProduct = !addOn && product
+  const pickService = !addOn && !product && !serviceName
 
   useEffect(() => {
     if (open) {
@@ -47,6 +53,7 @@ export default function AddOnFormModal({ open, onClose, onSubmit, addOn, service
         price: addOn ? String(addOn.price) : '',
         billing_cycle: addOn?.billing_cycle ?? 'monthly',
         attachment: 'optional',
+        service_id: addOn?.service_id ?? '',
       })
       setError(null)
     }
@@ -55,6 +62,10 @@ export default function AddOnFormModal({ open, onClose, onSubmit, addOn, service
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    if (pickService && !values.service_id) {
+      setError('Pilih layanan untuk add-on ini.')
+      return
+    }
     const problem = priceError(values.price, addOn?.price)
     if (problem) {
       setError(problem)
@@ -75,10 +86,26 @@ export default function AddOnFormModal({ open, onClose, onSubmit, addOn, service
   return (
     <Modal open={open} onClose={onClose} title={addOn ? 'Edit add-on' : 'Tambah add-on'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="text-[13px] text-body">
-          Add-on milik layanan <strong className="text-ink">{serviceName}</strong> dan bisa ditempel ke produk mana pun di layanan itu.
-          {addOn && (addOn.attachments?.length ?? 0) > 1 && ` Perubahan berlaku di ${addOn.attachments.length} produk yang memakainya.`}
-        </p>
+        {pickService ? (
+          <div>
+            <Select
+              id="addon_service"
+              label="Layanan"
+              required
+              value={values.service_id}
+              onChange={(event) => setValues((v) => ({ ...v, service_id: event.target.value }))}
+            >
+              <option value="">Pilih layanan</option>
+              {services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}
+            </Select>
+            <p className="mt-1.5 text-[12px] text-muted">Add-on bisa ditempel ke produk mana pun di layanan itu, dari halaman produknya.</p>
+          </div>
+        ) : (
+          <p className="text-[13px] text-body">
+            Add-on milik layanan <strong className="text-ink">{serviceName}</strong> dan bisa ditempel ke produk mana pun di layanan itu.
+            {addOn && (addOn.attachments?.length ?? 0) > 1 && ` Perubahan berlaku di ${addOn.attachments.length} produk yang memakainya.`}
+          </p>
+        )}
         <Input
           id="addon_name"
           label="Nama add-on"

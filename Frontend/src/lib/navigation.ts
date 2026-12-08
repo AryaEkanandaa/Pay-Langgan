@@ -1,6 +1,8 @@
 export interface NavLinkItem {
   to: string
   allowedRoles: string[]
+  /** Sub-menu links. An item with children opens a dropdown instead of navigating. */
+  children?: NavLinkItem[]
 }
 
 export interface NavSection<T extends NavLinkItem> {
@@ -12,9 +14,27 @@ export interface NavSection<T extends NavLinkItem> {
 /** Sections with only the items the role may open; empty sections are dropped. */
 export function sectionsForRole<T extends NavLinkItem>(sections: NavSection<T>[], role: string | undefined): NavSection<T>[] {
   if (!role) return []
+  const allowed = <I extends NavLinkItem>(item: I) => item.allowedRoles.includes(role)
   return sections
-    .map((section) => ({ ...section, items: section.items.filter((item) => item.allowedRoles.includes(role)) }))
+    .map((section) => ({
+      ...section,
+      items: section.items
+        .filter(allowed)
+        .map((item) => (item.children ? { ...item, children: item.children.filter(allowed) } : item))
+        .filter((item) => !item.children || item.children.length > 0),
+    }))
     .filter((section) => section.items.length > 0)
+}
+
+/** Every link in the menu, sub-menu links included, for activeNavPath. */
+export function navPaths(sections: NavSection<NavLinkItem>[]): string[] {
+  return sections.flatMap((section) => section.items.flatMap((item) => (item.children ? item.children.map((child) => child.to) : [item.to])))
+}
+
+/** Whether the active link is this item or one of its sub-menu links. */
+export function navItemContains(item: NavLinkItem, active: string | null): boolean {
+  if (active === null) return false
+  return item.children ? item.children.some((child) => child.to === active) : item.to === active
 }
 
 /**

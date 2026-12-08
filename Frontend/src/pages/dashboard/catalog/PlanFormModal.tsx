@@ -22,11 +22,13 @@ interface PlanFormModalProps {
   onClose: () => void
   onSubmit: (values: PlanFormValues) => Promise<void>
   plan: Plan | null
-  /** The product the plan belongs to. */
-  product: Product
+  /** The product the plan belongs to. Leave out to pick one from `products`. */
+  product?: Product | null
+  /** Products to choose from when no product is given (the Plan page). */
+  products?: Product[]
 }
 
-export default function PlanFormModal({ open, onClose, onSubmit, plan, product }: PlanFormModalProps) {
+export default function PlanFormModal({ open, onClose, onSubmit, plan, product = null, products = [] }: PlanFormModalProps) {
   const [values, setValues] = useState<PlanFormValues>({
     product_id: '',
     name: '',
@@ -40,7 +42,7 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, product }
   useEffect(() => {
     if (open) {
       setValues({
-        product_id: product.id,
+        product_id: product?.id ?? plan?.product_id ?? '',
         name: plan?.name ?? '',
         price: plan ? String(plan.price) : '',
         billing_cycle: plan?.billing_cycle ?? 'monthly',
@@ -53,6 +55,10 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, product }
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    if (!values.product_id) {
+      setError('Pilih produk untuk plan ini.')
+      return
+    }
     const problem = priceError(values.price, plan?.price)
     if (problem) {
       setError(problem)
@@ -73,9 +79,22 @@ export default function PlanFormModal({ open, onClose, onSubmit, plan, product }
   return (
     <Modal open={open} onClose={onClose} title={plan ? 'Edit plan' : 'Tambah plan'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <p className="text-[13px] text-body">
-          Untuk produk <strong className="text-ink">{product.name}</strong>
-        </p>
+        {product || plan ? (
+          <p className="text-[13px] text-body">
+            Untuk produk <strong className="text-ink">{product?.name ?? products.find((item) => item.id === plan?.product_id)?.name ?? '—'}</strong>
+          </p>
+        ) : (
+          <Select
+            id="plan_product"
+            label="Produk"
+            required
+            value={values.product_id}
+            onChange={(event) => setValues((v) => ({ ...v, product_id: event.target.value }))}
+          >
+            <option value="">Pilih produk</option>
+            {products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </Select>
+        )}
         <Input
           id="plan_name"
           label="Nama Plan"
