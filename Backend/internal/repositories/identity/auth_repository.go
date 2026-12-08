@@ -38,6 +38,21 @@ func (r *AuthRepository) FindUserByEmail(email string) (*models.User, error) {
 	return &user, nil
 }
 
+// FindUserByID reads a user with the TOTP columns, or nil when there is none.
+func (r *AuthRepository) FindUserByID(ctx context.Context, id string) (*models.User, error) {
+	var user models.User
+	err := r.db.GetContext(ctx, &user, `SELECT id, business_id, name, email, password, role, created_at, updated_at, password_version, deactivated_at,
+		totp_secret, totp_enabled_at
+		FROM users WHERE id = $1`, id)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find user by id: %w", err)
+	}
+	return &user, nil
+}
+
 // UseTOTPStep records the time step of a TOTP code used to sign in. It
 // returns false when that step (or a later one) was used already: a code
 // is accepted once.

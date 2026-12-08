@@ -60,6 +60,7 @@ import (
 	"pay-langgan/internal/services/platformaccess"
 	adminsvc "pay-langgan/internal/services/platformadmin"
 	platformsvc "pay-langgan/internal/services/platformbilling"
+	"pay-langgan/internal/services/platformgateway"
 	portalsvc "pay-langgan/internal/services/portal"
 	pricingsvc "pay-langgan/internal/services/pricing"
 	revenuesvc "pay-langgan/internal/services/revenue"
@@ -67,15 +68,19 @@ import (
 	"pay-langgan/internal/services/suppression"
 	"pay-langgan/internal/storage"
 	"pay-langgan/internal/utils"
-	paymentprovider "pay-langgan/pkg/payment"
 )
+
+// sharedDeps are built once and used by every app.
+type sharedDeps struct {
+	confirmTOTP platformgateway.TOTPConfirmer
+}
 
 // buildApp builds the API for one database pool. billingDB is the worker
 // pool: PayLanggan's own subscription tables (platform_*) are written only by
 // the platform and the worker, never by a tenant role, so a business's
 // subscription checkout runs there. Every platform billing query is scoped
 // by the business ID from the verified session.
-func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error) {
+func buildApp(cfg *config.Config, db, billingDB *database.DB, shared *sharedDeps) (*echo.Echo, error) {
 	authRepo := identityrepo.NewAuthRepository(db)
 	authService := identitysvc.NewAuthService(authRepo, cfg)
 	authHandler := identityhttp.NewAuthHandler(authService)
@@ -108,10 +113,12 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 	dashboardRepo := revenuerepo.NewDashboardRepository(db)
 	dashboardService := revenuesvc.NewDashboardService(dashboardRepo)
 	invoiceService := billingsvc.NewInvoiceService(db, invoiceRepo)
-	xenditProvider, err := paymentprovider.NewXenditProvider(cfg.XenditSecretKey, cfg.XenditCallbackToken, cfg.XenditBaseURL, cfg.XenditMock)
+	// PayLanggan's own Xendit key: saved in the Super Admin console, or .env.
+	envXendit, err := platformgateway.EnvClient(cfg.XenditSecretKey, cfg.XenditCallbackToken, cfg.XenditBaseURL, cfg.XenditMock)
 	if err != nil {
 		return nil, fmt.Errorf("configure Xendit: %w", err)
 	}
+	xenditProvider := platformgateway.NewResolver(billingDB, cfg.SecretVaultOrNil(), envXendit, cfg.XenditBaseURL, cfg.XenditMock)
 	businessGatewayService := paymentsvc.NewBusinessGatewayService(db, cfg.SecretVaultOrNil(), cfg.APIPublicURL)
 	checkoutService, err := paymentsvc.NewCheckoutService(db, checkoutRepo, xenditProvider, cfg.AppPublicURL, cfg.XenditReturnBaseURL, cfg.CheckoutTTL)
 	if err != nil {
@@ -237,6 +244,8 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 			Service: adminsvc.NewService(db, xenditProvider), Customers: customerService, Subscription: subscriptionService,
 			Invoices: invoiceService, Audit: auditsvc.NewService(auditLogRepo), Dashboard: dashboardService,
 			Branding: brandingsvc.NewService(db, assetStore),
+			Gateway: platformgateway.NewService(db, cfg.SecretVaultOrNil(), shared.confirmTOTP, cfg.APIPublicURL,
+				envXendit != nil && !cfg.XenditMock, cfg.XenditMock, xenditProvider.Invalidate),
 		},
 	}, cfg.JWTSecret)
 
@@ -308,19 +317,22 @@ func main() {
 		log.Fatalf("Platform database unavailable: %v", err)
 	}
 	defer platformDB.Close()
-	identityApp, err := buildApp(cfg, identityDB, workerDB)
+	// Sensitive console changes ask the Super Admin for a fresh TOTP code,
+	// checked on the identity pool that holds the TOTP secrets.
+	shared := &sharedDeps{confirmTOTP: identitysvc.NewAuthService(identityrepo.NewAuthRepository(identityDB), cfg).ConfirmSuperAdminTOTP}
+	identityApp, err := buildApp(cfg, identityDB, workerDB, shared)
 	if err != nil {
 		log.Fatal(err)
 	}
-	workerApp, err := buildApp(cfg, workerDB, workerDB)
+	workerApp, err := buildApp(cfg, workerDB, workerDB, shared)
 	if err != nil {
 		log.Fatal(err)
 	}
-	platformApp, err := buildApp(cfg, platformDB, workerDB)
+	platformApp, err := buildApp(cfg, platformDB, workerDB, shared)
 	if err != nil {
 		log.Fatal(err)
 	}
-	router := newScopeRouter(cfg, resolverDB, workerDB, identityApp, workerApp, platformApp)
+	router := newScopeRouter(cfg, resolverDB, workerDB, shared, identityApp, workerApp, platformApp)
 	defer router.close()
 	addr := fmt.Sprintf(":%s", cfg.AppPort)
 	server := &http.Server{

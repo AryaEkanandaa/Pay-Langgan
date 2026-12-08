@@ -1759,6 +1759,34 @@ export async function uploadPlatformLogo(token: string, file: File) {
 export async function removePlatformLogo(token: string) {
   await request<null>('/api/v1/admin/platform-settings/invoice/logo', { method: 'DELETE', token })
 }
+/** PayLanggan's own Xendit key, described without revealing it. */
+export interface PlatformGatewaySummary {
+  source: 'database' | 'env' | 'none'
+  provider: 'xendit'
+  environment?: 'sandbox' | 'production'
+  key_hint?: string
+  status?: 'verified' | 'unchecked'
+  updated_at?: string
+  updated_by_name?: string
+  previous_valid_until?: string
+  webhook_url: string
+  mock: boolean
+}
+export interface PlatformGatewayInput {
+  environment: 'sandbox' | 'production'
+  xendit_secret_key: string
+  xendit_callback_token: string
+  totp_code: string
+}
+export async function getPlatformGateway(token: string, signal?: AbortSignal) {
+  return (await request<PlatformGatewaySummary>('/api/v1/admin/platform-settings/payment-gateway', { token, signal })).data
+}
+export async function savePlatformGateway(token: string, input: PlatformGatewayInput) {
+  return (await request<PlatformGatewaySummary>('/api/v1/admin/platform-settings/payment-gateway', { token, method: 'PUT', body: input })).data
+}
+export async function removePlatformGateway(token: string, totpCode: string) {
+  return (await request<PlatformGatewaySummary>('/api/v1/admin/platform-settings/payment-gateway/remove', { token, method: 'POST', body: { totp_code: totpCode } })).data
+}
 export function listAdminPlatformInvoices(token: string, query: { page?: number; status?: string }, signal?: AbortSignal) {
   return adminList<AdminPlatformInvoice>(token, '/platform-invoices', query, signal)
 }

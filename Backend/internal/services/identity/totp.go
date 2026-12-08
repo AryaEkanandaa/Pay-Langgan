@@ -65,6 +65,23 @@ func (s *AuthService) checkSuperAdminTOTP(ctx context.Context, user *models.User
 	return nil
 }
 
+// ConfirmSuperAdminTOTP asks an active Super Admin for a fresh code before a
+// sensitive change, such as PayLanggan's payment gateway keys. A code is
+// accepted once, so it cannot be reused for a sign-in or a second change.
+func (s *AuthService) ConfirmSuperAdminTOTP(ctx context.Context, userID, code string) error {
+	if !utils.IsID(userID) {
+		return ErrTOTPInvalid
+	}
+	user, err := s.authRepo.FindUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user == nil || user.Role != string(models.RoleSuperAdmin) || user.DeactivatedAt != nil {
+		return ErrTOTPInvalid
+	}
+	return s.checkSuperAdminTOTP(ctx, user, code)
+}
+
 // TOTPEnrollment is a new secret waiting for its first code.
 type TOTPEnrollment struct {
 	UserID string

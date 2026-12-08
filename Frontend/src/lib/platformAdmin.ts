@@ -144,6 +144,13 @@ export function platformActivityDescription(entry: AdminActivityEntry) {
       return 'mengunggah logo invoice PayLanggan'
     case 'remove_platform_logo':
       return 'menghapus logo invoice PayLanggan'
+    case 'update_platform_gateway': {
+      const mode = next.environment === 'production' ? 'production' : 'sandbox'
+      const hint = text(next.key_hint)
+      return `mengganti kunci Xendit PayLanggan (mode ${mode}${hint ? `, berakhiran ${hint}` : ''})`
+    }
+    case 'remove_platform_gateway':
+      return 'menghapus kunci Xendit PayLanggan dari konsol'
     case 'create_super_admin':
       return `menambahkan super admin ${text(next.name) || text(next.email)}`.trim()
     case 'deactivate_super_admin':
