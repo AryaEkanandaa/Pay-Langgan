@@ -18,6 +18,7 @@ import { useAuth } from '../../context/AuthContext'
 import Select from '../../components/ui/Select'
 import Input from '../../components/ui/Input'
 import ErrorMessage from '../../components/ui/ErrorMessage'
+import WriteButton from '../../components/ui/WriteButton'
 
 // Bagian tambahan disembunyikan sementara; aktifkan kembali saat diperlukan.
 const SHOW_SUPPLEMENTARY_INTEGRATION_SECTIONS = false
@@ -254,7 +255,7 @@ export default function EmbedSitesPanel() {
           </div>
         </form> : <div className="mt-4 flex items-center justify-between gap-3 rounded-[8px] border border-border bg-paper px-3 py-2">
           <div className="min-w-0"><p className="text-[11px] text-body">Domain website</p><p className="break-all text-[13px] font-medium text-ink">{activeSite.origin}</p></div>
-          <button type="button" onClick={() => setWebsiteDraft(activeSite.origin)} className="shrink-0 rounded text-[13px] font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:text-blue-300">Ubah</button>
+          <WriteButton type="button" onClick={() => setWebsiteDraft(activeSite.origin)} className="shrink-0 rounded text-[13px] font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:text-blue-300">Ubah</WriteButton>
         </div>}
         <ErrorMessage message={checkError} className="mt-3" />
         {activeSite.origin && <button type="button" onClick={() => void checkNow()} disabled={checking} className="doc-line mt-4 inline-flex h-10 items-center gap-2 rounded-[8px] border px-4 text-[14px] font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50 dark:hover:bg-white/10"><RefreshCw size={16} aria-hidden="true" className={checking ? 'animate-spin' : ''} />{checking ? 'Memeriksa...' : 'Periksa sekarang'}</button>}

@@ -6,6 +6,7 @@ import type { AddOn, AddOnAttachmentKind, Product } from '../../../lib/api'
 import { attachmentHints, attachmentLabels } from '../../../lib/catalog'
 import { billingCycleLabel, formatCurrency } from '../../../lib/format'
 import ErrorMessage from '../../../components/ui/ErrorMessage'
+import WriteButton from '../../../components/ui/WriteButton'
 
 interface AttachAddOnModalProps {
   open: boolean
@@ -122,14 +123,14 @@ export default function AttachAddOnModal({ open, onClose, product, serviceName, 
         <ErrorMessage message={error} />
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <button
+          <WriteButton
             type="button"
             onClick={onCreateNew}
             className="inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand dark:text-indigo-300"
           >
             <Plus size={14} aria-hidden="true" />
             Buat add-on baru
-          </button>
+          </WriteButton>
           {choices.length > 0 && (
             <SubmitButton type="submit" disabled={busy || !addOnId}>
               {busy ? 'Menyimpan...' : 'Tempel'}

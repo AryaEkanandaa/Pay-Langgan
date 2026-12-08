@@ -12,6 +12,8 @@ import { ApiError, getMyBusiness, updateMyBusiness, previewInvoiceAppearance, re
 import { compactEmailCopy, emailCopyKinds, emailPlaceholders, maxEmailMessage, maxEmailSubject, placeholderLabels, readEmailCopy, validateEmailCopy, type EmailCopy, type EmailCopyKind, type EmailCopyMap } from '../../lib/emailCopy'
 import ErrorMessage from '../../components/ui/ErrorMessage'
 import Textarea from '../../components/ui/Textarea'
+import WriteButton from '../../components/ui/WriteButton'
+import { READ_ONLY_HINT, useReadOnly } from '../../context/PlatformAccessContext'
 
 interface InvoiceAppearance {
   logo_url: string
@@ -59,6 +61,7 @@ function storedAppearance(appearance: InvoiceAppearance): JSONMap {
 
 export default function InvoiceCustomizationPage() {
   const { auth } = useAuth()
+  const readOnly = useReadOnly()
   const token = auth?.token
   const [business, setBusiness] = useState<BusinessDTO | null>(null)
   const [appearance, setAppearance] = useState<InvoiceAppearance>(defaultAppearance)
@@ -241,14 +244,14 @@ export default function InvoiceCustomizationPage() {
                   <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/60 bg-paper text-muted">
                     {appearance.logo_url && !logoFailed ? <img src={appearance.logo_url} alt="Preview logo bisnis" onError={() => setLogoFailed(true)} className="h-full w-full object-contain p-2" /> : <ImagePlus size={22} />}
                   </div>
-                  <label className={buttonClass('secondary', `cursor-pointer gap-2 text-[12px] ${logoBusy ? 'pointer-events-none opacity-60' : ''}`)} aria-disabled={logoBusy}>
+                  <label className={buttonClass('secondary', `cursor-pointer gap-2 text-[12px] ${logoBusy || readOnly ? 'pointer-events-none opacity-60' : ''}`)} aria-disabled={logoBusy || readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>
                     <Upload size={15} /> {logoBusy ? 'Memproses...' : 'Unggah Logo'}
-                    <input type="file" accept="image/png,image/jpeg" onChange={handleLogoUpload} disabled={logoBusy} className="sr-only" />
+                    <input type="file" accept="image/png,image/jpeg" onChange={handleLogoUpload} disabled={logoBusy || readOnly} className="sr-only" />
                   </label>
                   {savedLogo && (
-                    <button type="button" onClick={handleLogoRemove} disabled={logoBusy} className={textButtonClass('danger', 'inline-flex items-center gap-1.5 text-[12px]')}>
+                    <WriteButton type="button" onClick={handleLogoRemove} disabled={logoBusy} className={textButtonClass('danger', 'inline-flex items-center gap-1.5 text-[12px]')}>
                       <Trash2 size={14} /> Hapus logo
-                    </button>
+                    </WriteButton>
                   )}
                 </div>
                 <Input

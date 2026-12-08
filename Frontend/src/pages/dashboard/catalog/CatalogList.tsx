@@ -8,6 +8,7 @@ import { useAuth } from '../../../context/AuthContext'
 import { createService, deleteService, updateService, type Service } from '../../../lib/api'
 import { filterCatalog, isArchived, type CatalogGroup } from '../../../lib/catalog'
 import ServiceFormModal from './ServiceFormModal'
+import WriteButton from '../../../components/ui/WriteButton'
 
 interface CatalogListProps {
   groups: CatalogGroup[]
@@ -129,12 +130,12 @@ export default function CatalogList({
                 <h2 className="min-w-0 flex-1 truncate text-[12px] font-semibold text-muted">{group.service.name}</h2>
                 {canWrite && (
                   <span className="flex opacity-100 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
-                    <button type="button" className={iconButton} onClick={() => setEditing(group.service)} aria-label={`Ubah layanan ${group.service.name}`}>
+                    <WriteButton type="button" className={iconButton} onClick={() => setEditing(group.service)} aria-label={`Ubah layanan ${group.service.name}`}>
                       <Pencil size={13} />
-                    </button>
-                    <button type="button" className={iconButton} onClick={() => deleteConfirm.ask(group.service)} aria-label={`Hapus layanan ${group.service.name}`}>
+                    </WriteButton>
+                    <WriteButton type="button" className={iconButton} onClick={() => deleteConfirm.ask(group.service)} aria-label={`Hapus layanan ${group.service.name}`}>
                       <Trash2 size={13} />
-                    </button>
+                    </WriteButton>
                   </span>
                 )}
               </div>
@@ -186,7 +187,7 @@ export default function CatalogList({
                 </button>
               )}
               {canWrite && !query && (
-                <button
+                <WriteButton
                   type="button"
                   onClick={() => onCreateProduct(group.service.id)}
                   aria-label={`Buat produk di layanan ${group.service.name}`}
@@ -194,7 +195,7 @@ export default function CatalogList({
                 >
                   <Plus size={14} aria-hidden="true" className="shrink-0" />
                   <span className="truncate">{group.products.length > 0 ? `Produk di ${group.service.name}` : 'Produk pertama'}</span>
-                </button>
+                </WriteButton>
               )}
             </section>
           ))}
@@ -215,14 +216,14 @@ export default function CatalogList({
       )}
 
       {canWrite && !loading && (
-        <button
+        <WriteButton
           type="button"
           onClick={() => onCreatingServiceChange(true)}
           className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-border px-3 py-2 text-[13px] font-semibold text-body transition-colors hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-brand dark:hover:text-indigo-300"
         >
           <Plus size={15} aria-hidden="true" />
           Layanan baru
-        </button>
+        </WriteButton>
       )}
 
       <ServiceFormModal open={Boolean(editing) || creatingService} onClose={closeServiceForm} onSubmit={saveService} service={editing} />

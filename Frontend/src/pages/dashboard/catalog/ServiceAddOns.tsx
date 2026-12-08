@@ -13,6 +13,7 @@ import { attachmentTone, dashedButton, iconButton, perCycle } from './catalogSty
 import { NoticeMessage } from '../../../components/ui/ErrorMessage'
 import { savedPricingNotice } from '../../../lib/pricingApproval'
 import CatalogApprovalBadge from '../../../components/dashboard/CatalogApprovalBadge'
+import WriteButton from '../../../components/ui/WriteButton'
 
 interface ServiceAddOnsProps {
   group: CatalogGroup
@@ -88,10 +89,10 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
                       {/* An add-on refused by an admin can only be deleted. */}
                       {addOn.approval_status !== 'rejected' && (
                         <>
-                          <button type="button" className={iconButton} onClick={() => setForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
+                          <WriteButton type="button" className={iconButton} onClick={() => setForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
                             <Pencil size={15} />
-                          </button>
-                          <button
+                          </WriteButton>
+                          <WriteButton
                             type="button"
                             className={iconButton}
                             onClick={() => setArchiving({ kind: 'add-ons', id: addOn.id, name: addOn.name, archived: isArchived(addOn) })}
@@ -99,11 +100,11 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
                             title={archived ? 'Pulihkan' : 'Arsipkan'}
                           >
                             {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-                          </button>
+                          </WriteButton>
                         </>
                       )}
                       {addOn.subscription_count === 0 && (
-                        <button
+                        <WriteButton
                           type="button"
                           className={`${iconButton} hover:text-void dark:hover:text-red-300`}
                           onClick={() => removal.ask(addOn)}
@@ -111,7 +112,7 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
                           title="Hapus"
                         >
                           <Trash2 size={15} />
-                        </button>
+                        </WriteButton>
                       )}
                     </div>
                   )}
@@ -121,10 +122,10 @@ export default function ServiceAddOns({ group, canWrite, onChanged, onOpenProduc
           </ul>
         )}
         {canWrite && (
-          <button type="button" onClick={() => setForm({ addOn: null })} className={`${dashedButton} mt-3 w-full py-2.5`}>
+          <WriteButton type="button" onClick={() => setForm({ addOn: null })} className={`${dashedButton} mt-3 w-full py-2.5`}>
             <Plus size={15} aria-hidden="true" />
             Add-on baru
-          </button>
+          </WriteButton>
         )}
       </section>
 

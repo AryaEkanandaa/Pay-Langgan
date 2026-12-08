@@ -33,6 +33,7 @@ import { isSellable } from '../../lib/catalog'
 import { providerLabel } from '../../lib/paymentLabels'
 import { paymentStamp, subscriptionStamp } from '../../lib/statusStamps'
 import ErrorMessage from '../ui/ErrorMessage'
+import WriteButton from '../ui/WriteButton'
 
 interface Props {
   subscriptionID: string | null
@@ -273,7 +274,7 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
                             <span className="text-ink">{item.name} <span className="text-body">× {item.quantity}</span></span>
                             <span className="flex items-center gap-4">
                               <span className="tabular text-ink">{formatCurrency(item.price * item.quantity)}</span>
-                              {editable && <button type="button" className={removeButton} onClick={() => removeConfirm.ask({ kind: 'add_on', id: item.add_on_id, name: item.name })}>Lepas</button>}
+                              {editable && <WriteButton type="button" className={removeButton} onClick={() => removeConfirm.ask({ kind: 'add_on', id: item.add_on_id, name: item.name })}>Lepas</WriteButton>}
                             </span>
                           </li>
                         ))}
@@ -305,7 +306,7 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
                             </span>
                             <span className="flex items-center gap-4">
                               <span className="tabular text-paid">{item.discount_type === 'percentage' ? `Diskon ${item.discount_value}%` : `Diskon ${formatCurrency(item.discount_value)}`}</span>
-                              {editable && <button type="button" className={removeButton} onClick={() => removeConfirm.ask({ kind: 'coupon', id: item.coupon_id, name: item.code })}>Lepas</button>}
+                              {editable && <WriteButton type="button" className={removeButton} onClick={() => removeConfirm.ask({ kind: 'coupon', id: item.coupon_id, name: item.code })}>Lepas</WriteButton>}
                             </span>
                           </li>
                         ))}
@@ -337,7 +338,7 @@ export default function SubscriptionDetailModal({ subscriptionID, token, canEdit
                           <Row label="Persetujuan berlaku sampai">{formatDate(autopay.consent_expires_at)}</Row>
                           <Row label="Bukti persetujuan">{autopay.consent_reference}</Row>
                         </dl>
-                        <button type="button" className={`${removeButton} mt-3`} onClick={() => autopayConfirm.ask('disable')}>Matikan debit otomatis</button>
+                        <WriteButton type="button" className={`${removeButton} mt-3`} onClick={() => autopayConfirm.ask('disable')}>Matikan debit otomatis</WriteButton>
                       </>
                     ) : methods.length === 0 ? (
                       <p className="mt-2 text-[14px] text-body">Pelanggan belum punya kartu tersimpan. Kartu tersimpan setelah pelanggan membayar atau memulai trial dengan kartu.</p>

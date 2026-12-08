@@ -42,6 +42,7 @@ import ErrorMessage, { NoticeMessage } from '../../../components/ui/ErrorMessage
 import { savedPricingNotice } from '../../../lib/pricingApproval'
 import CatalogApprovalBadge from '../../../components/dashboard/CatalogApprovalBadge'
 import { textButtonClass } from '../../../components/ui/buttonStyles'
+import WriteButton from '../../../components/ui/WriteButton'
 
 const dangerIcon = `${iconButton} hover:text-void dark:hover:text-red-300`
 const linkButton = 'text-[13px] font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand dark:text-indigo-300'
@@ -164,20 +165,20 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
           </div>
           {canWrite && (
             <div className="flex items-center gap-4">
-              <button type="button" className={linkButton} onClick={() => setEditingProduct(true)}>
+              <WriteButton type="button" className={linkButton} onClick={() => setEditingProduct(true)}>
                 Edit produk
-              </button>
-              <button
+              </WriteButton>
+              <WriteButton
                 type="button"
                 className={linkButton}
                 onClick={() => setArchiving({ kind: 'products', id: product.id, name: product.name, archived: productArchived })}
               >
                 {productArchived ? 'Pulihkan' : 'Arsipkan'}
-              </button>
+              </WriteButton>
               {product.subscription_count === 0 && (
-                <button type="button" className={dangerLink} onClick={() => removal.ask({ kind: 'product' })}>
+                <WriteButton type="button" className={dangerLink} onClick={() => removal.ask({ kind: 'product' })}>
                   Hapus
-                </button>
+                </WriteButton>
               )}
             </div>
           )}
@@ -241,10 +242,10 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                       {/* A plan refused by an admin can only be deleted. */}
                       {plan.approval_status !== 'rejected' && (
                         <>
-                          <button type="button" className={iconButton} onClick={() => setPlanForm({ plan })} aria-label={`Edit plan ${plan.name}`} title="Edit">
+                          <WriteButton type="button" className={iconButton} onClick={() => setPlanForm({ plan })} aria-label={`Edit plan ${plan.name}`} title="Edit">
                             <Pencil size={15} />
-                          </button>
-                          <button
+                          </WriteButton>
+                          <WriteButton
                             type="button"
                             className={iconButton}
                             onClick={() => setArchiving({ kind: 'plans', id: plan.id, name: plan.name, archived })}
@@ -252,11 +253,11 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                             title={archived ? 'Pulihkan' : 'Arsipkan'}
                           >
                             {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-                          </button>
+                          </WriteButton>
                         </>
                       )}
                       {plan.subscription_count === 0 && (
-                        <button
+                        <WriteButton
                           type="button"
                           className={`${dangerIcon} ml-auto`}
                           onClick={() => removal.ask({ kind: 'plan', plan })}
@@ -264,7 +265,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                           title="Hapus"
                         >
                           <Trash2 size={15} />
-                        </button>
+                        </WriteButton>
                       )}
                     </>
                   )}
@@ -274,10 +275,10 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
           })}
           {canWrite && (
             <li>
-              <button type="button" onClick={() => setPlanForm({ plan: null })} className={`${dashedButton} h-full min-h-[150px] w-full`}>
+              <WriteButton type="button" onClick={() => setPlanForm({ plan: null })} className={`${dashedButton} h-full min-h-[150px] w-full`}>
                 <Plus size={16} aria-hidden="true" />
                 Plan baru
-              </button>
+              </WriteButton>
             </li>
           )}
         </ul>
@@ -332,11 +333,11 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                         </Select>
                       </div>
                       {addOn.approval_status !== 'rejected' && (
-                        <button type="button" className={iconButton} onClick={() => setAddOnForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
+                        <WriteButton type="button" className={iconButton} onClick={() => setAddOnForm({ addOn })} aria-label={`Edit add-on ${addOn.name}`} title="Edit">
                           <Pencil size={15} />
-                        </button>
+                        </WriteButton>
                       )}
-                      <button
+                      <WriteButton
                         type="button"
                         className={dangerIcon}
                         onClick={() => detaching.ask(addOn)}
@@ -344,7 +345,7 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
                         title="Lepas dari produk ini"
                       >
                         <Unlink size={15} />
-                      </button>
+                      </WriteButton>
                     </div>
                   )}
                 </li>
@@ -353,10 +354,10 @@ export default function ProductDetail({ item, group, services, canWrite, notice,
           </ul>
         )}
         {canWrite && (
-          <button type="button" onClick={() => setAttaching(true)} className={`${dashedButton} mt-3 w-full py-2.5`}>
+          <WriteButton type="button" onClick={() => setAttaching(true)} className={`${dashedButton} mt-3 w-full py-2.5`}>
             <Plus size={15} aria-hidden="true" />
             Tempel add-on
-          </button>
+          </WriteButton>
         )}
       </Section>
 
