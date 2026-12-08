@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/labstack/echo/v4"
 	"html"
+	"log/slog"
 	"mime"
 	"net/http"
 	"pay-langgan/internal/config"
@@ -46,6 +47,7 @@ func (h *EmailHandler) AppearancePreview(c echo.Context) error {
 	}
 	preview, err := svc.PreviewInvoiceAppearance(c.Request().Context(), name, request.Settings, request.Kind, h.Config, time.Now().UTC())
 	if err != nil {
+		logPreviewError(c, "invoice appearance preview failed", err, "kind", request.Kind)
 		if rendererDown(err) {
 			return rendererUnavailable(c)
 		}
@@ -85,6 +87,19 @@ func (h *EmailHandler) Queue(c echo.Context) error {
 func rendererDown(e error) bool {
 	code, _ := delivery.Classify(e)
 	return code == "renderer_unavailable"
+}
+
+// logPreviewError records why a dashboard preview could not be rendered; the
+// response itself only carries a short message. A renderer that is not
+// running is a warning (the user is told to retry), anything else an error.
+func logPreviewError(c echo.Context, msg string, err error, attrs ...any) {
+	attrs = append(attrs, "business_id", middlewares.GetBusinessID(c),
+		"request_id", c.Response().Header().Get(echo.HeaderXRequestID), "error", err)
+	if rendererDown(err) {
+		slog.Warn(msg, attrs...)
+		return
+	}
+	slog.Error(msg, attrs...)
 }
 
 func rendererUnavailable(c echo.Context) error {
@@ -130,6 +145,7 @@ func (h *EmailHandler) Preview(c echo.Context) error {
 	}
 	prepared, warning, e := svc.PrepareInvoiceEmailAppearance(raw, h.Config)
 	if e != nil {
+		logPreviewError(c, "invoice email preview appearance failed", e, "invoice_id", id)
 		return emailError(c, e)
 	}
 	recipient := ""
@@ -138,6 +154,7 @@ func (h *EmailHandler) Preview(c echo.Context) error {
 	}
 	rendered, e := svc.RenderInvoiceEmail(c.Request().Context(), h.Config, svc.KindInvoiceIssued, inv, name, recipient, prepared, previewLink, svc.InvoiceRenderOptions{})
 	if e != nil {
+		logPreviewError(c, "invoice email preview failed", e, "invoice_id", id)
 		return emailError(c, e)
 	}
 	return utils.Success(c, "Pratinjau email", map[string]string{"subject": rendered.Subject, "html": rendered.HTML, "logo_warning": warning})
