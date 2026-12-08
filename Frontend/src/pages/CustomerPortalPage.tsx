@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useLocation, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowRight, CreditCard, FileText, Mail, RefreshCw } from 'lucide-react'
 import Logo from '../components/ui/Logo'
 import ThemeToggle from '../components/ui/ThemeToggle'
@@ -10,9 +10,10 @@ import Pagination from '../components/ui/Pagination'
 import { buttonClass as uiButtonClass } from '../components/ui/buttonStyles'
 import { invoiceStamp, subscriptionStamp } from '../lib/statusStamps'
 import Modal from '../components/ui/Modal'
-import { portalRequest, PortalError, type PortalOverview, type PortalInvoice, type PortalInvoiceDetail } from '../lib/portalApi'
+import { ApiError, portalRequest, type PortalOverview, type PortalInvoice, type PortalInvoiceDetail } from '../lib/api'
 import { formatCurrency, subscriptionStatusLabel } from '../lib/format'
 import ErrorMessage from '../components/ui/ErrorMessage'
+import { checkoutTokenFromUrl } from '../lib/navigation'
 
 const buttonClass = uiButtonClass('secondary')
 const invoiceLabels: Record<string, string> = { pending: 'Menunggu pembayaran', paid: 'Lunas', failed: 'Gagal', cancelled: 'Dibatalkan' }
@@ -22,6 +23,7 @@ function storedSession(site: string) { try { return sessionStorage.getItem(`payl
 export default function CustomerPortalPage() {
   const { site = '' } = useParams()
   const location = useLocation()
+  const navigate = useNavigate()
   const [name, setName] = useState('')
   const [token, setToken] = useState(() => storedSession(site))
   const [magic, setMagic] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '')
@@ -67,7 +69,7 @@ export default function CustomerPortalPage() {
       if (inFlight || controller.signal.aborted) return
       inFlight = true
       try { const result = await portalRequest<PortalOverview>(site, `/overview?subscription_page=${subPage}&invoice_page=${invPage}`, { token, signal: controller.signal }); if (!controller.signal.aborted) { setData(result); setError('') } }
-      catch (err) { if (!controller.signal.aborted) { setError(err instanceof Error ? err.message : 'Gagal memuat portal.'); if (err instanceof PortalError && err.status === 401) { try { sessionStorage.removeItem(`paylanggan:portal:${site}`) } catch { /* Storage unavailable. */ } setToken(''); setData(null); setDetail(null) } } }
+      catch (err) { if (!controller.signal.aborted) { setError(err instanceof Error ? err.message : 'Gagal memuat portal.'); if (err instanceof ApiError && err.status === 401) { try { sessionStorage.removeItem(`paylanggan:portal:${site}`) } catch { /* Storage unavailable. */ } setToken(''); setData(null); setDetail(null) } } }
       finally { inFlight = false }
     }
     void load()
@@ -99,7 +101,7 @@ export default function CustomerPortalPage() {
     if (busy) return
     const controller = new AbortController(); mutation.current = controller; setBusy(true); setError('')
     try { await portalRequest<null>(site, '/logout', { token, body: {}, signal: controller.signal }); if (!controller.signal.aborted) { saveSession(''); setNotice('Anda sudah keluar.') } }
-    catch (err) { if (!controller.signal.aborted) { if (err instanceof PortalError && err.status === 401) saveSession(''); else setError('Belum dapat keluar dari server. Periksa koneksi dan coba lagi.') } }
+    catch (err) { if (!controller.signal.aborted) { if (err instanceof ApiError && err.status === 401) saveSession(''); else setError('Belum dapat keluar dari server. Periksa koneksi dan coba lagi.') } }
     finally { if (!controller.signal.aborted) setBusy(false) }
   }
   async function pay(invoice: PortalInvoice) {
@@ -107,10 +109,11 @@ export default function CustomerPortalPage() {
     const controller = new AbortController(); mutation.current = controller; setBusy(true); setError(''); setDetailError('')
     try {
       const link = await portalRequest<{ checkout_url: string }>(site, `/invoices/${invoice.id}/checkout`, { token, body: {}, signal: controller.signal })
-      const target = new URL(link.checkout_url)
-      if (!/^\/checkout\/[A-Za-z0-9_-]+$/.test(target.pathname) || (target.protocol !== 'https:' && !(target.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(target.hostname)))) throw new Error('Alamat checkout tidak valid.')
-      target.searchParams.set('portal', site)
-      if (!controller.signal.aborted) window.location.assign(target.toString())
+      // Only the checkout token is taken from the server's link: the payment
+      // page always opens on this app, never on another host.
+      const checkoutToken = checkoutTokenFromUrl(link.checkout_url)
+      if (!checkoutToken) throw new Error('Tautan pembayaran tidak valid. Muat ulang halaman lalu coba lagi.')
+      if (!controller.signal.aborted) navigate(`/checkout/${checkoutToken}?portal=${encodeURIComponent(site)}`)
     } catch (err) { if (!controller.signal.aborted) { const message = err instanceof Error ? err.message : 'Pembayaran belum dapat dilanjutkan.'; setError(message); setDetailError(message) } }
     finally { if (!controller.signal.aborted) setBusy(false) }
   }
@@ -120,10 +123,10 @@ export default function CustomerPortalPage() {
       <div><p className="text-sm font-semibold text-brand dark:text-blue-300">{name || 'PayLanggan'}</p><h1 className="mt-2 font-display text-3xl font-bold text-ink">Portal pelanggan</h1><p className="mt-2 text-sm text-body">Lihat langganan, invoice, dan lanjutkan pembayaran Anda.</p></div>
       {error && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">{error}</p>}
       {notice && <p role="status" aria-live="polite" className="rounded-xl border border-border p-4 text-sm text-body">{notice}</p>}
-      {loading ? <p className="text-body">Memuat portal…</p> : unavailable ? <p className="text-body">Hubungi bisnis untuk mendapatkan tautan portal yang aktif.</p> : magic ? <section className="glass space-y-5 rounded-2xl p-6"><h2 className="text-xl font-semibold text-ink">Masuk dengan tautan email</h2><p className="text-sm text-body">Lanjutkan untuk membuka langganan dan invoice Anda. Tautan hanya dapat digunakan satu kali.</p><SubmitButton type="button" disabled={busy} className="w-full" onClick={() => { void login() }}>{busy ? 'Memverifikasi…' : 'Masuk ke portal'}</SubmitButton></section> : !token ? <form onSubmit={requestLink} className="glass space-y-5 rounded-2xl p-6"><Mail className="text-brand" size={28} /><h2 className="text-xl font-semibold text-ink">Masuk tanpa password</h2><p className="text-sm text-body">Gunakan email yang Anda isi saat checkout. Kami akan mengirim tautan masuk yang berlaku selama 15 menit.</p><Input id="portal-email" type="email" label="Email pelanggan" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={100} required disabled={busy} /><SubmitButton type="submit" className="w-full" disabled={busy}>{busy ? 'Meminta tautan…' : 'Kirim tautan masuk'}</SubmitButton></form> : !data ? <p className="text-body">Memuat langganan dan invoice…</p> : <>
+      {loading ? <p className="text-body">Memuat portal…</p> : unavailable ? <p className="text-body">Hubungi bisnis untuk mendapatkan tautan portal yang aktif.</p> : magic ? <section className="glass space-y-5 rounded-[12px] p-6"><h2 className="text-xl font-semibold text-ink">Masuk dengan tautan email</h2><p className="text-sm text-body">Lanjutkan untuk membuka langganan dan invoice Anda. Tautan hanya dapat digunakan satu kali.</p><SubmitButton type="button" disabled={busy} className="w-full" onClick={() => { void login() }}>{busy ? 'Memverifikasi…' : 'Masuk ke portal'}</SubmitButton></section> : !token ? <form onSubmit={requestLink} className="glass space-y-5 rounded-[12px] p-6"><Mail className="text-brand" size={28} /><h2 className="text-xl font-semibold text-ink">Masuk tanpa password</h2><p className="text-sm text-body">Gunakan email yang Anda isi saat checkout. Kami akan mengirim tautan masuk yang berlaku selama 15 menit.</p><Input id="portal-email" type="email" label="Email pelanggan" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={100} required disabled={busy} /><SubmitButton type="submit" className="w-full" disabled={busy}>{busy ? 'Meminta tautan…' : 'Kirim tautan masuk'}</SubmitButton></form> : !data ? <p className="text-body">Memuat langganan dan invoice…</p> : <>
         <div className="flex flex-wrap items-center justify-between gap-4"><p className="break-all text-sm text-body">Masuk sebagai <strong className="text-ink">{data.email}</strong></p><button type="button" className={buttonClass} onClick={() => setRevision((v) => v + 1)}><RefreshCw size={16} />Perbarui status</button></div>
-        <section className="space-y-4" aria-labelledby="portal-subscriptions"><h2 id="portal-subscriptions" className="flex items-center gap-2 text-xl font-semibold text-ink"><CreditCard size={20} />Langganan Anda</h2>{data.subscriptions.length ? <div className="grid gap-4 md:grid-cols-2">{data.subscriptions.map((sub) => <article key={sub.id} className="glass rounded-2xl p-6"><div className="flex flex-wrap justify-between gap-3"><h3 className="font-semibold text-ink">{sub.plan}</h3><StatusStamp tone={subscriptionStamp[sub.status]?.tone ?? 'muted'}>{subscriptionStatusLabel[sub.status] ?? sub.status}</StatusStamp></div><p className="mt-4 text-lg font-bold text-ink">{formatCurrency(sub.price)} <span className="text-sm font-normal text-body">/ {sub.cycle === 'yearly' ? 'tahun' : 'bulan'}</span></p><p className="mt-1 text-xs text-body">Harga dasar plan. Rincian add-on dan diskon mengikuti invoice.</p><dl className="mt-5 grid grid-cols-2 gap-4 text-sm"><div><dt className="text-body">Mulai</dt><dd className="mt-1 text-ink">{date(sub.start_date)}</dd></div><div><dt className="text-body">{sub.status === 'trial' ? 'Trial berakhir' : 'Tagihan berikutnya'}</dt><dd className="mt-1 text-ink">{date(sub.status === 'trial' ? sub.trial_ends_at : sub.status === 'active' ? sub.next_billing_date : null)}</dd></div></dl></article>)}</div> : <p className="glass rounded-2xl p-6 text-sm text-body">Belum ada langganan untuk email ini.</p>}<Pagination page={subPage} totalPages={Math.ceil(data.subscription_total / 20)} onPage={setSubPage} className="" /></section>
-        <section className="space-y-4" aria-labelledby="portal-invoices"><h2 id="portal-invoices" className="flex items-center gap-2 text-xl font-semibold text-ink"><FileText size={20} />Invoice Anda</h2>{data.invoices.length ? <div className="space-y-3">{data.invoices.map((inv) => <article key={inv.id} className="glass flex flex-wrap items-center justify-between gap-5 rounded-2xl p-6"><div className="min-w-0"><p className="break-all font-semibold text-ink">{inv.invoice_number}</p><p className="mt-1 text-sm text-body">{inv.plan_name} · Jatuh tempo {date(inv.due_date)}</p><div className="mt-3"><StatusStamp tone={invoiceStamp[inv.status]?.tone ?? 'muted'}>{invoiceLabels[inv.status] ?? inv.status}</StatusStamp></div></div><div className="flex flex-wrap items-center gap-3"><p className="mr-2 font-bold text-ink">{formatCurrency(inv.amount)}</p><button type="button" className={buttonClass} onClick={() => setDetail(inv)}>Detail invoice</button>{inv.status === 'pending' && <SubmitButton type="button" disabled={busy} onClick={() => { void pay(inv) }}>Lanjutkan pembayaran<ArrowRight size={16} className="ml-2 inline" /></SubmitButton>}</div></article>)}</div> : <p className="glass rounded-2xl p-6 text-sm text-body">Belum ada invoice untuk email ini.</p>}<Pagination page={invPage} totalPages={Math.ceil(data.invoice_total / 20)} onPage={setInvPage} className="" /></section>
+        <section className="space-y-4" aria-labelledby="portal-subscriptions"><h2 id="portal-subscriptions" className="flex items-center gap-2 text-xl font-semibold text-ink"><CreditCard size={20} />Langganan Anda</h2>{data.subscriptions.length ? <div className="grid gap-4 md:grid-cols-2">{data.subscriptions.map((sub) => <article key={sub.id} className="glass rounded-[12px] p-6"><div className="flex flex-wrap justify-between gap-3"><h3 className="font-semibold text-ink">{sub.plan}</h3><StatusStamp tone={subscriptionStamp[sub.status]?.tone ?? 'muted'}>{subscriptionStatusLabel[sub.status] ?? sub.status}</StatusStamp></div><p className="mt-4 text-lg font-bold text-ink">{formatCurrency(sub.price)} <span className="text-sm font-normal text-body">/ {sub.cycle === 'yearly' ? 'tahun' : 'bulan'}</span></p><p className="mt-1 text-xs text-body">Harga dasar plan. Rincian add-on dan diskon mengikuti invoice.</p><dl className="mt-5 grid grid-cols-2 gap-4 text-sm"><div><dt className="text-body">Mulai</dt><dd className="mt-1 text-ink">{date(sub.start_date)}</dd></div><div><dt className="text-body">{sub.status === 'trial' ? 'Trial berakhir' : 'Tagihan berikutnya'}</dt><dd className="mt-1 text-ink">{date(sub.status === 'trial' ? sub.trial_ends_at : sub.status === 'active' ? sub.next_billing_date : null)}</dd></div></dl></article>)}</div> : <p className="glass rounded-[12px] p-6 text-sm text-body">Belum ada langganan untuk email ini.</p>}<Pagination page={subPage} totalPages={Math.ceil(data.subscription_total / 20)} onPage={setSubPage} className="" /></section>
+        <section className="space-y-4" aria-labelledby="portal-invoices"><h2 id="portal-invoices" className="flex items-center gap-2 text-xl font-semibold text-ink"><FileText size={20} />Invoice Anda</h2>{data.invoices.length ? <div className="space-y-3">{data.invoices.map((inv) => <article key={inv.id} className="glass flex flex-wrap items-center justify-between gap-5 rounded-[12px] p-6"><div className="min-w-0"><p className="break-all font-semibold text-ink">{inv.invoice_number}</p><p className="mt-1 text-sm text-body">{inv.plan_name} · Jatuh tempo {date(inv.due_date)}</p><div className="mt-3"><StatusStamp tone={invoiceStamp[inv.status]?.tone ?? 'muted'}>{invoiceLabels[inv.status] ?? inv.status}</StatusStamp></div></div><div className="flex flex-wrap items-center gap-3"><p className="mr-2 font-bold text-ink">{formatCurrency(inv.amount)}</p><button type="button" className={buttonClass} onClick={() => setDetail(inv)}>Detail invoice</button>{inv.status === 'pending' && <SubmitButton type="button" disabled={busy} onClick={() => { void pay(inv) }}>Lanjutkan pembayaran<ArrowRight size={16} className="ml-2 inline" /></SubmitButton>}</div></article>)}</div> : <p className="glass rounded-[12px] p-6 text-sm text-body">Belum ada invoice untuk email ini.</p>}<Pagination page={invPage} totalPages={Math.ceil(data.invoice_total / 20)} onPage={setInvPage} className="" /></section>
       </>}
       <p className="pb-6 text-center text-xs text-body">Dikelola melalui PayLanggan. Hubungi {name || 'bisnis'} untuk bantuan langganan.</p>
     </main>

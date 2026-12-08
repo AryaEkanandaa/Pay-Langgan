@@ -27,7 +27,7 @@ import {
   type PaymentMethodSummary,
   type SubscriptionDetail,
 } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate as formatDateText } from '../../lib/format'
 import { remainingDiscountText } from '../../lib/couponDuration'
 import { isSellable } from '../../lib/catalog'
 import { providerLabel } from '../../lib/paymentLabels'
@@ -50,7 +50,7 @@ type Tab = 'summary' | 'extras' | 'payments'
 const periodWord: Record<string, string> = { monthly: 'bulan', yearly: 'tahun', weekly: 'minggu', daily: 'hari' }
 
 function formatDate(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '–'
+  return formatDateText(value)
 }
 
 function todayInput() {

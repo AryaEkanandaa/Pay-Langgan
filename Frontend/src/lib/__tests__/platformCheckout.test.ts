@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlatformSubscription } from '../api'
-import { needsPlatformPayment, platformCheckoutStep, platformCheckoutView, platformConsentRequired } from '../platformCheckout'
+import { autoRenewConsentText, needsPlatformPayment, platformCheckoutStep, platformCheckoutView, platformConsentRequired } from '../platformCheckout'
 
 const now = new Date('2026-12-07T10:00:00Z')
 const active: PlatformSubscription = {
@@ -58,5 +58,19 @@ describe('platformConsentRequired', () => {
   it('asks for consent only when a new session is opened', () => {
     expect(platformConsentRequired({ ...active, status: 'pending' })).toBe(true)
     expect(platformConsentRequired({ ...active, status: 'pending', checkout_available: true })).toBe(false)
+  })
+})
+
+describe('autoRenewConsentText', () => {
+  it('uses the server text when there is one', () => {
+    expect(autoRenewConsentText({ amount: 300000, auto_renew_consent_text: 'Teks dari server.' })).toBe('Teks dari server.')
+  })
+  it('builds the sentence from the actual plan price', () => {
+    const text = autoRenewConsentText({ amount: 450000, auto_renew_consent_text: '' })
+    expect(text).toContain('450.000')
+    expect(text).not.toContain('300.000')
+  })
+  it('names no price when the plan is not known', () => {
+    expect(autoRenewConsentText(null)).toContain('sesuai harga paket')
   })
 })

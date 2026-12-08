@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Input from '../ui/Input'
 import SubmitButton from '../ui/SubmitButton'
 import GoogleButton from '../ui/GoogleButton'
 import { login, ApiError } from '../../lib/api'
 import { SESSION_EXPIRED_KEY, useAuth } from '../../context/AuthContext'
 import AuthDivider from './AuthDivider'
+import { returnPathAfterLogin } from '../../lib/navigation'
 
 export default function LoginForm() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { login: setAuth } = useAuth()
 
   const [email, setEmail] = useState('')
@@ -36,7 +38,8 @@ export default function LoginForm() {
     try {
       const result = await login({ email, password, ...(needsTotp ? { totp_code: totpCode } : {}) })
       setAuth(result, rememberMe)
-      navigate('/dashboard')
+      // Back to the page the user was on when the session ended.
+      navigate(returnPathAfterLogin((location.state as { from?: unknown } | null)?.from), { replace: true })
     } catch (err) {
       if (err instanceof ApiError && err.status === 428) {
         // Super Admin: the password was right, the authenticator code is next.

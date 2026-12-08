@@ -36,12 +36,14 @@ const deliveryStatuses: Record<string, string> = {
   cancelled: 'Tidak dikirim',
 }
 
-// The status line of an invoice email. A cancelled email says why: usually the
-// invoice was paid or cancelled before the worker sent it.
+// The status line of an invoice email. A cancelled email says why when the
+// reason is known (usually the invoice was paid or cancelled before the worker
+// sent it); an unknown reason is left out, since the generic "not delivered"
+// text would contradict a cancellation.
 export function deliveryStatusText(delivery: { status: string; last_error?: string | null }): string {
   const label = deliveryStatuses[delivery.status] ?? delivery.status
   if (delivery.status !== 'cancelled') return label
-  const reason = deliveryErrorLabel(delivery.last_error)
+  const reason = delivery.last_error ? deliveryErrors[delivery.last_error] : undefined
   return reason ? `${label}: ${reason}` : label
 }
 

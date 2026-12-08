@@ -1,6 +1,6 @@
 import type { DashboardSummary, DashboardTotalKey, PlatformDashboardSummary } from './api'
 import { changeOf, changeText } from './dashboardCompare'
-import { formatCurrency } from './format'
+import { formatCurrency, formatDateTimeIn, timeZoneLabel } from './format'
 import { periodLabel, type DatePeriod } from './dashboardPeriod'
 
 type PdfLib = typeof import('pdf-lib')
@@ -136,8 +136,9 @@ function pdfChangeText(change: number | null) {
   return changeText(change).replace('−', '-')
 }
 
-function reportDate() {
-  return new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Makassar' }) + ' WITA'
+/** When the report was made, in PayLanggan's reporting zone (Asia/Makassar) unless one is given. */
+function reportDate(timeZone = 'Asia/Makassar') {
+  return formatDateTimeIn(timeZone)
 }
 
 function fileDate() {
@@ -157,9 +158,8 @@ export async function exportBusinessReportPdf(summary: DashboardSummary, busines
     const { pdf, writer } = await createWriter()
     const total = (key: 'revenue' | 'new_subscriptions' | 'cancelled_subscriptions' | 'payments_succeeded' | 'payments_failed' | 'autopay_succeeded' | 'autopay_failed') => range.series.reduce((sum, point) => sum + point[key], 0)
     pdf.setTitle('Ringkasan PayLanggan')
-    const createdAt = new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: range.timezone })
-    writer.title('Ringkasan PayLanggan', `ID bisnis: ${businessID} | Dibuat: ${createdAt} (${range.timezone})`)
-    writer.text(`Periode: ${periodLabel(period).replace(' – ', ' - ')}. Zona waktu: ${range.timezone}. Tanggal akhir termasuk dalam rentang.`, 9, true)
+    writer.title('Ringkasan PayLanggan', `ID bisnis: ${businessID} | Dibuat: ${reportDate(range.timezone)}`)
+    writer.text(`Periode: ${periodLabel(period).replace(' – ', ' - ')}. Zona waktu: ${range.timezone} (${timeZoneLabel(range.timezone)}). Tanggal akhir termasuk dalam rentang.`, 9, true)
     writer.section('Kondisi saat ini - per tanggal ekspor')
     writer.row('Pelanggan aktif', String(summary.active_customers))
     writer.row('Langganan berjalan', String(summary.active_subscriptions))

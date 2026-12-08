@@ -26,3 +26,17 @@ export function formatDate(value: string | null | undefined, withTime = false): 
   if (!value) return '—'
   return new Date(value).toLocaleString('id-ID', withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' })
 }
+
+/** The short Indonesian name of a time zone: "WITA" for Asia/Makassar, "WIB", "WIT", or the zone itself. */
+export function timeZoneLabel(timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('id-ID', { timeZone, timeZoneName: 'short' }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value ?? timeZone
+  } catch {
+    return timeZone
+  }
+}
+
+/** A long date and time in timeZone with the zone's name, e.g. "8 Desember 2026 pukul 08.26 WITA". */
+export function formatDateTimeIn(timeZone: string, date = new Date()): string {
+  return `${date.toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone })} ${timeZoneLabel(timeZone)}`
+}

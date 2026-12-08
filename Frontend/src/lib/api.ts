@@ -110,6 +110,9 @@ interface RequestOptions {
   token?: string
   body?: unknown
   query?: Record<string, string | number | undefined>
+  cache?: RequestCache
+  /** False for a token that is not the dashboard session, such as the customer portal's. */
+  signOutOnUnauthorized?: boolean
 }
 
 async function request<T>(
@@ -138,6 +141,7 @@ async function request<T>(
       signal: timeout.signal,
       method,
       headers,
+      cache: options.cache,
       body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
     })
     json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null
@@ -151,11 +155,14 @@ async function request<T>(
   }
 
   if (!res.ok || !json?.success) {
-    if (res.status === 401 && token) {
+    if (res.status === 401 && token && options.signOutOnUnauthorized !== false) {
       // The session expired or was revoked: sign out everywhere in the app.
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
       throw new ApiError('Sesi Anda telah berakhir. Silakan masuk kembali.', 401)
     }
+    // Many 500 responses still carry an English text from the server
+    // ("failed to retrieve customers"); show one Indonesian sentence instead.
+    if (res.status === 500) throw new ApiError('Terjadi kesalahan di server. Coba lagi beberapa saat lagi.', 500)
     throw new ApiError(json?.error || json?.message || 'Terjadi kesalahan, coba lagi.', res.status)
   }
 
@@ -210,6 +217,11 @@ export interface SignupResult {
 export async function login(payload: LoginPayload) {
   const { data } = await request<LoginResult>('/api/v1/login', { method: 'POST', body: payload })
   return data
+}
+
+/** Ends this device's session on the server, or every session of the user when all is true. */
+export async function logoutSession(token: string, all = false) {
+  await request<null>('/api/v1/logout', { method: 'POST', token, body: { all }, signOutOnUnauthorized: false })
 }
 
 export async function signup(payload: SignupPayload) {
@@ -1646,4 +1658,30 @@ export async function createSuperAdmin(token: string, name: string, email: strin
 }
 export async function deactivateSuperAdmin(token: string, id: string) {
   return (await request<AdminTeamMember>(`/api/v1/admin/team/${encodeURIComponent(id)}/deactivate`, { token, method: 'POST' })).data
+}
+
+// Customer portal (/portal/:site). Its token is the customer's portal session,
+// not the dashboard session, so a 401 here never signs a dashboard user out.
+export interface PortalInvoice {
+  id: string; invoice_number: string; amount: number; status: string; plan_name: string
+  due_date: string | null; paid_at: string | null; created_at: string
+}
+export interface PortalSubscription {
+  id: string; plan: string; price: number; status: string; cycle: string
+  start_date: string; next_billing_date: string | null; trial_ends_at: string | null
+}
+export interface PortalOverview {
+  business_name: string; email: string; subscriptions: PortalSubscription[]; invoices: PortalInvoice[]
+  subscription_total: number; invoice_total: number
+}
+export interface PortalInvoiceDetail {
+  invoice: PortalInvoice
+  items: { id: string; description: string; quantity: number; subtotal: number }[]
+}
+export async function portalRequest<T>(site: string, path: string, options: { token?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const { data } = await request<T>(`/api/v1/portal/${encodeURIComponent(site)}${path}`, {
+    method: options.body === undefined ? 'GET' : 'POST', token: options.token, body: options.body, signal: options.signal,
+    cache: 'no-store', signOutOnUnauthorized: false,
+  })
+  return data
 }

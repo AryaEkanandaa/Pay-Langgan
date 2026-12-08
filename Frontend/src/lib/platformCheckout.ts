@@ -1,5 +1,17 @@
-import type { PlatformSubscription } from './api'
+import type { PlatformPlan, PlatformSubscription } from './api'
+import { formatCurrency } from './format'
 import { renewalState } from './platformRenewal'
+
+/**
+ * The sentence a business agrees to before its card is debited automatically:
+ * the server's text, or one built from the plan's actual price, never a
+ * price written into the app.
+ */
+export function autoRenewConsentText(plan: Pick<PlatformPlan, 'amount' | 'auto_renew_consent_text'> | null): string {
+  if (plan?.auto_renew_consent_text) return plan.auto_renew_consent_text
+  const price = plan ? `sebesar ${formatCurrency(plan.amount)} ` : 'sesuai harga paket '
+  return `Saya menyetujui pendebitan kartu otomatis ${price}setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui Pengaturan.`
+}
 
 /** Step labels of the page where a business pays for PayLanggan. */
 export const platformCheckoutSteps = ['Paket', 'Persetujuan', 'Kartu', 'Selesai'] as const

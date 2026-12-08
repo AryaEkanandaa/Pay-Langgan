@@ -26,13 +26,13 @@ import {
   type Subscription,
   type SubscriptionStatus,
 } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate as formatDateText } from '../../lib/format'
 import { cancelSubscriptionCopy } from '../../lib/pricingApproval'
 
 const PAGE_SIZE = 10
 
 function formatDate(value: string | null) {
-  return value ? new Date(value).toLocaleDateString('id-ID') : '—'
+  return formatDateText(value)
 }
 
 export default function LanggananPage() {
@@ -215,7 +215,7 @@ export default function LanggananPage() {
             <td className={`${tableCell} text-body`}>{formatDate(subscription.next_billing_date)}</td>
             <td className={tableCell}>
               <div className="flex items-center justify-end gap-3 whitespace-nowrap">
-                <TextButton tone="ink" onClick={() => setDetailID(subscription.id)}>Detail</TextButton>
+                <TextButton tone="ink" onClick={() => setDetailID(subscription.id)} aria-label={`Detail langganan ${subscription.customer_name ?? ''} ${subscription.plan_name ?? ''}`.trim()}>Detail</TextButton>
                 {subscription.status === 'paused' && (
                   <TextButton onClick={() => handleAction(subscription, 'resume')} disabled={actionID === subscription.id}>Lanjutkan</TextButton>
                 )}

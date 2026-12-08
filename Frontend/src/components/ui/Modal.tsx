@@ -11,7 +11,7 @@ interface ModalProps {
   initialFocusRef?: RefObject<HTMLElement | null>
 }
 
-export default function Modal({ open, onClose, title, children, size = 'default', trapFocus = false, initialFocusRef }: ModalProps) {
+export default function Modal({ open, onClose, title, children, size = 'default', trapFocus = true, initialFocusRef }: ModalProps) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -19,7 +19,7 @@ export default function Modal({ open, onClose, title, children, size = 'default'
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const dialog = dialogRef.current
     const focusables = () => dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')
-    ;(initialFocusRef?.current ?? focusables()?.[0] ?? dialog)?.focus()
+    ;if (!dialog?.contains(document.activeElement)) (initialFocusRef?.current ?? focusables()?.[0] ?? dialog)?.focus()
     function handleTab(event: KeyboardEvent) {
       if (event.key !== 'Tab') return
       const elements = focusables()

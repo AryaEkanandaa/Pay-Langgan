@@ -14,7 +14,7 @@ import ComparisonNote from '../../components/dashboard/ComparisonNote'
 import { changeOf, lowerIsBetter, previousSeries } from '../../lib/dashboardCompare'
 import { useAuth } from '../../context/AuthContext'
 import { getDashboardSummary, getMyBusiness, type DashboardSummary, type DashboardRangePoint, type DashboardTotalKey } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, timeZoneLabel } from '../../lib/format'
 import { businessToday, completeSeries, dashboardRanges, periodFor, periodLabel, rangeGranularity, type DashboardRange } from '../../lib/dashboardPeriod'
 import type { StatInfoKey } from '../../data/statInfo'
 
@@ -98,7 +98,7 @@ export default function DashboardHome() {
     <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
       <DashboardPageHeader title={`Halo, ${auth?.user.name.split(' ')[0] ?? 'Admin'}`} description={isSales ? 'Pantau pelanggan dan langganan yang perlu ditindaklanjuti.' : 'Pantau langganan, tagihan, dan pembayaran bisnis Anda.'} />
       <div className="summary-header-actions flex flex-wrap items-center gap-3">
-        <span className="summary-date-chip inline-flex h-10 items-center gap-2 rounded-[8px] px-5 text-sm text-body" aria-label={`Tanggal hari ini: ${todayLabel}`}><CalendarDays size={16} aria-hidden="true" /><time dateTime={today}>{todayLabel}</time></span>
+        <span className="summary-date-chip inline-flex h-10 items-center gap-2 rounded-[8px] px-5 text-sm text-body" aria-label={timezone ? `Tanggal hari ini: ${todayLabel}` : 'Memuat tanggal hari ini'}><CalendarDays size={16} aria-hidden="true" />{timezone ? <time dateTime={today}>{todayLabel}</time> : <span className="inline-block h-4 w-24 animate-pulse rounded bg-canvas motion-reduce:animate-none" aria-hidden="true" />}</span>
         <Link to={isSales ? '/dashboard/pelanggan' : isFinance ? '/dashboard/invoices' : '/dashboard/katalog'} className={buttonClass('secondary')}>{isSales ? 'Kelola Pelanggan' : isFinance ? 'Tinjau Invoice' : 'Kelola Katalog'}</Link>
         <SubmitButton type="button" onClick={() => setExportOpen(true)} disabled={!snapshot || !timezone}><Download size={16} aria-hidden="true" />Ekspor</SubmitButton>
       </div>
@@ -110,7 +110,7 @@ export default function DashboardHome() {
     </section>
     <div className="my-6 flex flex-wrap items-center justify-between gap-4">
       <Tabs variant="segmented" label="Rentang waktu ringkasan" items={dashboardRanges} value={range} onChange={selectRange} idPrefix="range" controls="summary-charts" />
-      <p className="text-sm text-body" aria-live="polite">{label}<span className="mt-1 block text-xs">{zone} · {range === 'harian' ? 'Per hari' : range === '3b' ? 'Per minggu' : 'Per bulan'}</span></p>
+      <p className="text-sm text-body" aria-live="polite">{label}<span className="mt-1 block text-xs">{timezone ? `${zone} (${timeZoneLabel(zone)})` : 'Memuat zona waktu…'} · {range === 'harian' ? 'Per hari' : range === '3b' ? 'Per minggu' : 'Per bulan'}</span></p>
     </div>
     <div id="summary-charts" role="tabpanel" aria-labelledby={`range-${range}`} aria-busy={busy} className={`summary-charts grid items-stretch gap-6 ${isSales ? 'summary-sales-charts' : ''}`}>
       {!isSales && <SummaryMetricCard {...cardProps} statistic="revenue" total={formatCurrency(total('revenue'))} comparison={note('revenue')} className="summary-main-chart"><SummaryChart points={points('revenue', true)} money compare legend="Pembayaran sukses" /></SummaryMetricCard>}

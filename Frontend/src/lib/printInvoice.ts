@@ -1,5 +1,5 @@
 import type { BusinessDTO, InvoiceDetail } from './api'
-import { formatCurrency } from './format'
+import { formatCurrency, formatDate } from './format'
 
 function escapeHTML(value: string | number | null | undefined) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -8,7 +8,7 @@ function escapeHTML(value: string | number | null | undefined) {
 }
 
 function date(value: string | null) {
-  return value ? new Date(value).toLocaleDateString('id-ID') : '—'
+  return formatDate(value)
 }
 
 export function invoicePrintHTML(invoice: InvoiceDetail, business: BusinessDTO): string {

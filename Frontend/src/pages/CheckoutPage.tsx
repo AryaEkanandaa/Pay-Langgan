@@ -181,7 +181,10 @@ export default function CheckoutPage() {
         }
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiError ? 'Tautan pembayaran tidak ditemukan atau sudah tidak berlaku.' : 'Tagihan belum dapat dimuat. Silakan coba lagi.')
+        if (!active) return
+        // Only a missing link means the link is wrong; anything else may pass on a retry.
+        if (err instanceof ApiError && err.status === 404) setError('Tautan pembayaran tidak ditemukan atau sudah tidak berlaku.')
+        else setError(err instanceof ApiError && err.status !== 500 ? err.message : 'Tagihan belum dapat dimuat. Muat ulang halaman untuk mencoba lagi.')
       })
       .finally(() => {
         if (active) setIsLoading(false)
@@ -319,7 +322,9 @@ export default function CheckoutPage() {
   }, [isTrialRegistration, isVerifying, trialComplete])
 
   useEffect(() => {
-    if (trialComplete || verificationDelayed || (!session && !isVerifying) || checkout?.invoice_status === 'paid' || checkout?.checkout_status === 'expired') return
+    // Stop once the checkout can no longer change on its own.
+    const finished = checkout?.checkout_status === 'expired' || checkout?.checkout_status === 'failed' || checkout?.checkout_status === 'cancelled'
+    if (trialComplete || verificationDelayed || (!session && !isVerifying) || checkout?.invoice_status === 'paid' || finished) return
     let active = true
     const timer = window.setInterval(() => {
       void getPublicCheckout(token).then((data) => { if (active) setCheckout(data) }).catch(() => undefined)
@@ -477,7 +482,16 @@ export default function CheckoutPage() {
 
   const details = checkout ?? preview
   const currentStep = isPaid || trialComplete || completedOrder ? 4 : step
-  const backButton = <button type="button" disabled={isStarting || isSubmitting || isAuthenticating || isVerifying} onClick={() => setStep((value) => Math.max(1, value - 1))} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold disabled:opacity-40"><ArrowLeft size={16} />Kembali</button>
+  // Move focus to the new step's heading, so keyboard and screen reader
+  // users start at the top of the step instead of on a button that vanished.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const shownStep = useRef(currentStep)
+  useEffect(() => {
+    if (shownStep.current === currentStep) return
+    shownStep.current = currentStep
+    headingRef.current?.focus({ preventScroll: false })
+  }, [currentStep])
+  const backButton = <button type="button" disabled={isStarting || isSubmitting || isAuthenticating || isVerifying} onClick={() => setStep((value) => Math.max(1, value - 1))} className="inline-flex min-h-11 items-center gap-2 rounded-[8px] border border-border px-4 text-sm font-semibold disabled:opacity-40"><ArrowLeft size={16} />Kembali</button>
   return (
     <>
     <CheckoutShell step={currentStep} skipCard={Boolean(completedOrder)} note={isTrialRegistration ? 'Data kartu diproses oleh penyedia pembayaran' : 'Pembayaran terlindungi'} actions={<>
@@ -491,17 +505,17 @@ export default function CheckoutPage() {
           {!isLoading && !isPaid && !trialComplete && !completedOrder && !isUnavailable && <button type="button" disabled={isStarting || isSubmitting || isAuthenticating || isVerifying || isCancelling} onClick={() => { setCancelError(null); setCancelDialogOpen(true) }} className="mx-auto mt-2 block rounded-lg px-3 py-1 text-xs font-semibold text-body underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40">Batalkan checkout</button>}
     </>}>
         {isLoading ? <p role="status">Memuat informasi pembayaran...</p> : (error || quoteError) && !details ? <p role="alert" className="text-red-600">{error || quoteError}</p> : completedOrder ? (
-          <section className="space-y-5 py-6 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={48} /><h1 className="font-display text-2xl font-bold">{completedOrder.subscription_status === 'trial' ? 'Trial berhasil dimulai' : 'Langganan berhasil dibuat'}</h1><p className="font-semibold">{details?.plan_name}</p>{completedOrder.subscription_status === 'trial' && completedOrder.trial_ends_at ? <p className="text-sm text-body">Trial berlaku sampai {new Date(completedOrder.trial_ends_at).toLocaleDateString('id-ID')}. Tidak ada pembayaran hari ini.</p> : <p className="text-sm text-body">Total tagihan Rp 0. Tidak diperlukan pembayaran kartu.</p>}</section>
+          <section className="space-y-5 py-6 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={48} /><h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold focus:outline-none">{completedOrder.subscription_status === 'trial' ? 'Trial berhasil dimulai' : 'Langganan berhasil dibuat'}</h1><p className="font-semibold">{details?.plan_name}</p>{completedOrder.subscription_status === 'trial' && completedOrder.trial_ends_at ? <p className="text-sm text-body">Trial berlaku sampai {new Date(completedOrder.trial_ends_at).toLocaleDateString('id-ID')}. Tidak ada pembayaran hari ini.</p> : <p className="text-sm text-body">Total tagihan Rp 0. Tidak diperlukan pembayaran kartu.</p>}</section>
         ) : trialComplete ? (
-          <section className="space-y-5 py-6 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={48} /><h1 className="font-display text-2xl font-bold">Trial berhasil dimulai</h1><p className="font-semibold">{checkout?.plan_name}</p><p className="text-sm text-body">Kartu berhasil didaftarkan. Tidak ada biaya paket yang ditagihkan hari ini.</p>{checkout?.trial_ends_at && <p className="text-sm text-body">Trial berlaku sampai {new Date(checkout.trial_ends_at).toLocaleDateString('id-ID')}.</p>}</section>
+          <section className="space-y-5 py-6 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={48} /><h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold focus:outline-none">Trial berhasil dimulai</h1><p className="font-semibold">{checkout?.plan_name}</p><p className="text-sm text-body">Kartu berhasil didaftarkan. Tidak ada biaya paket yang ditagihkan hari ini.</p>{checkout?.trial_ends_at && <p className="text-sm text-body">Trial berlaku sampai {new Date(checkout.trial_ends_at).toLocaleDateString('id-ID')}.</p>}</section>
         ) : isPaid ? (
-          <section className="space-y-5 py-6 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={48} /><h1 className="font-display text-2xl font-bold">Pembayaran berhasil</h1><p className="text-sm text-body">Tagihan {checkout?.invoice_number} telah lunas.</p><div className="rounded-2xl border border-border bg-white/70 p-5"><p className="font-semibold">{details?.plan_name}</p><p className="mt-2 text-2xl font-bold">{formatCurrency(details?.amount ?? 0)}</p><p className="mt-2 text-sm text-body">{checkout?.customer_name}</p></div>{portalSite && <Link to={`/portal/${encodeURIComponent(portalSite)}`} className={buttonClass()}>Kembali ke portal pelanggan</Link>}</section>
+          <section className="space-y-5 py-6 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={48} /><h1 ref={headingRef} tabIndex={-1} className="font-display text-2xl font-bold focus:outline-none">Pembayaran berhasil</h1><p className="text-sm text-body">Tagihan {checkout?.invoice_number} telah lunas.</p><div className="rounded-[12px] border border-border bg-white/70 p-5 dark:bg-white/5"><p className="font-semibold">{details?.plan_name}</p><p className="mt-2 text-2xl font-bold">{formatCurrency(details?.amount ?? 0)}</p><p className="mt-2 text-sm text-body">{checkout?.customer_name}</p></div>{portalSite && <Link to={`/portal/${encodeURIComponent(portalSite)}`} className={buttonClass()}>Kembali ke portal pelanggan</Link>}</section>
         ) : cancelled || checkout?.checkout_status === 'cancelled' ? <div className="space-y-3 py-6"><CheckCircle2 className="text-brand" /><h1 className="text-xl font-bold">Checkout dibatalkan</h1><p className="text-sm text-body">Anda dapat kembali ke website penjual dan memulai checkout baru. Data pelanggan yang sudah ada tetap tersimpan.</p></div> : isUnavailable ? <div className="space-y-3"><AlertCircle className="text-red-600" /><h1 className="text-xl font-bold">Pembayaran tidak tersedia</h1><p className="text-sm text-body">Hubungi penyedia layanan untuk mendapatkan tautan pembayaran baru.</p></div> : details ? (
           <>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-brand">{details.business_name}</p>
-            <h1 className="font-display text-xl font-bold leading-7">{step === 1 ? 'Informasi paket' : step === 2 ? 'Informasi pelanggan' : isAuthenticating ? 'Verifikasi kartu' : isTrialRegistration ? 'Pendaftaran kartu' : 'Pembayaran kartu'}</h1>
+            <p className="mb-1 text-sm font-semibold text-body">{details.business_name}</p>
+            <h1 ref={headingRef} tabIndex={-1} className="font-display text-xl font-bold leading-7 focus:outline-none">{step === 1 ? 'Informasi paket' : step === 2 ? 'Informasi pelanggan' : isAuthenticating ? 'Verifikasi kartu' : isTrialRegistration ? 'Pendaftaran kartu' : 'Pembayaran kartu'}</h1>
             {step === 1 && <section className="mt-4 space-y-4">
-              <div className="rounded-2xl border border-border bg-white/70 p-5"><h2 className="text-lg font-semibold">{details.plan_name}</h2>{preview && <p className="mt-1 text-sm text-body">{preview.billing_cycle === 'yearly' ? 'Langganan tahunan' : 'Langganan bulanan'}</p>}
+              <div className="rounded-[12px] border border-border bg-white/70 p-5 dark:bg-white/5"><h2 className="text-lg font-semibold">{details.plan_name}</h2>{preview && <p className="mt-1 text-sm text-body">{preview.billing_cycle === 'yearly' ? 'Langganan tahunan' : 'Langganan bulanan'}</p>}
                 {checkout?.items?.map((item, index) => <div key={index} className="mt-4 flex justify-between gap-4 text-sm"><span className="text-body">{item.type === 'discount' ? 'Kupon / diskon: ' : item.type === 'add_on' ? 'Add-on: ' : ''}{item.description}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span><span className="shrink-0 font-medium">{formatCurrency(item.subtotal)}</span></div>)}
                 {!token && preview?.items?.filter((item) => item.type !== 'plan').map((item, index) => <div key={index} className="mt-3 flex justify-between gap-4 text-sm"><span>{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}{item.type === 'discount' && item.discount_duration && <span className="block text-xs text-body">{discountDurationText(item.discount_duration, item.discount_cycles)}</span>}</span><span>{formatCurrency(item.subtotal)}</span></div>)}
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4"><span className="text-sm text-body">{isTrialRegistration ? 'Harga setelah trial' : 'Total pembayaran'}</span><strong className="text-xl">{formatCurrency(details.amount)}</strong></div>
@@ -522,12 +536,12 @@ export default function CheckoutPage() {
               <ErrorMessage message={error} />
             </form>}
             {session && <section hidden={step !== 3} className="mt-2 space-y-3">
-              <div className="flex justify-between gap-4 rounded-xl border border-border bg-white/60 px-4 py-2 text-sm"><span>{details.plan_name}</span><strong className="shrink-0">{isTrialRegistration ? 'Hari ini Rp 0' : formatCurrency(details.amount)}</strong></div>
+              <div className="flex justify-between gap-4 rounded-xl border border-border bg-white/60 px-4 py-2 text-sm dark:bg-white/5"><span>{details.plan_name}</span><strong className="shrink-0">{isTrialRegistration ? 'Hari ini Rp 0' : formatCurrency(details.amount)}</strong></div>
               {isVerifying ? <div role="status" className="flex items-start gap-3 py-6 text-brand"><Clock3 size={22} /><p className="text-sm">{isTrialRegistration ? 'Kami sedang memeriksa pendaftaran kartu Anda. Trial dimulai setelah proses ini selesai.' : 'Kami sedang memastikan pembayaran Anda. Status akan diperbarui secara otomatis.'}</p>{verificationDelayed && <button type="button" className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand" onClick={() => { void getPublicCheckout(token).then(setCheckout).catch(() => setError('Status belum dapat diperiksa. Coba lagi.')) }}>Periksa status</button>}{verificationDelayed && error && <p role="alert" className="text-sm text-red-600">{error}</p>}</div> : <>
                 {session.provider === 'xendit' ? <>
                   <div ref={cardContainer} hidden={isAuthenticating} className="checkout-card-fields" aria-label="Formulir pembayaran kartu" />
                   <div ref={actionContainer} hidden={!isAuthenticating} className="min-h-[440px] w-full overflow-hidden rounded-xl" aria-label="Verifikasi pembayaran kartu" />
-                </> : session.mode === 'CORE' ? <MidtransCardForm token={token} session={session} name={name} email={email} mobile={mobile} amount={details.amount} actionContainer={cardActions} actionsVisible={step === 3} onBusyChange={setIsSubmitting} onVerify={() => { setIsVerifying(true); void getPublicCheckout(token).then(setCheckout).catch(() => undefined) }} /> : <div id="paylanggan-midtrans-card" className="min-h-[600px] w-full overflow-hidden rounded-2xl bg-white" />}
+                </> : session.mode === 'CORE' ? <MidtransCardForm token={token} session={session} name={name} email={email} mobile={mobile} amount={details.amount} actionContainer={cardActions} actionsVisible={step === 3} onBusyChange={setIsSubmitting} onVerify={() => { setIsVerifying(true); void getPublicCheckout(token).then(setCheckout).catch(() => undefined) }} /> : <div id="paylanggan-midtrans-card" className="min-h-[600px] w-full overflow-hidden rounded-[12px] bg-white" />}
                 <ErrorMessage message={error} />
 
               </>}

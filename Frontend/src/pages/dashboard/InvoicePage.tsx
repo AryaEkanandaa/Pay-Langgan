@@ -31,7 +31,7 @@ import {
   type InvoiceStatus,
   type CheckoutLink,
 } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate as formatDateText } from '../../lib/format'
 import { printInvoiceDocument } from '../../lib/printInvoice'
 import { invoiceStamp } from '../../lib/statusStamps'
 import { deliveryStatusText } from '../../lib/emailDelivery'
@@ -40,7 +40,7 @@ const PAGE_SIZE = 10
 
 
 function formatDate(value: string | null) {
-  return value ? new Date(value).toLocaleDateString('id-ID') : '—'
+  return formatDateText(value)
 }
 
 export default function InvoicePage() {
@@ -220,6 +220,38 @@ export default function InvoicePage() {
 
       <ErrorMessage message={error} className="mb-4" />
 
+      {/* Phones get one card per invoice; the table needs 980px. Loading and
+          empty states still come from the table, which then shows at every width. */}
+      {invoices.length > 0 && (
+        <ul className="space-y-3 md:hidden" aria-busy={isLoading} aria-label="Daftar invoice">
+          {invoices.map((invoice) => {
+            const stamp = invoiceStamp[invoice.status]
+            return (
+              <li key={invoice.id} className="glass rounded-[12px] p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-all text-[13px] font-semibold text-ink">{invoice.invoice_number}</p>
+                    <p className="mt-1 truncate text-[13px] text-body">{invoice.customer_name} · {invoice.plan_name}</p>
+                  </div>
+                  <StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp>
+                </div>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="tabular text-[15px] font-semibold text-ink">{formatCurrency(invoice.amount)}</p>
+                    <p className="mt-1 text-[12px] text-muted">Jatuh tempo {formatDate(invoice.due_date)}</p>
+                    {invoice.status === 'pending' && invoice.checkout_status === 'expired' && <p className="mt-1 text-xs font-medium text-body">Checkout kedaluwarsa</p>}
+                  </div>
+                  <TextButton onClick={() => openDetail(invoice)} className="inline-flex min-h-10 items-center gap-1.5" aria-label={`Detail invoice ${invoice.invoice_number}`}>
+                    <Eye size={15} aria-hidden="true" /> Detail
+                  </TextButton>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <div className={invoices.length > 0 ? 'hidden md:block' : undefined}>
       <DataTable
         loading={isLoading}
         rowCount={invoices.length}
@@ -246,7 +278,7 @@ export default function InvoicePage() {
                 {invoice.status === 'pending' && invoice.checkout_status === 'expired' && <p className="mt-2 text-xs font-medium text-body">Checkout kedaluwarsa</p>}
               </td>
               <td className={`${tableCell} text-right`}>
-                <TextButton onClick={() => openDetail(invoice)} className="inline-flex items-center gap-1.5">
+                <TextButton onClick={() => openDetail(invoice)} className="inline-flex items-center gap-1.5" aria-label={`Detail invoice ${invoice.invoice_number}`}>
                   <Eye size={15} aria-hidden="true" /> Detail
                 </TextButton>
               </td>
@@ -254,6 +286,7 @@ export default function InvoicePage() {
           )
         })}
       </DataTable>
+      </div>
 
       <Pagination page={page} totalPages={totalPages} total={total} noun="invoice" onPage={setPage} />
 

@@ -25,6 +25,7 @@ import {
   type CustomerArchiveFilter,
   type CustomerStatus,
 } from '../../lib/api'
+import { formatDate } from '../../lib/format'
 import CustomerFormModal from './CustomerFormModal'
 
 const PAGE_SIZE = 10
@@ -209,7 +210,7 @@ export default function PelangganPage() {
                   ? <StatusStamp tone="muted">Diarsipkan</StatusStamp>
                   : <StatusStamp tone={stamp.tone}>{stamp.label}</StatusStamp>}
               </td>
-              <td className={`${tableCell} text-body`}>{new Date(customer.created_at).toLocaleDateString('id-ID')}</td>
+              <td className={`${tableCell} text-body`}>{formatDate(customer.created_at)}</td>
               {canEdit && (
                 <td className={`${tableCell} whitespace-nowrap text-right`}>
                   <TextButton onClick={() => openEditModal(customer)} className="mr-3">Edit</TextButton>

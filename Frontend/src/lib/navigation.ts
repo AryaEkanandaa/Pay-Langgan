@@ -39,3 +39,22 @@ export function initials(name: string | undefined): string {
   const letters = words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[words.length - 1][0]
   return letters.toUpperCase()
 }
+
+/** Token of a checkout link such as https://app/checkout/abc?x=1, or null for anything else. */
+export function checkoutTokenFromUrl(url: string): string | null {
+  return /^https?:\/\/[^/?#]+\/checkout\/([A-Za-z0-9_-]+)(?:[?#]|$)/.exec(url)?.[1] ?? null
+}
+
+/**
+ * Where to go after signing in: the dashboard page the user was sent away
+ * from, or /dashboard. Only dashboard paths are accepted, so a crafted
+ * location state cannot send the user elsewhere.
+ */
+export function returnPathAfterLogin(from: unknown): string {
+  if (!from || typeof from !== 'object') return '/dashboard'
+  const { pathname, search, hash } = from as { pathname?: unknown; search?: unknown; hash?: unknown }
+  if (typeof pathname !== 'string' || !/^\/dashboard(?:\/[A-Za-z0-9_\-/]*)?$/.test(pathname) || pathname.includes('//')) return '/dashboard'
+  const query = typeof search === 'string' && search.startsWith('?') ? search : ''
+  const fragment = typeof hash === 'string' && hash.startsWith('#') ? hash : ''
+  return pathname + query + fragment
+}

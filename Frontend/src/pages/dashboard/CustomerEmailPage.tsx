@@ -15,11 +15,12 @@ import Switch from '../../components/ui/Switch'
 import TextButton from '../../components/ui/TextButton'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import { canLiftSuppression, deliveryErrorLabel } from '../../lib/emailDelivery'
+import { formatDate } from '../../lib/format'
 import { getCustomerEmailHistory, getCustomerEmailPreview, getEmailReminderPreferences, setEmailReminderPreferences, retryCustomerEmail, liftEmailSuppression, type CustomerEmailLog, type CustomerEmailKind, type CustomerEmailStatus, type CustomerEmailPage as EmailPage, type EmailReminderPreferences } from '../../lib/api'
 
 const kinds: Record<CustomerEmailKind, string> = { invoice_issued: 'Invoice', payment_succeeded: 'Pembayaran berhasil', payment_failed: 'Pembayaran gagal', trial_started: 'Trial dimulai', trial_ending: 'Trial segera berakhir', invoice_due: 'Pengingat jatuh tempo' }
 const statuses: Record<CustomerEmailStatus, string> = { queued: 'Dalam antrean', sending: 'Mengirim', sent: 'Terkirim', previewed: 'Preview lokal', failed: 'Gagal', cancelled: 'Dilewati' }
-function date(value?: string) { return value ? new Date(value).toLocaleString('id-ID') : '—' }
+function date(value?: string) { return formatDate(value, true) }
 
 export default function CustomerEmailPage() {
   const { auth } = useAuth()
@@ -127,7 +128,7 @@ export default function CustomerEmailPage() {
             <td className={tableCell}><StatusStamp tone={item.status === 'sent' ? 'paid' : item.status === 'failed' ? 'void' : item.status === 'queued' || item.status === 'sending' ? 'waiting' : 'muted'}>{statuses[item.status]}</StatusStamp>{item.last_error && <p className="mt-2 max-w-56 text-xs text-body">{deliveryErrorLabel(item.last_error)}</p>}</td>
             <td className={`${tableCell} text-body`}>{item.attempts}</td>
             <td className={`${tableCell} text-body`}><p>{date(item.created_at)}</p><p className="mt-1">Terkirim: {date(item.sent_at)}</p></td>
-            <td className={tableCell}><div className="flex justify-end gap-3 whitespace-nowrap"><TextButton onClick={() => setPreview(item)}>Detail</TextButton>{isAdmin && canLiftSuppression(item.last_error) && <TextButton onClick={() => { setError(''); setUnblock(item) }}>Izinkan lagi</TextButton>}{(item.status === 'failed' || canLiftSuppression(item.last_error)) && canWrite && <TextButton disabled={data?.mode === 'disabled'} onClick={() => { setError(''); setRetry(item) }}>Coba lagi</TextButton>}</div></td>
+            <td className={tableCell}><div className="flex justify-end gap-3 whitespace-nowrap"><TextButton onClick={() => setPreview(item)} aria-label={`Detail email ${kinds[item.kind]} untuk ${item.customer_name}`}>Detail</TextButton>{isAdmin && canLiftSuppression(item.last_error) && <TextButton onClick={() => { setError(''); setUnblock(item) }}>Izinkan lagi</TextButton>}{(item.status === 'failed' || canLiftSuppression(item.last_error)) && canWrite && <TextButton disabled={data?.mode === 'disabled'} onClick={() => { setError(''); setRetry(item) }}>Coba lagi</TextButton>}</div></td>
           </tr>
         ))}
       </DataTable>

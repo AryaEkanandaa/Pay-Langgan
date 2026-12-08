@@ -23,7 +23,7 @@ export default function PlatformInvoicesPage() {
   if (!token) return null
   return (
     <div>
-      <DashboardPageHeader title="Tagihan platform" description="Tagihan langganan PayLanggan (Rp 300.000 per bulan) untuk semua bisnis." />
+      <DashboardPageHeader title="Tagihan platform" description="Tagihan langganan PayLanggan untuk semua bisnis." />
       <div className="mb-4 w-full sm:w-[220px]">
         <Select label="Status tagihan" hideLabel value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">Semua tagihan</option>

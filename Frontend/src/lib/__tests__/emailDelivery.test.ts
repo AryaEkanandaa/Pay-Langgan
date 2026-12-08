@@ -8,6 +8,7 @@ describe('email delivery status', () => {
     expect(deliveryStatusText({ status: 'cancelled', last_error: 'invoice_not_pending' }))
       .toBe('Tidak dikirim: Invoice sudah lunas atau dibatalkan, jadi email tidak perlu dikirim.')
     expect(deliveryStatusText({ status: 'cancelled', last_error: null })).toBe('Tidak dikirim')
+    expect(deliveryStatusText({ status: 'cancelled', last_error: 'manual_test_cleanup' })).toBe('Tidak dikirim')
   })
 })
 

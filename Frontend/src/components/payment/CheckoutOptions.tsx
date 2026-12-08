@@ -14,7 +14,7 @@ interface Props {
 }
 
 export default function CheckoutOptions({ preview, addOns, couponCode, busy, error, onAddOns, onCoupon }: Props) {
-  return <div className="space-y-4 rounded-2xl border border-border bg-white/50 p-4 dark:bg-slate-900/50">
+  return <div className="space-y-4 rounded-[12px] border border-border bg-white/50 p-4 dark:bg-slate-900/50">
     {preview.add_ons.length > 0 && <fieldset className="space-y-3">
       <legend className="mb-3 text-sm font-semibold">Add-on</legend>
       {preview.add_ons.map((addon) => {

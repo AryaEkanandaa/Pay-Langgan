@@ -36,7 +36,7 @@ export default function SubscriptionCard({ plan, subscription, busy, onCancel, o
         <h3 className="text-base font-semibold text-ink">{plan?.name ?? 'PayLanggan Bulanan'}</h3>
         <StatusStamp tone={tone}>{label}</StatusStamp>
       </div>
-      <p className="mt-4 text-3xl font-bold text-ink">{formatCurrency(plan?.amount ?? 300000)} <span className="text-sm font-normal text-body">/ bulan</span></p>
+      <p className="mt-4 text-3xl font-bold text-ink">{plan ? formatCurrency(plan.amount) : '—'} <span className="text-sm font-normal text-body">/ bulan</span></p>
       {cancelled && subscription?.paid_through && (
         <p className="mt-3 text-sm font-medium text-ink">{state === 'ended' ? 'Berakhir' : 'Berakhir pada'} {shortDate(subscription.paid_through)}</p>
       )}

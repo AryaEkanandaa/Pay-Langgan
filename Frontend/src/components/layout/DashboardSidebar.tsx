@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { activeNavPath, initials, sectionsForRole } from '../../lib/navigation'
 import NavBadge from '../ui/NavBadge'
+import LogoutDialog from './LogoutDialog'
 
 const TIP_KEY = 'paylanggan_sidebar_tip_dismissed'
 
@@ -41,7 +42,8 @@ const rowActive = 'bg-brand/10 text-brand dark:bg-brand/30 dark:text-indigo-100'
 
 /** The dashboard menu: wide (240px) with labels, or narrow (88px) with tooltips. */
 export default function DashboardSidebar({ pathname, collapsed, webhookCount, onToggleCollapsed, onClose }: DashboardSidebarProps) {
-  const { auth, logout } = useAuth()
+  const { auth } = useAuth()
+  const [logoutOpen, setLogoutOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
   const role = auth?.user.role
   const sections = sectionsForRole(dashboardNavSections, role)
@@ -179,7 +181,8 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
           )}
           <button
             type="button"
-            onClick={logout}
+            onClick={() => setLogoutOpen(true)}
+            aria-haspopup="dialog"
             aria-label="Keluar"
             className="flex size-9 shrink-0 items-center justify-center rounded-[8px] text-body transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
             {...tip('Keluar')}
@@ -218,6 +221,7 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
           </div>,
           document.body,
         )}
+      <LogoutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </div>
   )
 }

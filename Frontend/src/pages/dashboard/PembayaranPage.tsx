@@ -11,14 +11,14 @@ import StatusStamp from '../../components/ui/StatusStamp'
 import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import { ApiError, listPayments, type PaymentHistoryItem } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { failureNote, failureReasonLabel, paymentStatusFilters, paymentStatusLabel, providerLabel } from '../../lib/paymentLabels'
 import { paymentStamp } from '../../lib/statusStamps'
 
 const PAGE_SIZE = 20
 
 function formatDateTime(value: string | null) {
-  return value ? new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+  return formatDate(value, true)
 }
 
 function source(item: PaymentHistoryItem) {
@@ -97,7 +97,7 @@ export default function PembayaranPage() {
               <StatusStamp tone={paymentStamp(item.status).tone}>{paymentStamp(item.status).label}</StatusStamp>
               {item.review_required && <p className="mt-1 text-[12px] text-waiting dark:text-amber-300">Perlu ditinjau</p>}
             </td>
-            <td className={`${tableCell} text-right`}><TextButton onClick={() => setSelected(item)}>Detail</TextButton></td>
+            <td className={`${tableCell} text-right`}><TextButton onClick={() => setSelected(item)} aria-label={`Detail pembayaran ${item.invoice_number}`}>Detail</TextButton></td>
           </tr>
         ))}
       </DataTable>

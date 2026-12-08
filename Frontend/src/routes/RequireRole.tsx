@@ -12,7 +12,8 @@ export default function RequireRole({ roles, fallback }: RequireRoleProps) {
   const location = useLocation()
 
   if (!auth) return <Navigate to="/login" replace state={{ from: location }} />
-  if (!roles.includes(auth.user.role)) return <Navigate to={fallback} replace />
+  // The dashboard layout tells the user why they landed elsewhere.
+  if (!roles.includes(auth.user.role)) return <Navigate to={fallback} replace state={{ accessDenied: true }} />
 
   return <Outlet />
 }

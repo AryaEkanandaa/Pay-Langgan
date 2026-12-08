@@ -11,12 +11,11 @@ import {
   type PlatformInvoice, type PlatformPlan, type PlatformSubscription,
 } from '../../lib/api'
 import { formatCurrency } from '../../lib/format'
-import { needsPlatformPayment } from '../../lib/platformCheckout'
+import { autoRenewConsentText, needsPlatformPayment } from '../../lib/platformCheckout'
 import { billingDate } from './format'
 import ErrorMessage from '../ui/ErrorMessage'
 
 /** Same auto-debit wording the server records with each consent. */
-const fallbackConsentText = 'Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui Pengaturan.'
 const paymentPath = '/dashboard/bayar-paylanggan'
 
 export default function PlatformBillingSection() {
@@ -81,7 +80,7 @@ export default function PlatformBillingSection() {
     } finally { setBusy(false) }
   }
 
-  const consentText = plan?.auto_renew_consent_text || fallbackConsentText
+  const consentText = autoRenewConsentText(plan)
   const canPay = Boolean(subscription && !subscription.legacy_checkout_active && (subscription.checkout_available || needsPlatformPayment(subscription)))
 
   if (loading) return <p className="p-6">Memuat tagihan PayLanggan...</p>
@@ -92,7 +91,7 @@ export default function PlatformBillingSection() {
     <SubscriptionCard plan={plan} subscription={subscription} busy={busy} onCancel={() => setCancelOpen(true)} onResumeRenewal={openRenew}>
       {subscription?.legacy_checkout_active && <p className="mt-4 text-sm text-amber-800 dark:text-amber-200">Sesi pembayaran lama masih aktif. Tunggu sesi berakhir sebelum membuat pembayaran baru di halaman ini.</p>}
       {canPay && <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Link to={paymentPath} className={buttonClass('primary')}>{subscription?.checkout_available ? 'Lanjutkan pembayaran' : `Bayar langganan ${formatCurrency(plan?.amount ?? 300000)}`}</Link>
+        <Link to={paymentPath} className={buttonClass('primary')}>{subscription?.checkout_available ? 'Lanjutkan pembayaran' : `Bayar langganan${plan ? ` ${formatCurrency(plan.amount)}` : ''}`}</Link>
         <p className="text-sm text-body">Pembayaran dibuka di halaman checkout kartu.</p>
       </div>}
     </SubscriptionCard>
@@ -101,7 +100,7 @@ export default function PlatformBillingSection() {
     <ConfirmDialog open={cancelOpen} onClose={() => setCancelOpen(false)} onConfirm={() => { void cancel() }} busy={busy} error={error} title="Hentikan perpanjangan otomatis?" description="Periode yang sudah dibayar tetap tercatat hingga tanggal berakhir." confirmLabel="Hentikan perpanjangan otomatis" />
     <ConfirmDialog open={renewOpen} onClose={() => setRenewOpen(false)} onConfirm={() => { void resumeRenewal() }} busy={busy} error={renewError} tone="primary" confirmDisabled={!renewConsent}
       title="Aktifkan lagi perpanjangan otomatis?" confirmLabel="Aktifkan lagi" cancelLabel="Batal"
-      description={`Kartu yang tersimpan akan ditagih ${formatCurrency(plan?.amount ?? 300000)} pada ${billingDate(subscription?.paid_through)} dan setiap bulan setelahnya.`}>
+      description={`Kartu yang tersimpan akan ditagih ${plan ? formatCurrency(plan.amount) : 'sesuai harga paket'} pada ${billingDate(subscription?.paid_through)} dan setiap bulan setelahnya.`}>
       <label className="mt-4 flex items-start gap-3 text-sm text-body"><input type="checkbox" checked={renewConsent} onChange={e => setRenewConsent(e.target.checked)} className="mt-1 accent-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" />
         <span>{consentText}</span>
       </label>

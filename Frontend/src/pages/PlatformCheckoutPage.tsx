@@ -16,7 +16,7 @@ import {
 import { formatCurrency } from '../lib/format'
 import { shortDate } from '../lib/platformRenewal'
 import {
-  platformCheckoutStep, platformCheckoutSteps, platformCheckoutView, platformConsentRequired,
+  autoRenewConsentText, platformCheckoutStep, platformCheckoutSteps, platformCheckoutView, platformConsentRequired,
 } from '../lib/platformCheckout'
 
 /** Same auto-debit wording the server records with each consent. */
@@ -26,7 +26,6 @@ function emailWithBreak(email?: string) {
   return email && at > 0 ? <>{email.slice(0, at)}<wbr />{email.slice(at)}</> : email
 }
 
-const fallbackConsentText = 'Saya menyetujui pendebitan kartu otomatis sebesar Rp300.000 setiap bulan selama langganan aktif. Saya dapat membatalkan perpanjangan otomatis melalui Pengaturan.'
 const settingsPath = '/dashboard/pengaturan#langganan-tagihan'
 
 /**
@@ -214,8 +213,8 @@ export default function PlatformCheckoutPage() {
 
   const view = platformCheckoutView({ subscription, hasSession: Boolean(session), verifying, paidHere })
   const step = platformCheckoutStep(view, reviewStep)
-  const amount = subscription?.pending_invoice?.amount ?? plan?.amount ?? 300000
-  const consentText = plan?.auto_renew_consent_text || fallbackConsentText
+  const amount = subscription?.pending_invoice?.amount ?? plan?.amount ?? 0
+  const consentText = autoRenewConsentText(plan)
   const needsConsent = platformConsentRequired(subscription)
   const period = subscription?.pending_invoice
     ? `${shortDate(subscription.pending_invoice.period_start)} – ${shortDate(subscription.pending_invoice.period_end)}`
@@ -230,7 +229,7 @@ export default function PlatformCheckoutPage() {
     } else if (view === 'review') {
       actions = <>
         <div className="checkout-actions flex items-center gap-3">
-          {reviewStep === 2 && <button type="button" disabled={locked} onClick={() => setReviewStep(1)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold disabled:opacity-40"><ArrowLeft size={16} />Kembali</button>}
+          {reviewStep === 2 && <button type="button" disabled={locked} onClick={() => setReviewStep(1)} className="inline-flex min-h-11 items-center gap-2 rounded-[8px] border border-border px-4 text-sm font-semibold disabled:opacity-40"><ArrowLeft size={16} />Kembali</button>}
           {reviewStep === 1
             ? <SubmitButton type="button" onClick={() => { setError(null); setReviewStep(2) }} className="w-full justify-center gap-2">Lanjut<ArrowRight size={16} /></SubmitButton>
             : <SubmitButton type="button" onClick={() => { void openCard() }} disabled={locked || (needsConsent && !consent)} className="flex-1 justify-center gap-2">{busy ? 'Menyiapkan...' : 'Lanjut'}<ArrowRight size={16} /></SubmitButton>}
@@ -258,7 +257,7 @@ export default function PlatformCheckoutPage() {
           <CheckCircle2 className="mx-auto text-emerald-600" size={48} />
           <h1 className="font-display text-2xl font-bold">Pembayaran berhasil</h1>
           <p className="text-sm text-body">Langganan PayLanggan untuk {businessName} sudah aktif.</p>
-          <div className="rounded-2xl border border-border bg-white/70 p-5 dark:bg-white/5">
+          <div className="rounded-[12px] border border-border bg-white/70 p-5 dark:bg-white/5">
             <p className="font-semibold">{plan?.name ?? 'PayLanggan Bulanan'}</p>
             <p className="mt-2 text-2xl font-bold">{formatCurrency(amount)}</p>
             <p className="mt-2 text-sm text-body">Aktif sampai {shortDate(subscription?.paid_through)}</p>
@@ -281,7 +280,7 @@ export default function PlatformCheckoutPage() {
           <p className="mb-1 text-xs font-semibold text-brand">{businessName}</p>
           <h1 className="font-display text-xl font-bold leading-7">{step === 1 ? 'Informasi paket' : step === 2 ? 'Persetujuan pembayaran' : authenticating ? 'Verifikasi kartu' : 'Pembayaran kartu'}</h1>
           {step === 1 && <section className="mt-4 space-y-4">
-            <div className="rounded-2xl border border-border bg-white/70 p-5 dark:bg-white/5">
+            <div className="rounded-[12px] border border-border bg-white/70 p-5 dark:bg-white/5">
               <h2 className="text-lg font-semibold">{plan?.name ?? 'PayLanggan Bulanan'}</h2>
               <p className="mt-1 text-sm text-body">Langganan bulanan PayLanggan</p>
               <div className="mt-4 flex justify-between gap-4 text-sm"><span className="text-body">Periode</span><span className="text-right font-medium">{period}</span></div>
@@ -290,7 +289,7 @@ export default function PlatformCheckoutPage() {
             <p className="text-sm text-body">Periksa paket dan rincian tagihan sebelum melanjutkan.</p>
           </section>}
           {step === 2 && <section className="mt-4 space-y-4">
-            <div className="rounded-2xl border border-border bg-white/70 p-5 text-sm dark:bg-white/5">
+            <div className="rounded-[12px] border border-border bg-white/70 p-5 text-sm dark:bg-white/5">
               <div className="flex justify-between gap-4"><span className="text-body">Bisnis</span><span className="text-right font-medium">{businessName}</span></div>
               <div className="mt-3 flex justify-between gap-4"><span className="shrink-0 text-body">Email admin</span><span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{emailWithBreak(auth?.user.email)}</span></div>
               <div className="mt-3 flex justify-between gap-4"><span className="text-body">Perpanjangan</span><span className="text-right font-medium">Debit kartu otomatis setiap bulan</span></div>

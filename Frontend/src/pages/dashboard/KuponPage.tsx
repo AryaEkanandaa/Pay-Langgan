@@ -21,7 +21,7 @@ import {
   type Coupon,
   type CouponPayload,
 } from '../../lib/api'
-import { formatCurrency } from '../../lib/format'
+import { formatCurrency, formatDate } from '../../lib/format'
 import { couponDurationLabel } from '../../lib/couponDuration'
 import { couponHasPendingChange, couponStatus, pendingApprovalLabel, savedPricingNotice } from '../../lib/pricingApproval'
 import CouponFormModal from './CouponFormModal'
@@ -155,7 +155,7 @@ export default function KuponPage() {
               </td>
               <td className={`${tableCell} text-body`}>
                 {coupon.expires_at
-                  ? new Date(coupon.expires_at).toLocaleDateString('id-ID')
+                  ? formatDate(coupon.expires_at)
                   : 'Tidak ada'}
               </td>
               <td className={tableCell}>

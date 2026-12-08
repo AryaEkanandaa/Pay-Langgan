@@ -5,6 +5,7 @@ import Logo from '../ui/Logo'
 import { useAuth } from '../../context/AuthContext'
 import { useNewWebhookCount, WebhookNotificationsContext } from '../../hooks/useNewWebhookCount'
 import DashboardSidebar from './DashboardSidebar'
+import { NoticeMessage } from '../ui/ErrorMessage'
 
 const COLLAPSED_KEY = 'paylanggan_sidebar_collapsed'
 
@@ -41,6 +42,13 @@ export default function DashboardLayout() {
   return (
     <WebhookNotificationsContext.Provider value={webhooks}>
     <div className="flex min-h-screen">
+      <a
+        href="#konten-utama"
+        onClick={(event) => { event.preventDefault(); document.getElementById('konten-utama')?.focus() }}
+        className="sr-only rounded-[8px] bg-brand text-[14px] font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:px-4 focus:py-2"
+      >
+        Langsung ke konten utama
+      </a>
       <aside
         className={`doc-surface doc-line sticky top-0 hidden h-screen shrink-0 border-r transition-[width] duration-200 motion-reduce:transition-none md:block ${
           collapsed ? 'w-[88px]' : 'w-60'
@@ -83,7 +91,10 @@ export default function DashboardLayout() {
           <Logo />
         </header>
 
-        <main className={`flex-1 py-8 md:py-10 ${['/dashboard', '/dashboard/integrasi', '/dashboard/pengaturan', '/dashboard/pengaturan/payment-gateway'].includes(location.pathname) ? 'px-6 min-[900px]:px-10' : 'px-5 md:px-10'}`}>
+        <main id="konten-utama" tabIndex={-1} className={`flex-1 py-8 focus:outline-none md:py-10 ${['/dashboard', '/dashboard/integrasi', '/dashboard/pengaturan', '/dashboard/pengaturan/payment-gateway'].includes(location.pathname) ? 'px-6 min-[900px]:px-10' : 'px-5 md:px-10'}`}>
+          {(location.state as { accessDenied?: boolean } | null)?.accessDenied && (
+            <NoticeMessage className="mb-6" message="Halaman yang Anda buka tidak tersedia untuk peran Anda, jadi Anda diarahkan ke sini." />
+          )}
           <Outlet />
         </main>
       </div>
