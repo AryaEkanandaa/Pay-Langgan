@@ -30,6 +30,7 @@ const PlatformHealthPage = lazyPage(() => import('./pages/platform/PlatformHealt
 const PlatformActivityPage = lazyPage(() => import('./pages/platform/PlatformActivityPage'))
 const PlatformTeamPage = lazyPage(() => import('./pages/platform/PlatformTeamPage'))
 const PlatformPlansPage = lazyPage(() => import('./pages/platform/PlatformPlansPage'))
+const PlatformInvoiceSettingsPage = lazyPage(() => import('./pages/platform/PlatformInvoiceSettingsPage'))
 const WelcomePage = lazyPage(() => import('./pages/dashboard/WelcomePage'))
 const InvoicePage = lazyPage(() => import('./pages/dashboard/InvoicePage'))
 const InvoiceCustomizationPage = lazyPage(() => import('./pages/dashboard/InvoiceCustomizationPage'))
@@ -82,6 +83,7 @@ function App() {
             <Route path="platform/aktivitas" element={page(<PlatformActivityPage />)} />
             <Route path="platform/tim" element={page(<PlatformTeamPage />)} />
             <Route path="platform/paket" element={page(<PlatformPlansPage />)} />
+            <Route path="platform/tampilan-invoice" element={page(<PlatformInvoiceSettingsPage />)} />
           </Route>
           <Route index element={page(<DashboardIndex />)} />
           <Route element={<RequireRole roles={['admin']} fallback="/dashboard" />}>

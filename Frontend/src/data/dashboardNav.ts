@@ -61,6 +61,7 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
       { label: 'Bisnis', to: '/dashboard/platform/bisnis', icon: Building2, allowedRoles: ['super_admin'] },
       { label: 'Paket platform', to: '/dashboard/platform/paket', icon: Tags, allowedRoles: ['super_admin'] },
       { label: 'Tagihan platform', to: '/dashboard/platform/tagihan', icon: Receipt, allowedRoles: ['super_admin'] },
+      { label: 'Tampilan invoice', to: '/dashboard/platform/tampilan-invoice', icon: FileText, allowedRoles: ['super_admin'] },
       { label: 'Autopay & checkout', to: '/dashboard/platform/pembayaran', icon: CreditCard, allowedRoles: ['super_admin'] },
     ],
   },

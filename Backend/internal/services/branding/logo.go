@@ -122,8 +122,13 @@ func auditURL(value string) string {
 	return value
 }
 
-// Upload stores a new logo and points meta.invoice at it.
-func (s *Service) Upload(ctx context.Context, businessID, actorID string, data []byte) (Logo, error) {
+// PlatformOwnerID is the folder of the PayLanggan logo on platform invoices.
+const PlatformOwnerID = "00000000-0000-0000-0000-000000000000"
+
+// Store resizes a logo and stores it under ownerID without saving it to any
+// settings. The object is immutable and content-addressed: storing it before
+// the database update is safe, and a retry stores the same bytes again.
+func (s *Service) Store(ctx context.Context, ownerID string, data []byte) (Logo, error) {
 	if s.store == nil {
 		return Logo{}, ErrStorageUnavailable
 	}
@@ -131,13 +136,19 @@ func (s *Service) Upload(ctx context.Context, businessID, actorID string, data [
 	if err != nil {
 		return Logo{}, err
 	}
-	key := Key(businessID, processed)
-	// The object is immutable and content-addressed: storing it before the
-	// database update is safe, and a retry stores the same bytes again.
+	key := Key(ownerID, processed)
 	if err = s.store.Put(ctx, key, "image/png", processed); err != nil {
 		return Logo{}, fmt.Errorf("store logo: %w", err)
 	}
-	logo := Logo{URL: s.store.PublicURL(key), Width: width, Height: height}
+	return Logo{URL: s.store.PublicURL(key), Width: width, Height: height}, nil
+}
+
+// Upload stores a new logo and points meta.invoice at it.
+func (s *Service) Upload(ctx context.Context, businessID, actorID string, data []byte) (Logo, error) {
+	logo, err := s.Store(ctx, businessID, data)
+	if err != nil {
+		return Logo{}, err
+	}
 	patch, err := json.Marshal(logo)
 	if err != nil {
 		return Logo{}, err

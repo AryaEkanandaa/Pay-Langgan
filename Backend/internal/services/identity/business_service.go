@@ -18,10 +18,10 @@ func invoiceSettings(meta models.JSONMap) map[string]interface{} {
 	return settings
 }
 
-// keepLogo checks the logo in new settings against the stored ones. The
+// KeepInvoiceLogo checks the logo in new settings against the stored ones. The
 // stored logo (and its size) is kept as is; a new value must be empty or a
 // public HTTPS image URL.
-func keepLogo(stored, next models.JSONMap) error {
+func KeepInvoiceLogo(stored, next models.JSONMap) error {
 	nextSettings := invoiceSettings(next)
 	if nextSettings == nil {
 		return nil
@@ -80,7 +80,7 @@ func (s *BusinessService) UpdateMyBusiness(businessID string, req models.UpdateB
 		business.Name = req.Name
 	}
 	if req.Meta != nil {
-		if err = keepLogo(business.Meta, req.Meta); err != nil {
+		if err = KeepInvoiceLogo(business.Meta, req.Meta); err != nil {
 			return err
 		}
 		if err = billing.ValidateEmailCopy(invoiceSettings(req.Meta)); err != nil {

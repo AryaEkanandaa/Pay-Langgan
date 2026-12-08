@@ -1488,6 +1488,28 @@ export async function getPlatformInvoices(token: string) {
   return (await request<PlatformInvoice[]>('/api/v1/platform/invoices', { token })).data
 }
 
+/** PayLanggan as the biller: a name and invoice settings shaped like a business. */
+export interface PlatformSeller {
+  name: string
+  meta: JSONMap
+}
+
+/** One platform invoice with what its printed copy shows. */
+export interface PlatformInvoiceDocument {
+  seller: PlatformSeller
+  invoice: PlatformInvoice & {
+    plan_name: string
+    business_name: string
+    business_email: string
+    business_address: string
+    business_tax_id: string
+  }
+}
+
+export async function getPlatformInvoiceDocument(token: string, id: string) {
+  return (await request<PlatformInvoiceDocument>(`/api/v1/platform/invoices/${encodeURIComponent(id)}/document`, { token })).data
+}
+
 export async function startPlatformCheckout(token: string) {
   return (await request<PlatformCheckout>(
     '/api/v1/platform/subscription/checkout',
@@ -1719,6 +1741,23 @@ export async function listAdminPlatformPlans(token: string, signal?: AbortSignal
 }
 export async function updateAdminPlatformPlan(token: string, id: string, input: AdminPlatformPlanInput) {
   return (await request<AdminPlatformPlan>(`/api/v1/admin/platform-plans/${encodeURIComponent(id)}`, { token, method: 'PUT', body: input })).data
+}
+export async function getAdminPlatformInvoiceDocument(token: string, id: string) {
+  return (await request<PlatformInvoiceDocument>(`/api/v1/admin/platform-invoices/${encodeURIComponent(id)}/document`, { token })).data
+}
+export async function getPlatformInvoiceSettings(token: string, signal?: AbortSignal) {
+  return (await request<PlatformSeller>('/api/v1/admin/platform-settings/invoice', { token, signal })).data
+}
+export async function updatePlatformInvoiceSettings(token: string, input: PlatformSeller) {
+  return (await request<PlatformSeller>('/api/v1/admin/platform-settings/invoice', { token, method: 'PUT', body: input })).data
+}
+export async function uploadPlatformLogo(token: string, file: File) {
+  const form = new FormData()
+  form.append('logo', file)
+  return (await request<BusinessLogoDTO>('/api/v1/admin/platform-settings/invoice/logo', { method: 'POST', token, body: form })).data
+}
+export async function removePlatformLogo(token: string) {
+  await request<null>('/api/v1/admin/platform-settings/invoice/logo', { method: 'DELETE', token })
 }
 export function listAdminPlatformInvoices(token: string, query: { page?: number; status?: string }, signal?: AbortSignal) {
   return adminList<AdminPlatformInvoice>(token, '/platform-invoices', query, signal)

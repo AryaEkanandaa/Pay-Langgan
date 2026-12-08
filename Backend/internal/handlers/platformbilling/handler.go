@@ -77,6 +77,19 @@ func (h *Handler) Invoices(c echo.Context) error {
 	return utils.Success(c, "Tagihan PayLanggan dimuat.", items)
 }
 
+// InvoiceDocument returns one invoice with PayLanggan's billing identity, for printing.
+func (h *Handler) InvoiceDocument(c echo.Context) error {
+	doc, err := h.Service.InvoiceDocument(c.Request().Context(), middlewares.GetBusinessID(c), c.Param("id"))
+	if errors.Is(err, utils.ErrNotFound) {
+		return utils.NotFound(c, "Tagihan tidak ditemukan.")
+	}
+	if err != nil {
+		c.Logger().Error(err)
+		return utils.InternalError(c, "Tagihan belum dapat dimuat.")
+	}
+	return utils.Success(c, "Tagihan PayLanggan dimuat.", doc)
+}
+
 func (h *Handler) Start(c echo.Context) error {
 	var body struct {
 		Consent bool `json:"auto_renew_consent"`

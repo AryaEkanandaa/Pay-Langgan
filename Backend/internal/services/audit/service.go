@@ -45,7 +45,10 @@ var PlatformActions = map[string]bool{
 	"mark_platform_invoice_paid": true, "extend_platform_subscription": true,
 	"resolve_platform_charge": true, "platform_duplicate_payment": true,
 	"create_super_admin": true, "deactivate_super_admin": true,
-	"update_platform_plan": true,
+	"update_platform_plan":             true,
+	"update_platform_invoice_settings": true,
+	"update_platform_logo":             true,
+	"remove_platform_logo":             true,
 }
 
 type Service struct {

@@ -138,6 +138,12 @@ export function platformActivityDescription(entry: AdminActivityEntry) {
         : typeof prev.pending_price === 'number' && next.pending_price === undefined ? ', membatalkan perubahan harga' : ''
       return `mengubah paket PayLanggan${name ? ` ${name}` : ''}${price}`
     }
+    case 'update_platform_invoice_settings':
+      return 'mengubah tampilan invoice PayLanggan'
+    case 'update_platform_logo':
+      return 'mengunggah logo invoice PayLanggan'
+    case 'remove_platform_logo':
+      return 'menghapus logo invoice PayLanggan'
     case 'create_super_admin':
       return `menambahkan super admin ${text(next.name) || text(next.email)}`.trim()
     case 'deactivate_super_admin':

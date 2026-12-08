@@ -12,6 +12,7 @@ import (
 	customerrepo "pay-langgan/internal/repositories/customer"
 	auditsvc "pay-langgan/internal/services/audit"
 	billingsvc "pay-langgan/internal/services/billing"
+	brandingsvc "pay-langgan/internal/services/branding"
 	customersvc "pay-langgan/internal/services/customer"
 	adminsvc "pay-langgan/internal/services/platformadmin"
 	revenuesvc "pay-langgan/internal/services/revenue"
@@ -28,6 +29,8 @@ type Handler struct {
 	Invoices     *billingsvc.InvoiceService
 	Audit        *auditsvc.Service
 	Dashboard    *revenuesvc.DashboardService
+	// Branding stores the PayLanggan logo; nil when asset storage is off.
+	Branding *brandingsvc.Service
 }
 
 // fail maps service errors to responses. Wrapped messages after the base

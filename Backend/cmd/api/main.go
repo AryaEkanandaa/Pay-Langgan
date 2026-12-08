@@ -236,6 +236,7 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 		PlatformAdmin: &adminhttp.Handler{
 			Service: adminsvc.NewService(db, xenditProvider), Customers: customerService, Subscription: subscriptionService,
 			Invoices: invoiceService, Audit: auditsvc.NewService(auditLogRepo), Dashboard: dashboardService,
+			Branding: brandingsvc.NewService(db, assetStore),
 		},
 	}, cfg.JWTSecret)
 

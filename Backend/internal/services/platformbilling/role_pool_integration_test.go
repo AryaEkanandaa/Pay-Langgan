@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/database"
+	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 )
 
@@ -67,6 +68,13 @@ INSERT INTO users(id,business_id,name,email,password,role) VALUES ('` + admin + 
 	}
 	if invoices, err := worker.Invoices(ctx, biz); err != nil || len(invoices) != 1 || invoices[0].ID != checkout.InvoiceID {
 		t.Fatalf("invoices on the worker role: %+v %v", invoices, err)
+	}
+	// The printed copy is read on the worker pool, and only for the business's own invoice.
+	if doc, err := worker.InvoiceDocument(ctx, biz, checkout.InvoiceID); err != nil || doc.Seller.Name == "" || doc.Invoice.BusinessEmail != "owner@example.com" {
+		t.Fatalf("invoice document on the worker role: %+v %v", doc, err)
+	}
+	if _, err := worker.InvoiceDocument(ctx, "00000000-0000-4000-8000-0000000000aa", checkout.InvoiceID); !errors.Is(err, utils.ErrNotFound) {
+		t.Fatalf("another business read the invoice: %v", err)
 	}
 	// The tenant still reads its own billing.
 	if status, err := tenant.Status(ctx, biz); err != nil || status.Status != "pending" {

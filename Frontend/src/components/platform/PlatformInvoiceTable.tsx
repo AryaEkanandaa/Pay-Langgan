@@ -2,7 +2,10 @@ import { Link } from 'react-router-dom'
 import DataTable, { tableCell as cell, tableRow as row } from '../ui/DataTable'
 import StatusStamp from '../ui/StatusStamp'
 import TextButton from '../ui/TextButton'
-import type { AdminPlatformInvoice } from '../../lib/api'
+import ErrorMessage from '../ui/ErrorMessage'
+import { useAuth } from '../../context/AuthContext'
+import { getAdminPlatformInvoiceDocument, type AdminPlatformInvoice } from '../../lib/api'
+import { usePlatformInvoicePrint } from '../billing/usePlatformInvoicePrint'
 import { formatCurrency, formatDate } from '../../lib/format'
 import { periodLabel, platformInvoiceStamp } from '../../lib/platformAdmin'
 import { platformInvoiceNumber } from '../../lib/platformInvoice'
@@ -13,7 +16,11 @@ export default function PlatformInvoiceTable({ invoices, loading, onMarkPaid, sh
     ...(showBusiness ? [{ label: 'Bisnis' }] : []),
     { label: 'Periode' }, { label: 'Jatuh tempo' }, { label: 'Status' }, { label: 'Dibayar' }, { label: 'Jumlah', align: 'right' as const }, { label: 'Aksi', hidden: true },
   ]
+  const { auth } = useAuth()
+  const printer = usePlatformInvoicePrint((id) => getAdminPlatformInvoiceDocument(auth?.token ?? '', id))
   return (
+    <>
+    <ErrorMessage message={printer.error} className="mb-3" />
     <DataTable loading={loading} rowCount={invoices.length} empty="Tidak ada tagihan PayLanggan." columns={columns} minWidth={showBusiness ? 920 : 760}>
       {invoices.map((invoice) => {
         const stamp = platformInvoiceStamp(invoice)
@@ -34,13 +41,17 @@ export default function PlatformInvoiceTable({ invoices, loading, onMarkPaid, sh
             <td className={`${cell} text-body`}>{formatDate(invoice.paid_at, true)}</td>
             <td className={`${cell} tabular text-right font-semibold text-ink`}>{formatCurrency(invoice.amount)}</td>
             <td className={`${cell} text-right`}>
-              {invoice.status === 'pending' && (
-                <TextButton onClick={() => onMarkPaid(invoice)} className="whitespace-nowrap">Tandai lunas</TextButton>
-              )}
+              <div className="flex justify-end gap-4 whitespace-nowrap">
+                <TextButton disabled={printer.printingId !== null} onClick={() => { void printer.print(invoice.id) }} aria-label={`Cetak invoice ${platformInvoiceNumber(invoice)}`}>{printer.printingId === invoice.id ? 'Menyiapkan...' : 'Cetak'}</TextButton>
+                {invoice.status === 'pending' && (
+                  <TextButton onClick={() => onMarkPaid(invoice)}>Tandai lunas</TextButton>
+                )}
+              </div>
             </td>
           </tr>
         )
       })}
     </DataTable>
+    </>
   )
 }

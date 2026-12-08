@@ -12,7 +12,17 @@ function date(value: string | null) {
   return formatDate(value)
 }
 
-export function invoicePrintHTML(invoice: InvoiceDetail, business: BusinessDTO): string {
+/** Who issues the invoice: a business, or PayLanggan for platform invoices. */
+export type InvoiceIssuer = Pick<BusinessDTO, 'name' | 'meta'> & Partial<BusinessDTO>
+
+export interface InvoicePrintOptions {
+  /** Address and NPWP of the billed party, under its name. */
+  billTo?: { address?: string; tax_id?: string }
+  /** Leaves out "... melalui PayLanggan" when PayLanggan itself bills. */
+  platformIssued?: boolean
+}
+
+export function invoicePrintHTML(invoice: InvoiceDetail, business: InvoiceIssuer, options: InvoicePrintOptions = {}): string {
   const settings = readAppearance(business.meta)
   const color = /^#[\da-f]{6}$/i.test(settings.accent_color) ? settings.accent_color : '#3654ff'
   const logo = settings.logo_url
@@ -25,6 +35,9 @@ export function invoicePrintHTML(invoice: InvoiceDetail, business: BusinessDTO):
   const showInstructions = instructions !== '' && (invoice.status === 'pending' || invoice.status === 'failed')
   const signer = settings.signer_name.trim()
   const signerTitle = settings.signer_title.trim()
+  const billToAddress = options.billTo?.address?.trim() ?? ''
+  const billToTaxId = options.billTo?.tax_id?.trim() ?? ''
+  const billTo = `${billToAddress ? `<p class="address muted">${escapeHTML(billToAddress)}</p>` : ''}${billToTaxId ? `<p class="muted">NPWP ${escapeHTML(billToTaxId)}</p>` : ''}`
   const closing = showInstructions || signer
     ? `<section class="closing">${showInstructions ? `<div class="instructions"><p class="label">Instruksi pembayaran</p><p class="note">${escapeHTML(instructions)}</p></div>` : '<div></div>'}${signer ? `<div class="signature"><p class="muted">Hormat kami,</p><div class="sign-space"></div><p class="signer">${escapeHTML(signer)}</p>${signerTitle ? `<p class="muted">${escapeHTML(signerTitle)}</p>` : ''}</div>` : ''}</section>`
     : ''
@@ -80,14 +93,14 @@ export function invoicePrintHTML(invoice: InvoiceDetail, business: BusinessDTO):
     @media print { body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
   </style></head><body class="layout-${settings.layout}">
     <header class="header"><div class="identity">${safeLogo ? `<img class="logo" src="${escapeHTML(logo)}" alt="Logo bisnis">` : ''}<h2>${escapeHTML(business.name)}</h2><p class="address muted">${escapeHTML(settings.address)}</p>${taxId ? `<p class="muted">NPWP ${escapeHTML(taxId)}</p>` : ''}</div><div class="number"><h1>Invoice</h1><p><strong>${escapeHTML(invoice.invoice_number)}</strong></p><span class="status">${escapeHTML(status)}</span></div></header>
-    <section class="details"><div><p class="muted">Ditagihkan kepada</p><h2>${escapeHTML(invoice.customer_name)}</h2><p>${escapeHTML(invoice.customer_email)}</p></div><div class="dates"><p>Terbit: ${escapeHTML(date(invoice.created_at))}</p><p>Jatuh tempo: ${escapeHTML(date(invoice.due_date))}</p>${invoice.paid_at ? `<p>Dibayar: ${escapeHTML(date(invoice.paid_at))}</p>` : ''}${invoice.payment ? `<p>Metode: ${escapeHTML(invoice.payment.provider)}</p>` : ''}</div></section>
+    <section class="details"><div><p class="muted">Ditagihkan kepada</p><h2>${escapeHTML(invoice.customer_name)}</h2><p>${escapeHTML(invoice.customer_email)}</p>${billTo}</div><div class="dates"><p>Terbit: ${escapeHTML(date(invoice.created_at))}</p><p>Jatuh tempo: ${escapeHTML(date(invoice.due_date))}</p>${invoice.paid_at ? `<p>Dibayar: ${escapeHTML(date(invoice.paid_at))}</p>` : ''}${invoice.payment ? `<p>Metode: ${escapeHTML(invoice.payment.provider)}</p>` : ''}</div></section>
     <table><thead><tr><th>Rincian</th><th class="quantity">Jumlah</th><th class="amount">Harga satuan</th><th class="amount">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="total">Total ${money(invoice.amount)}</p>${closing}<footer class="footer"><p class="note">${escapeHTML(settings.footer_note)}</p><p class="muted">Invoice ${escapeHTML(business.name)} melalui PayLanggan.</p></footer>
+    <p class="total">Total ${money(invoice.amount)}</p>${closing}<footer class="footer"><p class="note">${escapeHTML(settings.footer_note)}</p>${options.platformIssued ? '' : `<p class="muted">Invoice ${escapeHTML(business.name)} melalui PayLanggan.</p>`}</footer>
   </body></html>`
 }
 
 // Print a standalone document so the dashboard and modal never enter the print tree.
-export async function printInvoiceDocument(invoice: InvoiceDetail, business: BusinessDTO): Promise<void> {
+export async function printInvoiceDocument(invoice: InvoiceDetail, business: InvoiceIssuer, options: InvoicePrintOptions = {}): Promise<void> {
   const frame = document.createElement('iframe')
   frame.title = 'Dokumen cetak invoice'
   frame.setAttribute('aria-hidden', 'true')
@@ -96,7 +109,7 @@ export async function printInvoiceDocument(invoice: InvoiceDetail, business: Bus
     const timer = window.setTimeout(() => reject(new Error('Dokumen cetak belum dapat dimuat.')), 15000)
     frame.onload = () => { window.clearTimeout(timer); resolve() }
   })
-  frame.srcdoc = invoicePrintHTML(invoice, business)
+  frame.srcdoc = invoicePrintHTML(invoice, business, options)
   document.body.appendChild(frame)
   try {
     await loaded

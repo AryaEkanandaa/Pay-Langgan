@@ -91,4 +91,15 @@ describe('invoicePrintHTML', () => {
   it('does not uppercase labels', () => {
     expect(invoicePrintHTML(invoice(), business())).not.toContain('uppercase')
   })
+
+  it('names the business as the issuer unless PayLanggan bills', () => {
+    expect(invoicePrintHTML(invoice(), business())).toContain('Invoice Nusa Cloud melalui PayLanggan.')
+    expect(invoicePrintHTML(invoice(), business(), { platformIssued: true })).not.toContain('melalui PayLanggan')
+  })
+
+  it('escapes the billed address and NPWP', () => {
+    const html = invoicePrintHTML(invoice(), business(), { billTo: { address: '<b>Jl. A</b>', tax_id: '01.2' } })
+    expect(html).toContain('&lt;b&gt;Jl. A&lt;/b&gt;')
+    expect(html).toContain('NPWP 01.2')
+  })
 })
