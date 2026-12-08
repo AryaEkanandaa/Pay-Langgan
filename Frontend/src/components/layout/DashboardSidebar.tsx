@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ChevronDown, LogOut, Moon, Sun, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronsUpDown, LogOut, Moon, Settings, Sun, X } from 'lucide-react'
 import logo from '../../assets/logo_paylanggan.png'
 import { dashboardNavSections, type DashboardNavItem } from '../../data/dashboardNav'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
-import { activeNavPath, initials, navItemContains, navPaths, sectionsForRole } from '../../lib/navigation'
+import { activeNavPath, initials, navBadgeCount, navItemContains, navPaths, sectionsForRole, type NavBadgeKey, type NavCounts } from '../../lib/navigation'
 import NavBadge from '../ui/NavBadge'
 import LogoutDialog from './LogoutDialog'
 
@@ -22,7 +22,8 @@ const roleLabels: Record<string, string> = {
 interface DashboardSidebarProps {
   pathname: string
   collapsed: boolean
-  webhookCount: number
+  /** Numbers beside Persetujuan, Aktivitas and Webhook logs. */
+  counts: NavCounts
   /** Mobile drawer only: the close button. */
   onClose?: () => void
 }
@@ -42,13 +43,36 @@ interface Flyout {
   trigger: HTMLElement
 }
 
+/** The account menu, opened from the user card at the bottom of the sidebar. */
+interface AccountMenu {
+  left: number
+  bottom: number
+  width: number
+  trigger: HTMLElement
+}
+
 const rowBase =
   'relative flex h-10 w-full items-center rounded-[8px] text-[14px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand'
 const rowIdle = 'text-body hover:bg-canvas hover:text-ink'
 const rowActive = 'bg-brand/10 text-brand dark:bg-brand/30 dark:text-indigo-100'
 
+/**
+ * Where floating menus and tooltips start: a gap past the sidebar's right
+ * edge, not the icon's, so they never cover the narrow sidebar.
+ */
+function edgeOf(element: HTMLElement) {
+  return (element.closest('aside') ?? element).getBoundingClientRect().right + 10
+}
+
+/** What a number means, for screen readers. */
+function badgeText(count: number, key?: NavBadgeKey) {
+  if (count < 1) return ''
+  if (key === 'approvals') return `, ${count} menunggu`
+  return key ? `, ${count} baru` : `, ${count} notifikasi`
+}
+
 /** The dashboard menu: wide (240px) with labels, or narrow (88px) with tooltips. */
-export default function DashboardSidebar({ pathname, collapsed, webhookCount, onClose }: DashboardSidebarProps) {
+export default function DashboardSidebar({ pathname, collapsed, counts, onClose }: DashboardSidebarProps) {
   const { auth } = useAuth()
   const [logoutOpen, setLogoutOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
@@ -82,6 +106,54 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
       document.removeEventListener('mousedown', onDown)
     }
   }, [flyout])
+  const [account, setAccount] = useState<AccountMenu | null>(null)
+  const accountRef = useRef<HTMLDivElement>(null)
+  useEffect(() => setAccount(null), [pathname, collapsed])
+  useEffect(() => {
+    if (!account) return
+    const items = () => Array.from(accountRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])
+    items()[0]?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        account.trigger.focus()
+        setAccount(null)
+        return
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      const list = items()
+      if (list.length === 0) return
+      event.preventDefault()
+      const current = list.indexOf(document.activeElement as HTMLElement)
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      list[(current + step + list.length) % list.length].focus()
+    }
+    const onDown = (event: globalThis.MouseEvent) => {
+      const target = event.target as Node
+      if (!accountRef.current?.contains(target) && !account.trigger.contains(target)) setAccount(null)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onDown)
+    }
+  }, [account])
+
+  function toggleAccount(trigger: HTMLElement) {
+    if (account) {
+      setAccount(null)
+      return
+    }
+    setTooltip(null)
+    const box = trigger.getBoundingClientRect()
+    // Wide sidebar: above the card, as wide as it. Narrow: beside the avatar.
+    setAccount(
+      collapsed
+        ? { left: edgeOf(trigger), bottom: window.innerHeight - box.bottom, width: 248, trigger }
+        : { left: box.left, bottom: window.innerHeight - box.top + 8, width: Math.max(box.width, 220), trigger },
+    )
+  }
+
   const [tipDismissed, setTipDismissed] = useState(() => localStorage.getItem(TIP_KEY) === '1')
   const isDark = theme === 'dark'
   const showTip = role === 'admin' && !collapsed && !tipDismissed && active !== '/dashboard/integrasi'
@@ -99,7 +171,7 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
 
   function showTooltip(element: HTMLElement, label: string) {
     const box = element.getBoundingClientRect()
-    setTooltip({ label, top: box.top + box.height / 2, left: box.right + 12 })
+    setTooltip({ label, top: box.top + box.height / 2, left: edgeOf(element) })
   }
 
   function dismissTip() {
@@ -140,6 +212,7 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
                   const holdsActive = navItemContains(item, active)
                   const open = openGroups[item.to] ?? holdsActive
                   const submenuId = `submenu-${item.to.replace(/\W+/g, '-')}`
+                  const total = navBadgeCount(item, counts)
                   if (collapsed) {
                     const flyoutOpen = flyout?.item.to === item.to
                     return (
@@ -149,18 +222,23 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
                           data-flyout-trigger
                           aria-expanded={flyoutOpen}
                           aria-controls={flyoutOpen ? submenuId : undefined}
-                          aria-label={item.label}
+                          aria-label={`${item.label}${badgeText(total)}`}
                           onClick={(event) => {
                             setTooltip(null)
                             const box = event.currentTarget.getBoundingClientRect()
                             // Keep the whole sub-menu on screen when the icon sits low.
                             const top = Math.max(8, Math.min(box.top - 6, window.innerHeight - 56 - item.children!.length * 38))
-                            setFlyout(flyoutOpen ? null : { item, top, left: box.right + 12, trigger: event.currentTarget })
+                            setFlyout(flyoutOpen ? null : { item, top, left: edgeOf(event.currentTarget), trigger: event.currentTarget })
                           }}
                           className={`${rowBase} ${rowPadding} ${holdsActive || flyoutOpen ? rowActive : rowIdle}`}
                           {...(flyoutOpen ? {} : tip(item.label))}
                         >
                           <Icon size={18} strokeWidth={holdsActive ? 2.25 : 2} className="shrink-0" aria-hidden="true" />
+                          {total > 0 && (
+                            <span className="absolute right-1 top-0.5 origin-top-right scale-75">
+                              <NavBadge count={total} />
+                            </span>
+                          )}
                         </button>
                       </li>
                     )
@@ -172,24 +250,40 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
                         aria-expanded={open}
                         aria-controls={submenuId}
                         onClick={() => setOpenGroups((groups) => ({ ...groups, [item.to]: !open }))}
-                        className={`${rowBase} ${rowPadding} ${holdsActive ? 'text-ink hover:bg-canvas' : rowIdle}`}
+                        aria-label={open ? undefined : `${item.label}${badgeText(total)}`}
+                        className={`${rowBase} ${rowPadding} ${holdsActive ? 'bg-canvas text-ink' : rowIdle}`}
                       >
                         <Icon size={18} strokeWidth={holdsActive ? 2.25 : 2} className="shrink-0" aria-hidden="true" />
                         {label(item.label)}
-                        <ChevronDown size={16} aria-hidden="true" className={`ml-auto shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+                        {/* Closed, the dropdown carries its links' numbers; open, each link shows its own. */}
+                        <span className="ml-auto flex shrink-0 items-center gap-2">
+                          {!open && <NavBadge count={total} />}
+                          <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+                        </span>
                       </button>
                       {open && (
-                        <ul id={submenuId} className="ml-[21px] mt-1 space-y-0.5 border-l border-border pl-2">
+                        <ul id={submenuId} className="mt-1 space-y-0.5">
                           {item.children.map((child) => {
                             const childActive = child.to === active
+                            const childCount = navBadgeCount(child, counts)
                             return (
                               <li key={child.to}>
+                                {/* The dot sits under the parent's icon, so the labels line up. */}
                                 <Link
                                   to={child.to}
                                   aria-current={childActive ? 'page' : undefined}
-                                  className={`${rowBase} h-9 px-3 text-[13px] ${childActive ? rowActive : rowIdle}`}
+                                  aria-label={childCount > 0 ? `${child.label}${badgeText(childCount, child.badge)}` : undefined}
+                                  className={`${rowBase} h-9 gap-2 px-3 text-[13px] ${childActive ? rowActive : rowIdle}`}
                                 >
+                                  <span className="flex w-[18px] shrink-0 justify-center" aria-hidden="true">
+                                    {childActive && <span className="size-1.5 rounded-full bg-current" />}
+                                  </span>
                                   <span className="truncate">{child.label}</span>
+                                  {childCount > 0 && (
+                                    <span className="ml-auto">
+                                      <NavBadge count={childCount} />
+                                    </span>
+                                  )}
                                 </Link>
                               </li>
                             )
@@ -200,21 +294,21 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
                   )
                 }
                 const isActive = item.to === active
-                const isWebhook = item.to === '/dashboard/webhook-logs'
+                const count = navBadgeCount(item, counts)
                 return (
                   <li key={item.to}>
                     <Link
                       to={item.to}
                       aria-current={isActive ? 'page' : undefined}
-                      aria-label={isWebhook ? `${item.label}, ${webhookCount} baru` : collapsed ? item.label : undefined}
+                      aria-label={count > 0 ? `${item.label}${badgeText(count, item.badge)}` : collapsed ? item.label : undefined}
                       className={`${rowBase} ${rowPadding} ${isActive ? rowActive : rowIdle}`}
                       {...tip(item.label)}
                     >
                       <Icon size={18} strokeWidth={isActive ? 2.25 : 2} className="shrink-0" aria-hidden="true" />
                       {label(item.label)}
-                      {isWebhook && webhookCount > 0 && (
+                      {count > 0 && (
                         <span className={collapsed ? 'absolute right-1 top-0.5 origin-top-right scale-75' : 'ml-auto'}>
-                          <NavBadge count={webhookCount} />
+                          <NavBadge count={count} />
                         </span>
                       )}
                     </Link>
@@ -242,74 +336,123 @@ export default function DashboardSidebar({ pathname, collapsed, webhookCount, on
         </div>
       )}
 
-      <div className="mt-3 space-y-1 border-t border-border pt-3">
+      <div className="mt-3 border-t border-border pt-3">
         <button
           type="button"
-          onClick={toggleTheme}
-          aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-          className={`${rowBase} ${rowPadding} ${rowIdle}`}
-          {...tip(isDark ? 'Mode terang' : 'Mode gelap')}
+          onClick={(event) => toggleAccount(event.currentTarget)}
+          aria-haspopup="menu"
+          aria-expanded={!!account}
+          aria-controls={account ? 'menu-akun' : undefined}
+          aria-label={`Akun ${auth?.user.name ?? ''}`}
+          className={`flex w-full items-center rounded-[8px] text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand ${
+            collapsed ? 'justify-center py-1' : 'gap-2.5 px-2 py-2'
+          } ${account ? 'bg-canvas' : 'hover:bg-canvas'}`}
+          {...(account ? {} : tip(auth?.user.name ?? 'Akun'))}
         >
-          {isDark ? <Sun size={18} className="shrink-0" aria-hidden="true" /> : <Moon size={18} className="shrink-0" aria-hidden="true" />}
+          <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-bold text-white" aria-hidden="true">
+            {initials(auth?.user.name)}
+            <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-[var(--color-paper)] bg-[#16a34a] dark:border-[#161c2b]" />
+          </span>
           {!collapsed && (
             <>
-              <span className="truncate">Mode gelap</span>
-              <span aria-hidden="true" className={`ml-auto flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${isDark ? 'bg-brand' : 'bg-ink/15'}`}>
-                <span className={`size-4 rounded-full bg-white shadow-sm transition-transform ${isDark ? 'translate-x-4' : ''}`} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-ink">{auth?.user.name}</span>
+                <span className="block truncate text-[12px] text-muted">{auth?.user.email}</span>
               </span>
+              <ChevronsUpDown size={16} className="shrink-0 text-muted" aria-hidden="true" />
             </>
           )}
         </button>
-
-        <div className={`flex items-center rounded-[8px] ${collapsed ? 'flex-col gap-1' : 'gap-2 px-1.5 py-1.5'}`}>
-          <span
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-bold text-white"
-            title={collapsed ? auth?.user.name : undefined}
-            aria-hidden={!collapsed}
-          >
-            {initials(auth?.user.name)}
-          </span>
-          {!collapsed && (
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-ink">{auth?.user.name}</span>
-              <span className="block truncate text-[12px] text-muted">{roleLabels[role ?? ''] ?? role} · {auth?.user.email}</span>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setLogoutOpen(true)}
-            aria-haspopup="dialog"
-            aria-label="Keluar"
-            className="flex size-9 shrink-0 items-center justify-center rounded-[8px] text-body transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
-            {...tip('Keluar')}
-            title={collapsed ? undefined : 'Keluar'}
-          >
-            <LogOut size={17} aria-hidden="true" />
-          </button>
-        </div>
       </div>
+
+      {account &&
+        createPortal(
+          <div
+            ref={accountRef}
+            id="menu-akun"
+            role="menu"
+            aria-label="Menu akun"
+            className="doc-surface doc-line fixed z-[60] rounded-[12px] border p-1.5 shadow-lg"
+            style={{ left: account.left, bottom: account.bottom, width: account.width }}
+          >
+            <div className="flex items-center gap-2.5 px-2.5 pb-2.5 pt-1.5">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-bold text-white" aria-hidden="true">
+                {initials(auth?.user.name)}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold text-ink">{auth?.user.name}</span>
+                <span className="block truncate text-[12px] text-muted">{roleLabels[role ?? ''] ?? role} · {auth?.user.email}</span>
+              </span>
+            </div>
+            <div className="-mx-1.5 mb-1 h-px bg-border" aria-hidden="true" />
+            {role === 'admin' && (
+              <Link to="/dashboard/pengaturan" role="menuitem" className={`${rowBase} h-9 gap-2.5 px-2.5 text-[13px] ${rowIdle}`}>
+                <Settings size={16} className="shrink-0" aria-hidden="true" />
+                Pengaturan bisnis
+              </Link>
+            )}
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={isDark}
+              onClick={toggleTheme}
+              className={`${rowBase} h-9 gap-2.5 px-2.5 text-[13px] ${rowIdle}`}
+            >
+              {isDark ? <Moon size={16} className="shrink-0" aria-hidden="true" /> : <Sun size={16} className="shrink-0" aria-hidden="true" />}
+              Mode gelap
+              <span aria-hidden="true" className={`ml-auto flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${isDark ? 'bg-brand' : 'bg-ink/15'}`}>
+                <span className={`size-4 rounded-full bg-white shadow-sm transition-transform ${isDark ? 'translate-x-4' : ''}`} />
+              </span>
+            </button>
+            <div className="-mx-1.5 my-1 h-px bg-border" aria-hidden="true" />
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setAccount(null)
+                setLogoutOpen(true)
+              }}
+              className={`${rowBase} h-9 gap-2.5 px-2.5 text-[13px] ${rowIdle}`}
+            >
+              <LogOut size={16} className="shrink-0" aria-hidden="true" />
+              Keluar
+            </button>
+          </div>,
+          document.body,
+        )}
 
       {flyout &&
         createPortal(
           <div
             ref={flyoutRef}
             id={`submenu-${flyout.item.to.replace(/\W+/g, '-')}`}
-            className="doc-surface doc-line fixed z-[60] min-w-[180px] rounded-[12px] border p-1.5 shadow-lg"
+            className="doc-surface doc-line fixed z-[60] min-w-[200px] rounded-[12px] border p-1.5 shadow-lg"
             style={{ top: flyout.top, left: flyout.left }}
           >
             <p className="px-3 pb-1 pt-1.5 text-[12px] font-medium text-muted">{flyout.item.label}</p>
             <ul className="space-y-0.5">
               {flyout.item.children?.map((child) => {
                 const childActive = child.to === active
+                const childCount = navBadgeCount(child, counts)
                 return (
                   <li key={child.to}>
                     <Link
                       to={child.to}
                       aria-current={childActive ? 'page' : undefined}
+                      aria-label={childCount > 0 ? `${child.label}${badgeText(childCount, child.badge)}` : undefined}
                       onClick={() => setFlyout(null)}
-                      className={`${rowBase} h-9 px-3 text-[13px] ${childActive ? rowActive : rowIdle}`}
+                      className={`group ${rowBase} h-9 gap-3 px-3 text-[13px] ${childActive ? rowActive : rowIdle}`}
                     >
-                      {child.label}
+                      <span className="truncate">{child.label}</span>
+                      <span className="ml-auto flex shrink-0 items-center gap-2">
+                        {childCount > 0 && <NavBadge count={childCount} />}
+                        <ArrowRight
+                          size={15}
+                          aria-hidden="true"
+                          className={`shrink-0 transition-transform motion-reduce:transition-none group-hover:translate-x-0.5 ${childActive ? '' : 'text-muted group-hover:text-ink'}`}
+                        />
+                      </span>
                     </Link>
                   </li>
                 )

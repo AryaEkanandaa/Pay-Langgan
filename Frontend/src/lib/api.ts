@@ -31,6 +31,25 @@ export async function markWebhookLogsSeen(token: string, through: string, signal
   return data
 }
 
+/** Numbers in the sidebar. A count the role cannot open is 0. */
+export interface NotificationCountsDTO {
+  /** Price approvals waiting for an admin. */
+  approvals: number
+  /** Activity by other members since the user last opened Aktivitas. */
+  activity: number
+  /** Webhook logs since the user last opened Webhook logs. */
+  webhooks: number
+  checked_at: string
+}
+export async function getNotificationCounts(token: string, signal?: AbortSignal) {
+  const { data } = await request<NotificationCountsDTO>('/api/v1/notifications/counts', { token, signal })
+  return data
+}
+export async function markActivitySeen(token: string, through: string, signal?: AbortSignal) {
+  const { data } = await request<NotificationCountsDTO>('/api/v1/audit-logs/seen', { token, signal, method: 'POST', body: { seen_through: through } })
+  return data
+}
+
 export class ApiError extends Error {
   /** HTTP status, or 0 when the server could not be reached. */
   readonly status: number

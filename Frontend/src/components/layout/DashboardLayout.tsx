@@ -3,7 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Menu } from 'lucide-react'
 import Logo from '../ui/Logo'
 import { useAuth } from '../../context/AuthContext'
-import { useNewWebhookCount, WebhookNotificationsContext } from '../../hooks/useNewWebhookCount'
+import { NavNotificationsContext, useNavNotifications } from '../../hooks/useNavNotifications'
 import DashboardSidebar from './DashboardSidebar'
 import { NoticeMessage } from '../ui/ErrorMessage'
 import PlatformAccessBanner from './PlatformAccessBanner'
@@ -13,7 +13,10 @@ const COLLAPSED_KEY = 'paylanggan_sidebar_collapsed'
 export default function DashboardLayout() {
   const { auth } = useAuth()
   const location = useLocation()
-  const webhooks = useNewWebhookCount(auth?.token, auth?.user.role === 'admin')
+  const role = auth?.user.role
+  const notifications = useNavNotifications(auth?.token, role === 'admin' || role === 'finance')
+  const { approvals, activity, webhooks } = notifications.counts
+  const notificationTotal = approvals + activity + webhooks
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1')
   const [drawerOpen, setDrawerOpen] = useState(false)
 
@@ -41,7 +44,7 @@ export default function DashboardLayout() {
   }, [drawerOpen])
 
   return (
-    <WebhookNotificationsContext.Provider value={webhooks}>
+    <NavNotificationsContext.Provider value={notifications}>
     <div className="flex min-h-screen">
       <a
         href="#konten-utama"
@@ -55,7 +58,7 @@ export default function DashboardLayout() {
           collapsed ? 'w-[88px]' : 'w-60'
         }`}
       >
-        <DashboardSidebar pathname={location.pathname} collapsed={collapsed} webhookCount={webhooks.count} />
+        <DashboardSidebar pathname={location.pathname} collapsed={collapsed} counts={notifications.counts} />
         {/* Sits on the sidebar's right edge, level with the logo. */}
         <button
           type="button"
@@ -76,7 +79,7 @@ export default function DashboardLayout() {
             <DashboardSidebar
               pathname={location.pathname}
               collapsed={false}
-              webhookCount={webhooks.count}
+              counts={notifications.counts}
               onClose={() => setDrawerOpen(false)}
             />
           </aside>
@@ -93,7 +96,7 @@ export default function DashboardLayout() {
             className="relative flex size-10 items-center justify-center rounded-[8px] text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand"
           >
             <Menu size={20} />
-            {webhooks.count > 0 && <span className="absolute right-2 top-2 size-2 rounded-full bg-[#e11d48]" aria-hidden="true" />}
+            {notificationTotal > 0 && <span className="absolute right-2 top-2 size-2 rounded-full bg-[#e11d48]" aria-hidden="true" />}
           </button>
           <Logo />
         </header>
@@ -108,6 +111,6 @@ export default function DashboardLayout() {
         </main>
       </div>
     </div>
-    </WebhookNotificationsContext.Provider>
+    </NavNotificationsContext.Provider>
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { BadgeCheck } from 'lucide-react'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
@@ -10,6 +10,7 @@ import Tabs from '../../components/ui/Tabs'
 import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import { useConfirmAction } from '../../hooks/useConfirmAction'
+import { NavNotificationsContext } from '../../hooks/useNavNotifications'
 import {
   ApiError,
   approvePricingApproval,
@@ -70,6 +71,7 @@ function ChangeTable({ approval }: { approval: PricingApproval }) {
  */
 export default function PersetujuanHargaPage() {
   const { auth } = useAuth()
+  const refreshNotifications = useContext(NavNotificationsContext)?.refresh
   const token = auth?.token
   const isAdmin = auth?.user.role === 'admin'
 
@@ -111,6 +113,7 @@ export default function PersetujuanHargaPage() {
       if (approve) await approvePricingApproval(token, approval.id)
       else await rejectPricingApproval(token, approval.id)
       setSuccess(`${pricingApprovalTitle(approval)} ${approve ? 'disetujui' : 'ditolak'}.`)
+      void refreshNotifications?.()
       await load()
     }, 'Gagal memproses pengajuan.')
   }

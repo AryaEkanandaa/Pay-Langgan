@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { BadgeCheck, CreditCard, FileCheck2, History, LayoutGrid, Repeat, Ticket, UserCog, Users, type LucideIcon } from 'lucide-react'
 import DashboardPageHeader from '../../components/dashboard/DashboardPageHeader'
 import ActivityFeed from '../../components/activity/ActivityFeed'
@@ -8,7 +8,8 @@ import Select from '../../components/ui/Select'
 import SubmitButton from '../../components/ui/SubmitButton'
 import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
-import { ApiError, listAuditLogs, listBusinessUsers, type AuditLogEntry, type UserDTO } from '../../lib/api'
+import { NavNotificationsContext } from '../../hooks/useNavNotifications'
+import { ApiError, getNotificationCounts, listAuditLogs, listBusinessUsers, type AuditLogEntry, type UserDTO } from '../../lib/api'
 import { activityActor, activityDescription, activityGroupOf, activityGroups, roleNames } from '../../lib/activityLabels'
 
 const PAGE_SIZE = 20
@@ -39,6 +40,8 @@ export default function AktivitasPage() {
   const [members, setMembers] = useState<UserDTO[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [loadedThrough, setLoadedThrough] = useState<string | null>(null)
+  const markSeen = useContext(NavNotificationsContext)?.markActivitySeen
   // Ticks so the feed's relative times ("5 menit lalu") stay current.
   const [, setNow] = useState(() => new Date())
   const latestRequest = useRef(0)
@@ -61,8 +64,11 @@ export default function AktivitasPage() {
     setError(null)
     try {
       const actions = activityGroups.find(item => item.value === group)?.actions.join(',')
+      // Server time before the list request: entries arriving later stay new.
+      const counts = await getNotificationCounts(token).catch(() => null)
       const result = await listAuditLogs(token, { page, limit: PAGE_SIZE, user_id: member || undefined, action: actions })
       if (requestID !== latestRequest.current) return
+      setLoadedThrough(counts?.checked_at ?? null)
       setItems(result.items)
       setTotal(result.total)
       setNow(new Date())
@@ -77,6 +83,14 @@ export default function AktivitasPage() {
   }, [token, page, member, group])
 
   useEffect(() => { void load() }, [load])
+
+  // Once the list is on screen, clear the sidebar's Aktivitas number.
+  useEffect(() => {
+    if (isLoading || error || !loadedThrough || !markSeen) return
+    const controller = new AbortController()
+    void markSeen(loadedThrough, controller.signal).catch(() => { /* Retried on the next visit; keep the last known number. */ })
+    return () => controller.abort()
+  }, [isLoading, error, loadedThrough, markSeen])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const filtered = Boolean(member || group)

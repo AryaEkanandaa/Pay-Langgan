@@ -15,6 +15,7 @@ import (
 	"pay-langgan/internal/handlers/customer"
 	"pay-langgan/internal/handlers/emailevents"
 	"pay-langgan/internal/handlers/identity"
+	notificationshttp "pay-langgan/internal/handlers/notifications"
 	paymenthttp "pay-langgan/internal/handlers/payment"
 	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
@@ -53,6 +54,7 @@ type AllHandlers struct {
 	PlatformBilling *platformhttp.Handler
 	Dashboard       *revenue.DashboardHandler
 	Audit           *audithttp.Handler
+	Notifications   *notificationshttp.Handler
 	PlatformAdmin   *adminhttp.Handler
 	// PlatformStatus reads a business's PayLanggan subscription status; with
 	// it, an inactive business gets a read-only dashboard.
@@ -178,6 +180,10 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	platform.POST("/subscription/reconsent", h.PlatformBilling.Reconsent)
 	if h.Audit != nil {
 		protected.GET("/audit-logs", h.Audit.List, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleFinance))
+	}
+	if h.Notifications != nil {
+		protected.GET("/notifications/counts", h.Notifications.Counts, middlewares.RequireTenantUser)
+		protected.POST("/audit-logs/seen", h.Notifications.MarkActivitySeen, middlewares.RequireTenantUser, middlewares.RequireRoles(models.RoleAdmin, models.RoleFinance))
 	}
 	protected.GET("/dashboard/summary", h.Dashboard.Summary,
 		middlewares.RequireTenantUser,

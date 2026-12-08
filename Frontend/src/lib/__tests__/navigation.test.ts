@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { activeNavPath, checkoutTokenFromUrl, initials, navItemContains, navPaths, returnPathAfterLogin, sectionsForRole, type NavLinkItem, type NavSection } from '../navigation'
+import { dashboardNavSections } from '../../data/dashboardNav'
+import { activeNavPath, checkoutTokenFromUrl, initials, navBadgeCount, navItemContains, navPaths, returnPathAfterLogin, sectionsForRole, type NavLinkItem, type NavSection } from '../navigation'
 
 const sections: NavSection<NavLinkItem>[] = [
   { label: null, items: [{ to: '/dashboard', allowedRoles: ['admin', 'sales'] }] },
@@ -95,5 +96,52 @@ describe('returnPathAfterLogin', () => {
     expect(returnPathAfterLogin({ pathname: '/dashboard//evil.example' })).toBe('/dashboard')
     expect(returnPathAfterLogin({ pathname: '/login' })).toBe('/dashboard')
     expect(returnPathAfterLogin({ pathname: 'https://evil.example/dashboard' })).toBe('/dashboard')
+  })
+})
+
+describe('navBadgeCount', () => {
+  const counts = { approvals: 2, activity: 3, webhooks: 4 }
+
+  it('shows an item its own number and a dropdown the sum of its links', () => {
+    expect(navBadgeCount({ to: '/a', allowedRoles: [], badge: 'activity' }, counts)).toBe(3)
+    expect(navBadgeCount({ to: '/a', allowedRoles: [] }, counts)).toBe(0)
+    expect(navBadgeCount({
+      to: '/n',
+      allowedRoles: [],
+      children: [
+        { to: '/p', allowedRoles: [], badge: 'approvals' },
+        { to: '/w', allowedRoles: [], badge: 'webhooks' },
+        { to: '/x', allowedRoles: [] },
+      ],
+    }, counts)).toBe(6)
+  })
+})
+
+describe('dashboard menu', () => {
+  const labels = (role: string) =>
+    sectionsForRole(dashboardNavSections, role).flatMap((section) =>
+      section.items.map((item) => (item.children ? `${item.label}: ${item.children.map((child) => child.label).join(', ')}` : item.label)),
+    )
+
+  it('groups notifications and business settings for admins', () => {
+    const admin = labels('admin')
+    expect(admin).toContain('Notifikasi: Persetujuan, Aktivitas, Webhook logs')
+    expect(admin).toContain('Pengaturan bisnis: Umum, Payment gateway, Tampilan invoice, Integrasi website')
+    expect(admin).not.toContain('Persetujuan')
+    expect(admin).not.toContain('Aktivitas')
+  })
+
+  it('keeps single items for sales and finance', () => {
+    expect(labels('sales')).toContain('Persetujuan')
+    expect(labels('sales').some((label) => label.startsWith('Notifikasi'))).toBe(false)
+    const finance = labels('finance')
+    expect(finance).toContain('Aktivitas')
+    expect(finance.some((label) => label.startsWith('Notifikasi') || label.startsWith('Pengaturan'))).toBe(false)
+  })
+
+  it('lights the deepest settings page, not Umum', () => {
+    const paths = navPaths(sectionsForRole(dashboardNavSections, 'admin'))
+    expect(activeNavPath(paths, '/dashboard/pengaturan/invoice')).toBe('/dashboard/pengaturan/invoice')
+    expect(activeNavPath(paths, '/dashboard/pengaturan')).toBe('/dashboard/pengaturan')
   })
 })

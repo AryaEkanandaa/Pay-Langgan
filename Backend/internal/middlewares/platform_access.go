@@ -16,12 +16,13 @@ import (
 type PlatformStatusFunc func(ctx context.Context, businessID string) (string, error)
 
 // platformWriteAllowed lists the changes an inactive business may still make:
-// paying PayLanggan, signing out, and marking webhook logs as seen, plus the
-// invoice appearance preview, a POST that saves nothing. Reading (and
-// therefore exporting) is never blocked.
+// paying PayLanggan, signing out, and marking webhook logs and activity as
+// seen, plus the invoice appearance preview, a POST that saves nothing.
+// Reading (and therefore exporting) is never blocked.
 func platformWriteAllowed(path string) bool {
 	return strings.HasPrefix(path, "/api/v1/platform/") || path == "/api/v1/logout" ||
-		path == "/api/v1/settings/webhook-logs/seen" || path == "/api/v1/invoice-appearance/preview"
+		path == "/api/v1/settings/webhook-logs/seen" || path == "/api/v1/audit-logs/seen" ||
+		path == "/api/v1/invoice-appearance/preview"
 }
 
 // RequirePlatformWritable makes the dashboard read-only for a business whose

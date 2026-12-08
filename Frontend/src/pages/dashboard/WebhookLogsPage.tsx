@@ -12,7 +12,7 @@ import SubmitButton from '../../components/ui/SubmitButton'
 import TextButton from '../../components/ui/TextButton'
 import { useAuth } from '../../context/AuthContext'
 import { getNewWebhookCount, getWebhookLogs, type WebhookLogDTO, type WebhookLogPageDTO } from '../../lib/api'
-import { WebhookNotificationsContext } from '../../hooks/useNewWebhookCount'
+import { NavNotificationsContext } from '../../hooks/useNavNotifications'
 
 const columns = [{ label: 'Waktu diterima' }, { label: 'Gateway / event' }, { label: 'Referensi' }, { label: 'Status' }, { label: 'HTTP' }, { label: 'Aksi', hidden: true }]
 const statusConfig: Record<WebhookLogDTO['status'], { label: string; tone: StampTone }> = {
@@ -37,8 +37,8 @@ function WebhookStamp({ status }: { status: WebhookLogDTO['status'] }) {
 export default function WebhookLogsPage() {
   const { auth } = useAuth()
   const token = auth?.token
-  const notifications = useContext(WebhookNotificationsContext)
-  const markSeen = notifications?.markSeen
+  const notifications = useContext(NavNotificationsContext)
+  const markSeen = notifications?.markWebhooksSeen
   const [visitBaseline, setVisitBaseline] = useState<string | null>(null)
   const [loadedThrough, setLoadedThrough] = useState<string | null>(null)
   const [data, setData] = useState<WebhookLogPageDTO | null>(null)
@@ -118,7 +118,7 @@ export default function WebhookLogsPage() {
         </SubmitButton>
       </div>
       <p className="mb-4 text-[12px] text-muted">Status di sini menunjukkan penerimaan webhook, bukan status pembayaran.</p>
-      {(notifications?.count ?? 0) > 0 && !loading && <button type="button" className="webhook-new-notice mb-4 rounded-[8px] px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => { setPage(1); setReload(value => value + 1) }} aria-live="polite">{notifications?.count} log baru, muat ulang</button>}
+      {(notifications?.counts.webhooks ?? 0) > 0 && !loading && <button type="button" className="webhook-new-notice mb-4 rounded-[8px] px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => { setPage(1); setReload(value => value + 1) }} aria-live="polite">{notifications?.counts.webhooks} log baru, muat ulang</button>}
       <ErrorMessage message={error} className="mb-4" />
       {!error && (
         <DataTable

@@ -28,6 +28,7 @@ import (
 	customerhttp "pay-langgan/internal/handlers/customer"
 	emaileventshttp "pay-langgan/internal/handlers/emailevents"
 	identityhttp "pay-langgan/internal/handlers/identity"
+	notificationshttp "pay-langgan/internal/handlers/notifications"
 	paymenthttp "pay-langgan/internal/handlers/payment"
 	adminhttp "pay-langgan/internal/handlers/platformadmin"
 	platformhttp "pay-langgan/internal/handlers/platformbilling"
@@ -54,6 +55,7 @@ import (
 	couponsvc "pay-langgan/internal/services/coupon"
 	customersvc "pay-langgan/internal/services/customer"
 	identitysvc "pay-langgan/internal/services/identity"
+	notificationsvc "pay-langgan/internal/services/notifications"
 	paymentsvc "pay-langgan/internal/services/payment"
 	"pay-langgan/internal/services/platformaccess"
 	adminsvc "pay-langgan/internal/services/platformadmin"
@@ -228,8 +230,9 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB) (*echo.Echo, error
 		PlatformStatus: func(ctx context.Context, businessID string) (string, error) {
 			return platformaccess.Status(ctx, db, businessID)
 		},
-		Dashboard: dashboardHandler,
-		Audit:     &audithttp.Handler{Service: auditsvc.NewService(auditLogRepo)},
+		Dashboard:     dashboardHandler,
+		Audit:         &audithttp.Handler{Service: auditsvc.NewService(auditLogRepo)},
+		Notifications: &notificationshttp.Handler{Service: notificationsvc.NewService(db)},
 		PlatformAdmin: &adminhttp.Handler{
 			Service: adminsvc.NewService(db, xenditProvider), Customers: customerService, Subscription: subscriptionService,
 			Invoices: invoiceService, Audit: auditsvc.NewService(auditLogRepo), Dashboard: dashboardService,

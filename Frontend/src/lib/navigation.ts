@@ -1,8 +1,24 @@
+/** The sidebar's numbers, per kind. */
+export interface NavCounts {
+  approvals: number
+  activity: number
+  webhooks: number
+}
+
+export type NavBadgeKey = keyof NavCounts
+
 export interface NavLinkItem {
   to: string
   allowedRoles: string[]
+  badge?: NavBadgeKey
   /** Sub-menu links. An item with children opens a dropdown instead of navigating. */
   children?: NavLinkItem[]
+}
+
+/** The number beside a menu item: its own, or for a dropdown the sum of its links. */
+export function navBadgeCount(item: NavLinkItem, counts: NavCounts): number {
+  if (item.children) return item.children.reduce((sum, child) => sum + navBadgeCount(child, counts), 0)
+  return item.badge ? counts[item.badge] : 0
 }
 
 export interface NavSection<T extends NavLinkItem> {

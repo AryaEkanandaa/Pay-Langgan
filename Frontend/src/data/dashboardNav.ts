@@ -1,6 +1,7 @@
 import {
   Activity,
   BadgeCheck,
+  Bell,
   Building2,
   CreditCard,
   FileText,
@@ -9,36 +10,38 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Mail,
-  Palette,
-  Plug,
   Receipt,
   Repeat,
+  Settings,
   Tags,
   Ticket,
   UserCog,
   Users,
-  Wallet,
-  Webhook,
   type LucideIcon,
 } from 'lucide-react'
-import type { NavSection } from '../lib/navigation'
+import type { NavBadgeKey, NavSection } from '../lib/navigation'
 
 export interface DashboardNavChild {
   label: string
   to: string
   allowedRoles: string[]
+  /** The sidebar number shown beside the link. */
+  badge?: NavBadgeKey
 }
 
 export interface DashboardNavItem {
   label: string
+  /** For a dropdown, only a key: the button does not navigate. */
   to: string
   icon: LucideIcon
   allowedRoles: string[]
+  badge?: NavBadgeKey
   /** Sub-menu shown as a dropdown under the item. */
   children?: DashboardNavChild[]
 }
 
 const catalogRoles = ['admin', 'sales']
+const admin = ['admin']
 
 /**
  * The dashboard menu, grouped by the job a person is doing: daily billing work
@@ -96,18 +99,37 @@ export const dashboardNavSections: NavSection<DashboardNavItem>[] = [
         ],
       },
       { label: 'Kupon', to: '/dashboard/kupon', icon: Ticket, allowedRoles: ['admin', 'sales'] },
-      { label: 'Persetujuan', to: '/dashboard/persetujuan-harga', icon: BadgeCheck, allowedRoles: ['admin', 'sales'] },
+      // Admins decide requests from Notifikasi; sales follow their own here.
+      { label: 'Persetujuan', to: '/dashboard/persetujuan-harga', icon: BadgeCheck, allowedRoles: ['sales'] },
     ],
   },
   {
-    label: 'Pengaturan',
+    label: 'Sistem',
     items: [
-      { label: 'Bisnis', to: '/dashboard/pengaturan', icon: Building2, allowedRoles: ['admin'] },
-      { label: 'Payment gateway', to: '/dashboard/pengaturan/payment-gateway', icon: Wallet, allowedRoles: ['admin'] },
-      { label: 'Tampilan invoice', to: '/dashboard/pengaturan/invoice', icon: Palette, allowedRoles: ['admin'] },
-      { label: 'Integrasi website', to: '/dashboard/integrasi', icon: Plug, allowedRoles: ['admin'] },
-      { label: 'Aktivitas', to: '/dashboard/aktivitas', icon: History, allowedRoles: ['admin', 'finance'] },
-      { label: 'Webhook logs', to: '/dashboard/webhook-logs', icon: Webhook, allowedRoles: ['admin'] },
+      {
+        label: 'Notifikasi',
+        to: '/dashboard/notifikasi',
+        icon: Bell,
+        allowedRoles: admin,
+        children: [
+          { label: 'Persetujuan', to: '/dashboard/persetujuan-harga', allowedRoles: admin, badge: 'approvals' },
+          { label: 'Aktivitas', to: '/dashboard/aktivitas', allowedRoles: admin, badge: 'activity' },
+          { label: 'Webhook logs', to: '/dashboard/webhook-logs', allowedRoles: admin, badge: 'webhooks' },
+        ],
+      },
+      { label: 'Aktivitas', to: '/dashboard/aktivitas', icon: History, allowedRoles: ['finance'], badge: 'activity' },
+      {
+        label: 'Pengaturan bisnis',
+        to: '/dashboard/pengaturan',
+        icon: Settings,
+        allowedRoles: admin,
+        children: [
+          { label: 'Umum', to: '/dashboard/pengaturan', allowedRoles: admin },
+          { label: 'Payment gateway', to: '/dashboard/pengaturan/payment-gateway', allowedRoles: admin },
+          { label: 'Tampilan invoice', to: '/dashboard/pengaturan/invoice', allowedRoles: admin },
+          { label: 'Integrasi website', to: '/dashboard/integrasi', allowedRoles: admin },
+        ],
+      },
     ],
   },
 ]
