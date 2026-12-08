@@ -62,4 +62,33 @@ describe('invoicePrintHTML', () => {
     const html = invoicePrintHTML(invoice(), { id: 'biz-1', name: 'Nusa Cloud', status: 'active', meta: { invoice: ['x'] } })
     expect(html).toContain('color: #3654ff')
   })
+
+  it('defaults to the classic layout and rejects unknown layouts', () => {
+    expect(invoicePrintHTML(invoice(), business())).toContain('<body class="layout-klasik">')
+    expect(invoicePrintHTML(invoice(), business({ layout: 'modern' }))).toContain('<body class="layout-modern">')
+    expect(invoicePrintHTML(invoice(), business({ layout: 'ringkas' }))).toContain('<body class="layout-ringkas">')
+    expect(invoicePrintHTML(invoice(), business({ layout: '"><script>' }))).toContain('<body class="layout-klasik">')
+  })
+
+  it('shows the tax ID and signer, escaped', () => {
+    const html = invoicePrintHTML(invoice(), business({ tax_id: '01.234.567.8-901.000', signer_name: '<b>Sari</b>', signer_title: 'Direktur & Pendiri' }))
+    expect(html).toContain('NPWP 01.234.567.8-901.000')
+    expect(html).toContain('&lt;b&gt;Sari&lt;/b&gt;')
+    expect(html).toContain('Direktur &amp; Pendiri')
+    expect(invoicePrintHTML(invoice(), business())).not.toContain('NPWP')
+    expect(invoicePrintHTML(invoice(), business())).not.toContain('class="signature"')
+  })
+
+  it('shows payment instructions only while the invoice is unpaid', () => {
+    const meta = { payment_instructions: 'Transfer ke BCA 123 <a/n Nusa>' }
+    const unpaid = invoicePrintHTML(invoice({ status: 'pending', paid_at: null }), business(meta))
+    expect(unpaid).toContain('Instruksi pembayaran')
+    expect(unpaid).toContain('Transfer ke BCA 123 &lt;a/n Nusa&gt;')
+    expect(invoicePrintHTML(invoice(), business(meta))).not.toContain('Instruksi pembayaran')
+    expect(invoicePrintHTML(invoice({ status: 'cancelled' }), business(meta))).not.toContain('Instruksi pembayaran')
+  })
+
+  it('does not uppercase labels', () => {
+    expect(invoicePrintHTML(invoice(), business())).not.toContain('uppercase')
+  })
 })
