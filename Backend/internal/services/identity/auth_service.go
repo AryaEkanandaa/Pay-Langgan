@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"pay-langgan/internal/config"
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/identity"
@@ -159,15 +161,7 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 		return nil, fmt.Errorf("create business and user: %w", err)
 	}
 
-	token, err := utils.GenerateToken(
-		s.cfg.JWTSecret,
-		s.cfg.JWTExpiresIn,
-		user.ID,
-		business.ID,
-		user.Email,
-		user.Role,
-		user.PasswordVersion,
-	)
+	token, err := s.issueToken(user.ID, business.ID, user.Email, user.Role, user.PasswordVersion)
 	if err != nil {
 		return nil, fmt.Errorf("generate token: %w", err)
 	}
@@ -188,6 +182,31 @@ func (s *AuthService) Signup(req models.SignupRequest) (*models.AuthResponse, er
 			Status: business.Status,
 		},
 	}, nil
+}
+
+// issueToken records a new session for the user and signs its token.
+func (s *AuthService) issueToken(userID, businessID, email, role string, passwordVersion int) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	expiresAt := time.Now().Add(s.cfg.JWTExpiresIn)
+	sessionID, err := s.authRepo.CreateSession(ctx, userID, expiresAt)
+	if err != nil {
+		return "", fmt.Errorf("create session: %w", err)
+	}
+	return utils.GenerateToken(s.cfg.JWTSecret, expiresAt, sessionID, userID, businessID, email, role, passwordVersion)
+}
+
+// Logout ends the session sessionID of the user, or every session of the
+// user when all is true.
+func (s *AuthService) Logout(ctx context.Context, userID, sessionID string, all bool) error {
+	if all {
+		_, err := s.authRepo.RevokeAllSessions(ctx, userID)
+		return err
+	}
+	if _, err := uuid.Parse(sessionID); err != nil {
+		return nil
+	}
+	return s.authRepo.RevokeSession(ctx, userID, sessionID)
 }
 
 func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, error) {
@@ -249,15 +268,7 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 		businessID = business.ID
 	}
 
-	token, err := utils.GenerateToken(
-		s.cfg.JWTSecret,
-		s.cfg.JWTExpiresIn,
-		user.ID,
-		businessID,
-		user.Email,
-		user.Role,
-		user.PasswordVersion,
-	)
+	token, err := s.issueToken(user.ID, businessID, user.Email, user.Role, user.PasswordVersion)
 	if err != nil {
 		return nil, fmt.Errorf("generate token: %w", err)
 	}

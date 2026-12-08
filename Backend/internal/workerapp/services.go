@@ -174,7 +174,7 @@ func RetentionJob(runner RetentionRunner, settings Settings, now func() time.Tim
 	return worker.Job{Name: JobRetention, Interval: settings.Interval, Timeout: settings.Timeout, Jitter: true, Run: func(ctx context.Context) ([]any, error) {
 		result, err := runner.Run(ctx, now(), settings.Limit)
 		attrs := []any{"html_cleared", result.HTMLCleared, "deliveries_deleted", result.DeliveriesDeleted,
-			"webhook_logs_deleted", result.WebhookLogsDeleted, "webhook_events_deleted", result.WebhookEventsDeleted}
+			"webhook_logs_deleted", result.WebhookLogsDeleted, "webhook_events_deleted", result.WebhookEventsDeleted, "sessions_deleted", result.SessionsDeleted}
 		return attrs, err
 	}}, nil
 }

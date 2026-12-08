@@ -299,7 +299,7 @@ func TestRetentionJob(t *testing.T) {
 	if err != nil || !stub.at.Equal(clock) || stub.batch != 250 {
 		t.Fatalf("run: %v at=%v batch=%d", err, stub.at, stub.batch)
 	}
-	if !reflect.DeepEqual(attrs, []any{"html_cleared", int64(3), "deliveries_deleted", int64(0), "webhook_logs_deleted", int64(0), "webhook_events_deleted", int64(1)}) {
+	if !reflect.DeepEqual(attrs, []any{"html_cleared", int64(3), "deliveries_deleted", int64(0), "webhook_logs_deleted", int64(0), "webhook_events_deleted", int64(1), "sessions_deleted", int64(0)}) {
 		t.Fatalf("attrs = %v", attrs)
 	}
 	stub.err = errors.New("statement timeout")

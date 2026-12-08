@@ -80,7 +80,7 @@ func (h *AuthHandler) ResetPassword(c echo.Context) error {
 func (h *AuthHandler) RequireCurrentSession(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		version, _ := c.Get("password_version").(int)
-		err := h.authService.VerifySession(c.Request().Context(), middlewares.GetUserID(c), version)
+		err := h.authService.VerifySession(c.Request().Context(), middlewares.GetUserID(c), middlewares.GetSessionID(c), version)
 		if errors.Is(err, utils.ErrUnauthorized) {
 			return utils.Unauthorized(c, "Sesi telah berakhir. Silakan masuk kembali.")
 		}

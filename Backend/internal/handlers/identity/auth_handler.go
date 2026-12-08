@@ -60,7 +60,7 @@ func (h *AuthHandler) Signup(c echo.Context) error {
 		case errors.Is(err, utils.ErrConflict):
 			return utils.Conflict(c, identity.EmailTakenMessage)
 		default:
-			return utils.InternalError(c, "signup failed")
+			return utils.InternalError(c, "Pendaftaran belum dapat diproses. Coba lagi beberapa saat lagi.")
 		}
 	}
 
@@ -98,11 +98,32 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		case errors.Is(err, utils.ErrUnauthorized):
 			return utils.Unauthorized(c, "Email atau password salah.")
 		default:
-			return utils.InternalError(c, "login failed")
+			return utils.InternalError(c, "Belum dapat masuk. Coba lagi beberapa saat lagi.")
 		}
 	}
 
-	return utils.Success(c, "Login success", resp)
+	return utils.Success(c, "Berhasil masuk.", resp)
+}
+
+// Logout ends the session of the request's token, or every session of the
+// user when the body is {"all": true}.
+func (h *AuthHandler) Logout(c echo.Context) error {
+	var request struct {
+		All bool `json:"all"`
+	}
+	if c.Request().ContentLength != 0 {
+		if err := c.Bind(&request); err != nil {
+			return utils.BadRequest(c, "Data keluar tidak valid.")
+		}
+	}
+	err := h.authService.Logout(c.Request().Context(), middlewares.GetUserID(c), middlewares.GetSessionID(c), request.All)
+	if err != nil {
+		return utils.InternalError(c, "Belum dapat keluar. Coba lagi beberapa saat lagi.")
+	}
+	if request.All {
+		return utils.Success(c, "Anda telah keluar dari semua perangkat.", nil)
+	}
+	return utils.Success(c, "Anda telah keluar.", nil)
 }
 
 func (h *AuthHandler) Me(c echo.Context) error {
@@ -116,8 +137,8 @@ func (h *AuthHandler) Me(c echo.Context) error {
 		if errors.Is(err, utils.ErrNotFound) {
 			return utils.NotFound(c, "Bisnis tidak ditemukan.")
 		}
-		return utils.InternalError(c, "failed to get profile")
+		return utils.InternalError(c, "Profil belum dapat dimuat. Coba lagi beberapa saat lagi.")
 	}
 
-	return utils.Success(c, "User profile retrieved successfully", resp)
+	return utils.Success(c, "Profil dimuat.", resp)
 }

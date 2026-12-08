@@ -134,6 +134,13 @@ func TestRetentionPostgres(t *testing.T) {
  ('xendit','paid','ev-dead','{}',$1,FALSE,NULL,($2::timestamptz AT TIME ZONE 'UTC'),($2::timestamptz AT TIME ZONE 'UTC'),($2::timestamptz AT TIME ZONE 'UTC'))`,
 		biz, now.Add(-91*day), now.Add(-89*day))
 
+	// Sign-in sessions: removed 30 days after they expire (created_at must
+	// precede expires_at).
+	mustExec(t, owner, `INSERT INTO users(id,business_id,name,email,password,role) VALUES('00000000-0000-4000-8000-0000000000a1',$1,'Admin','admin@kelana.invalid','x','admin')`, biz)
+	mustExec(t, owner, `INSERT INTO user_sessions(user_id,created_at,expires_at) VALUES
+ ('00000000-0000-4000-8000-0000000000a1',$1,$2),('00000000-0000-4000-8000-0000000000a1',$3,$4)`,
+		now.Add(-40*day), now.Add(-31*day), now.Add(-38*day), now.Add(-29*day))
+
 	// Batch size 1 exercises the batch loop: every step needs several rounds.
 	svc := NewService(worker)
 	svc.pause = 0
@@ -143,7 +150,7 @@ func TestRetentionPostgres(t *testing.T) {
 	}
 	// html-old for both events; sent-year/link-still-valid/sent-under-year
 	// were sent over 90 days ago too.
-	want := Result{HTMLCleared: 8, DeliveriesDeleted: 4, WebhookLogsDeleted: 1, WebhookEventsDeleted: 1}
+	want := Result{HTMLCleared: 8, DeliveriesDeleted: 4, WebhookLogsDeleted: 1, WebhookEventsDeleted: 1, SessionsDeleted: 1}
 	if result != want {
 		t.Fatalf("result = %+v, want %+v", result, want)
 	}
@@ -171,6 +178,10 @@ func TestRetentionPostgres(t *testing.T) {
 	refs = nil
 	if err := owner.Select(&refs, `SELECT reference_id FROM webhook_events ORDER BY 1`); err != nil || strings.Join(refs, ",") != "ev-dead,ev-recent,ev-unprocessed" {
 		t.Fatalf("webhook events left: %v %v", refs, err)
+	}
+	var sessions int
+	if err := owner.Get(&sessions, `SELECT COUNT(*) FROM user_sessions`); err != nil || sessions != 1 {
+		t.Fatalf("sessions left: %d %v", sessions, err)
 	}
 	// Invoices themselves are never touched.
 	var invoices int

@@ -36,6 +36,7 @@ func JWTAuth(secret string, skipper Skipper) echo.MiddlewareFunc {
 			c.Set("email", claims.Email)
 			c.Set("role", claims.Role)
 			c.Set("password_version", claims.PasswordVersion)
+			c.Set("session_id", claims.SessionID)
 
 			return next(c)
 		}
@@ -52,6 +53,14 @@ func GetUserID(c echo.Context) string {
 func GetBusinessID(c echo.Context) string {
 	if bid, ok := c.Get("business_id").(string); ok {
 		return bid
+	}
+	return ""
+}
+
+// GetSessionID returns the token's user_sessions id ("" for a token without one).
+func GetSessionID(c echo.Context) string {
+	if sid, ok := c.Get("session_id").(string); ok {
+		return sid
 	}
 	return ""
 }

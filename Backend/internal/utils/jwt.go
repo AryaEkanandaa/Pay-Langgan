@@ -12,22 +12,25 @@ type JWTClaims struct {
 	Email           string `json:"email"`
 	Role            string `json:"role"`
 	PasswordVersion int    `json:"password_version,omitempty"`
+	// SessionID is the user_sessions row the token belongs to.
+	SessionID string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 
-func GenerateToken(secret string, expiresIn time.Duration, userID string, businessID, email, role string, passwordVersion ...int) (string, error) {
+// GenerateToken signs a dashboard token for one user_sessions row. The
+// token expires at expiresAt, the session row's expiry.
+func GenerateToken(secret string, expiresAt time.Time, sessionID, userID, businessID, email, role string, passwordVersion int) (string, error) {
 	claims := JWTClaims{
-		UserID:     userID,
-		BusinessID: businessID,
-		Email:      email,
-		Role:       role,
+		UserID:          userID,
+		BusinessID:      businessID,
+		Email:           email,
+		Role:            role,
+		PasswordVersion: passwordVersion,
+		SessionID:       sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(expiresIn)),
+			ExpiresAt: jwt.NewNumericDate(expiresAt),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
-	}
-	if len(passwordVersion) > 0 {
-		claims.PasswordVersion = passwordVersion[0]
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)

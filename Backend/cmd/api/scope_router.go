@@ -321,6 +321,10 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 	switch parts[2] {
 	case "signup", "login", "forgot-password", "reset-password":
 		return s.identity, "", nil
+	case "logout":
+		// Ending a session writes user_sessions, which only the identity
+		// pool may change. The token is still checked by the app.
+		return s.identity, "", nil
 	case "checkout":
 		if len(parts) < 4 {
 			return nil, "", fmt.Errorf("missing checkout token")

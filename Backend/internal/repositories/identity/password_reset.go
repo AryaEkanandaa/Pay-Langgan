@@ -86,31 +86,6 @@ func (r *AuthRepository) ConsumePasswordReset(ctx context.Context, hash []byte, 
 	return tx.Commit()
 }
 
-// SessionState returns the user's password version and the status of the
-// user's business ("" for a Super Admin, who has none). A deactivated user,
-// or a user whose business was deleted, has no session: ErrUnauthorized, as
-// Login refuses them.
-func (r *AuthRepository) SessionState(ctx context.Context, userID string) (int, string, error) {
-	var row struct {
-		Version  int    `db:"password_version"`
-		Status   string `db:"status"`
-		Disabled bool   `db:"disabled"`
-	}
-	err := r.db.GetContext(ctx, &row, `SELECT u.password_version, COALESCE(b.status, '') AS status,
-		(u.deactivated_at IS NOT NULL OR (u.business_id IS NOT NULL AND (b.id IS NULL OR b.deleted))) AS disabled
-		FROM users u LEFT JOIN businesses b ON b.id = u.business_id WHERE u.id=$1`, userID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, "", utils.ErrUnauthorized
-	}
-	if err != nil {
-		return 0, "", err
-	}
-	if row.Disabled {
-		return 0, "", utils.ErrUnauthorized
-	}
-	return row.Version, row.Status, nil
-}
-
 // ClaimPasswordReset reserves the oldest due reset email, or returns nil.
 func (r *AuthRepository) ClaimPasswordReset(ctx context.Context) (*PasswordResetJob, error) {
 	job := &PasswordResetJob{}

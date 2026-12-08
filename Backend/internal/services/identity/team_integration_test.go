@@ -71,7 +71,7 @@ func TestTeamMemberGuardsPostgres(t *testing.T) {
 	if err != nil || updated.Role != "finance" || !updated.Active {
 		t.Fatalf("change role: %+v %v", updated, err)
 	}
-	if err = auth.VerifySession(ctx, teamSales, oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
+	if err = auth.VerifySession(ctx, teamSales, oldClaims.SessionID, oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
 		t.Fatalf("token with the old role still accepted: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestTeamMemberGuardsPostgres(t *testing.T) {
 	if err != nil || revoked.Active || revoked.DeactivatedAt == nil {
 		t.Fatalf("deactivate: %+v %v", revoked, err)
 	}
-	if err = auth.VerifySession(ctx, teamSales, oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
+	if err = auth.VerifySession(ctx, teamSales, oldClaims.SessionID, oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
 		t.Fatalf("revoked token still accepted: %v", err)
 	}
 	if _, err = auth.Login(models.LoginRequest{Email: "ayu@example.invalid", Password: "old-password"}); !errors.Is(err, service.ErrAccessRevoked) {

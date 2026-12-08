@@ -175,10 +175,10 @@ func TestPasswordResetPostgres(t *testing.T) {
 	}
 	oldClaims, _ := utils.ParseToken(cfg.JWTSecret, before.Token)
 	newClaims, _ := utils.ParseToken(cfg.JWTSecret, after.Token)
-	if err = svc.VerifySession(ctx, "00000000-0000-4000-8000-000000000001", oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
+	if err = svc.VerifySession(ctx, "00000000-0000-4000-8000-000000000001", oldClaims.SessionID, oldClaims.PasswordVersion); !errors.Is(err, utils.ErrUnauthorized) {
 		t.Fatal("old JWT not revoked", err)
 	}
-	if err = svc.VerifySession(ctx, "00000000-0000-4000-8000-000000000001", newClaims.PasswordVersion); err != nil {
+	if err = svc.VerifySession(ctx, "00000000-0000-4000-8000-000000000001", newClaims.SessionID, newClaims.PasswordVersion); err != nil {
 		t.Fatal("new JWT invalid", err)
 	}
 	if _, err = svc.Login(models.LoginRequest{Email: "other@example.invalid", Password: "old-password"}); err != nil {

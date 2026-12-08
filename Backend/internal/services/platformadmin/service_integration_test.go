@@ -191,7 +191,7 @@ func TestPlatformAdminPostgres(t *testing.T) {
 			t.Fatal("dashboard:", err)
 		}
 		// A Super Admin session check runs on this pool too.
-		if _, _, err = identityrepo.NewAuthRepository(db).SessionState(ctx, superOne); err != nil {
+		if _, err = identityrepo.NewAuthRepository(db).SessionState(ctx, superOne, "00000000-0000-4000-8000-0000000000ff"); err != nil {
 			t.Fatal("session state:", err)
 		}
 
@@ -233,19 +233,26 @@ func TestPlatformAdminPostgres(t *testing.T) {
 		if err = owner.Get(&version, `SELECT password_version FROM users WHERE id=$1`, adminOne); err != nil {
 			t.Fatal(err)
 		}
+		var sessionOne, sessionTwo string
+		if err = owner.Get(&sessionOne, `INSERT INTO user_sessions(user_id,expires_at) VALUES($1,NOW()+INTERVAL '1 hour') RETURNING id`, adminOne); err != nil {
+			t.Fatal(err)
+		}
+		if err = owner.Get(&sessionTwo, `INSERT INTO user_sessions(user_id,expires_at) VALUES($1,NOW()+INTERVAL '1 hour') RETURNING id`, adminTwo); err != nil {
+			t.Fatal(err)
+		}
 		if _, err = auth.Login(models.LoginRequest{Email: "ani@example.invalid", Password: "Rahasia-123"}); !errors.Is(err, identitysvc.ErrBusinessSuspended) {
 			t.Fatalf("login of a suspended business: %v", err)
 		}
-		if err = auth.VerifySession(ctx, adminOne, version); !errors.Is(err, identitysvc.ErrBusinessSuspended) {
+		if err = auth.VerifySession(ctx, adminOne, sessionOne, version); !errors.Is(err, identitysvc.ErrBusinessSuspended) {
 			t.Fatalf("session of a suspended business: %v", err)
 		}
-		if err = auth.VerifySession(ctx, adminTwo, version); err != nil {
+		if err = auth.VerifySession(ctx, adminTwo, sessionTwo, version); err != nil {
 			t.Fatalf("other business affected: %v", err)
 		}
 		if _, err = svc.Reactivate(ctx, bizOne, superOne); err != nil {
 			t.Fatal(err)
 		}
-		if err = auth.VerifySession(ctx, adminOne, version); err != nil {
+		if err = auth.VerifySession(ctx, adminOne, sessionOne, version); err != nil {
 			t.Fatalf("session after reactivation: %v", err)
 		}
 		if _, err = svc.Reactivate(ctx, bizOne, superOne); !errors.Is(err, ErrNotSuspended) {
@@ -255,7 +262,7 @@ func TestPlatformAdminPostgres(t *testing.T) {
 		if _, err = owner.Exec(`UPDATE businesses SET deleted=TRUE WHERE id=$1`, bizOne); err != nil {
 			t.Fatal(err)
 		}
-		if err = auth.VerifySession(ctx, adminOne, version); !errors.Is(err, utils.ErrUnauthorized) {
+		if err = auth.VerifySession(ctx, adminOne, sessionOne, version); !errors.Is(err, utils.ErrUnauthorized) {
 			t.Fatalf("session of a deleted business: %v", err)
 		}
 		if _, err = owner.Exec(`UPDATE businesses SET deleted=FALSE WHERE id=$1`, bizOne); err != nil {
@@ -264,7 +271,7 @@ func TestPlatformAdminPostgres(t *testing.T) {
 		if _, err = owner.Exec(`UPDATE users SET deactivated_at=NOW() WHERE id=$1`, adminOne); err != nil {
 			t.Fatal(err)
 		}
-		if err = auth.VerifySession(ctx, adminOne, version); !errors.Is(err, utils.ErrUnauthorized) {
+		if err = auth.VerifySession(ctx, adminOne, sessionOne, version); !errors.Is(err, utils.ErrUnauthorized) {
 			t.Fatalf("session of a deactivated user: %v", err)
 		}
 		if _, err = owner.Exec(`UPDATE users SET deactivated_at=NULL WHERE id=$1`, adminOne); err != nil {

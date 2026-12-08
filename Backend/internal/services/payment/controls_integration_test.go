@@ -242,8 +242,12 @@ func TestPaymentControlsTenantAndRoles(t *testing.T) {
 	e := echo.New()
 	auth := identitysvc.NewAuthService(identityrepo.NewAuthRepository(db), &config.Config{})
 	routes.RegisterRoutes(e, &routes.AllHandlers{Auth: identityhttp.NewAuthHandler(auth), Checkout: handler.NewCheckoutHandler(s)}, "test-secret")
+	var sessionID string
+	if err = db.Get(&sessionID, `INSERT INTO user_sessions(user_id,expires_at) VALUES('00000000-0000-4000-8000-000000000001',NOW()+INTERVAL '1 hour') RETURNING id`); err != nil {
+		t.Fatal(err)
+	}
 	for role, want := range map[string]int{"admin": 200, "finance": 200, "sales": 403, "super_admin": 403} {
-		token, err := utils.GenerateToken("test-secret", time.Hour, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", "finance@example.com", role)
+		token, err := utils.GenerateToken("test-secret", time.Now().Add(time.Hour), sessionID, "00000000-0000-4000-8000-000000000001", "b4e3c702-c7fa-595f-a950-3a764254372b", "finance@example.com", role, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

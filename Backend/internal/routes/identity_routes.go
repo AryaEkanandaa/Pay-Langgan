@@ -9,6 +9,7 @@ import (
 
 func registerIdentityRoutes(g *echo.Group, h *AllHandlers) {
 	g.GET("/me", h.Auth.Me)
+	g.POST("/logout", h.Auth.Logout)
 
 	g.GET("/businesses/me", h.Business.GetMyBusiness,
 		middlewares.RequireTenantUser,

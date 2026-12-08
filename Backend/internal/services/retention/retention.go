@@ -6,7 +6,8 @@
 //     public link has expired;
 //   - business webhook logs after 90 days;
 //   - processed payment webhook events 90 days after processing (unprocessed
-//     and dead-letter events are kept for operators).
+//     and dead-letter events are kept for operators);
+//   - dashboard sign-in sessions (user_sessions) 30 days after they expire.
 //
 // It runs as the "retention" worker job under its own advisory lock.
 package retention
@@ -24,6 +25,7 @@ const (
 	RenderedHTMLAge = 90 * 24 * time.Hour
 	DeliveryAge     = 365 * 24 * time.Hour
 	WebhookAge      = 90 * 24 * time.Hour
+	SessionAge      = 30 * 24 * time.Hour
 )
 
 // Result counts the rows changed by one run.
@@ -32,6 +34,7 @@ type Result struct {
 	DeliveriesDeleted    int64
 	WebhookLogsDeleted   int64
 	WebhookEventsDeleted int64
+	SessionsDeleted      int64
 }
 
 // Empty reports whether the run changed nothing.
@@ -77,6 +80,9 @@ var steps = []step{
 	{"webhook_events", `DELETE FROM webhook_events WHERE id IN (
  SELECT id FROM webhook_events WHERE processed AND processed_at < ($1::timestamptz AT TIME ZONE 'UTC')
  ORDER BY processed_at, id LIMIT $2 FOR UPDATE SKIP LOCKED)`, tsz(WebhookAge), func(r *Result) *int64 { return &r.WebhookEventsDeleted }},
+	{"user_sessions", `DELETE FROM user_sessions WHERE id IN (
+ SELECT id FROM user_sessions WHERE expires_at < $1
+ ORDER BY expires_at, id LIMIT $2 FOR UPDATE SKIP LOCKED)`, tsz(SessionAge), func(r *Result) *int64 { return &r.SessionsDeleted }},
 }
 
 // Run applies every step as of now, batch rows per statement, until each

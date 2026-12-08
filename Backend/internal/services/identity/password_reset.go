@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"pay-langgan/internal/models"
 	identityrepo "pay-langgan/internal/repositories/identity"
 	"pay-langgan/internal/services/delivery"
@@ -65,15 +67,21 @@ func (s *AuthService) ResetPassword(ctx context.Context, token, password, confir
 	return s.authRepo.ConsumePasswordReset(ctx, tokenHash[:], hash)
 }
 
-func (s *AuthService) VerifySession(ctx context.Context, userID string, version int) error {
-	current, businessStatus, err := s.authRepo.SessionState(ctx, userID)
+// VerifySession accepts a request whose token belongs to a live session of
+// an active user with the current password version. A token without a
+// session id (issued before sessions were recorded) is refused.
+func (s *AuthService) VerifySession(ctx context.Context, userID, sessionID string, version int) error {
+	if _, err := uuid.Parse(sessionID); err != nil {
+		return utils.ErrUnauthorized
+	}
+	state, err := s.authRepo.SessionState(ctx, userID, sessionID)
 	if err != nil {
 		return err
 	}
-	if current != version {
+	if !state.Live || state.PasswordVersion != version {
 		return utils.ErrUnauthorized
 	}
-	if businessStatus == models.BusinessStatusSuspended {
+	if state.BusinessStatus == models.BusinessStatusSuspended {
 		return ErrBusinessSuspended
 	}
 	return nil
