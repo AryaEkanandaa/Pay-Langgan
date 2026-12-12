@@ -86,3 +86,6 @@ docker-data/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Log alat QA browser
+.playwright-mcp/
