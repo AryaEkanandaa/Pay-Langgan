@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"pay-langgan/internal/database"
 )
@@ -318,4 +319,26 @@ func totalOf(n int, first func() int) int {
 
 func escapeLike(value string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+}
+
+// TrendSeries returns platform revenue and new-business counts bucketed by
+// granularity ("day"|"week"|"month") over [start, end) in UTC. Missing buckets
+// are not returned; the frontend fills the gaps. Pool TimeZone is UTC, so the
+// naive UTC time columns truncate to the right UTC bucket.
+func (r *Repository) TrendSeries(ctx context.Context, start, end time.Time, granularity string) ([]PlatformTrendPoint, error) {
+	const query = `WITH events AS (
+ SELECT paid_at AS occurred_at, amount AS revenue, 0 AS new_businesses
+   FROM platform_invoices WHERE status='paid' AND paid_at IS NOT NULL
+ UNION ALL
+ SELECT created_at, 0, 1 FROM businesses WHERE NOT deleted
+ )
+ SELECT TO_CHAR(date_trunc($3, occurred_at),'YYYY-MM-DD') AS date,
+   COALESCE(SUM(revenue),0) AS revenue, COALESCE(SUM(new_businesses),0) AS new_businesses
+ FROM events WHERE occurred_at >= $1 AND occurred_at < $2 GROUP BY 1 ORDER BY 1`
+	rows := []PlatformTrendPoint{}
+	err := r.db.SelectContext(ctx, &rows, query, start.UTC(), end.UTC(), granularity)
+	if err != nil {
+		return nil, fmt.Errorf("platform trend series: %w", err)
+	}
+	return rows, nil
 }

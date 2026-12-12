@@ -1637,6 +1637,21 @@ export interface AdminOverview {
   series: AdminMonthPoint[]; attention: AdminAttentionItem[]; generated_at: string
 }
 
+export interface PlatformTrendPoint { date: string; revenue: number; new_businesses: number }
+export type PlatformTrendKey = Exclude<keyof PlatformTrendPoint, 'date'>
+export interface PlatformTrendComparison {
+  previous_from: string; previous_to: string
+  current: Record<PlatformTrendKey, number>
+  previous: Record<PlatformTrendKey, number>
+  change: Record<PlatformTrendKey, number | null>
+  previous_series: PlatformTrendPoint[]
+}
+export interface PlatformTrendStats {
+  from: string; to: string; timezone: string; granularity: string
+  series: PlatformTrendPoint[]
+  comparison?: PlatformTrendComparison
+}
+
 export interface AdminBusiness {
   id: string; name: string; status: BusinessStatus; created_at: string; suspended_at: string | null
   owner_name: string | null; owner_email: string | null
@@ -1688,6 +1703,9 @@ async function adminList<T>(token: string, path: string, query: AdminQuery = {},
 
 export async function getAdminOverview(token: string, signal?: AbortSignal) {
   return (await request<AdminOverview>('/api/v1/admin/overview', { token, signal })).data
+}
+export async function getPlatformTrends(token: string, params: { from: string; to: string; granularity: string }, signal?: AbortSignal) {
+  return (await request<PlatformTrendStats>('/api/v1/admin/overview/trends', { token, query: params, signal })).data
 }
 export function listAdminBusinesses(token: string, query: { page?: number; search?: string; status?: string; platform_status?: string }, signal?: AbortSignal) {
   return adminList<AdminBusiness>(token, '/businesses', query, signal)

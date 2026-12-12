@@ -182,3 +182,46 @@ type CreatedMember struct {
 	TeamMember
 	Password string `json:"password"`
 }
+
+// PlatformTrendPoint is one bucket (day, week, or month in UTC) of the
+// platform trend charts: revenue booked and businesses that signed up.
+type PlatformTrendPoint struct {
+	Date          string `db:"date" json:"date"` // YYYY-MM-DD, the bucket's first day
+	Revenue       int64  `db:"revenue" json:"revenue"`
+	NewBusinesses int    `db:"new_businesses" json:"new_businesses"`
+}
+
+// PlatformTrendTotals sums one period of the trend series.
+type PlatformTrendTotals struct {
+	Revenue       int64 `json:"revenue"`
+	NewBusinesses int   `json:"new_businesses"`
+}
+
+// PlatformTrendChange is the percentage change from the previous period,
+// rounded to one decimal. Nil when the previous value is 0.
+type PlatformTrendChange struct {
+	Revenue       *float64 `json:"revenue"`
+	NewBusinesses *float64 `json:"new_businesses"`
+}
+
+// PlatformTrendComparison compares the selected range with the period of the
+// same length right before it, in UTC.
+type PlatformTrendComparison struct {
+	PreviousFrom   string               `json:"previous_from"`
+	PreviousTo     string               `json:"previous_to"`
+	Current        PlatformTrendTotals  `json:"current"`
+	Previous       PlatformTrendTotals  `json:"previous"`
+	Change         PlatformTrendChange  `json:"change"`
+	PreviousSeries []PlatformTrendPoint `json:"previous_series"`
+}
+
+// PlatformTrends is the ranged platform dashboard: the same shape the business
+// dashboard uses for range_stats, but counted in UTC and for the platform.
+type PlatformTrends struct {
+	From        string                   `json:"from"`
+	To          string                   `json:"to"`
+	Timezone    string                   `json:"timezone"`
+	Granularity string                   `json:"granularity"`
+	Series      []PlatformTrendPoint     `json:"series"`
+	Comparison  *PlatformTrendComparison `json:"comparison,omitempty"`
+}

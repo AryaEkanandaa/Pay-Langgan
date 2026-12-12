@@ -20,6 +20,7 @@ import (
 	"pay-langgan/internal/models"
 	"pay-langgan/internal/repositories/audit"
 	"pay-langgan/internal/services/platformbilling"
+	revenuesvc "pay-langgan/internal/services/revenue"
 	"pay-langgan/internal/utils"
 	provider "pay-langgan/pkg/payment"
 
@@ -584,4 +585,51 @@ func randomPassword() (string, error) {
 		return "", err
 	}
 	return "PL-" + hex.EncodeToString(raw), nil
+}
+
+// Trends returns the ranged platform dashboard for [from, to] at the given
+// granularity, with a comparison against the period right before it. The range
+// is validated like the business dashboard, but always in UTC.
+func (s *Service) Trends(ctx context.Context, from, to, granularity string) (*PlatformTrends, error) {
+	start, end, err := revenuesvc.ParseDashboardRange(from, to, granularity, time.UTC, time.Now())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", utils.ErrBadRequest, err.Error())
+	}
+	series, err := s.repo.TrendSeries(ctx, start, end, granularity)
+	if err != nil {
+		return nil, err
+	}
+	prevStart, prevEnd := revenuesvc.PreviousRange(start, end, granularity)
+	prevSeries, err := s.repo.TrendSeries(ctx, prevStart, prevEnd, granularity)
+	if err != nil {
+		return nil, err
+	}
+	return &PlatformTrends{
+		From: from, To: to, Timezone: "UTC", Granularity: granularity, Series: series,
+		Comparison: buildTrendComparison(prevStart, prevEnd, series, prevSeries),
+	}, nil
+}
+
+func sumTrends(series []PlatformTrendPoint) PlatformTrendTotals {
+	var totals PlatformTrendTotals
+	for _, point := range series {
+		totals.Revenue += point.Revenue
+		totals.NewBusinesses += point.NewBusinesses
+	}
+	return totals
+}
+
+func buildTrendComparison(prevStart, prevEnd time.Time, current, previous []PlatformTrendPoint) *PlatformTrendComparison {
+	cur, prev := sumTrends(current), sumTrends(previous)
+	return &PlatformTrendComparison{
+		PreviousFrom: prevStart.Format("2006-01-02"),
+		PreviousTo:   prevEnd.AddDate(0, 0, -1).Format("2006-01-02"),
+		Current:      cur,
+		Previous:     prev,
+		Change: PlatformTrendChange{
+			Revenue:       revenuesvc.PercentChange(float64(cur.Revenue), float64(prev.Revenue)),
+			NewBusinesses: revenuesvc.PercentChange(float64(cur.NewBusinesses), float64(prev.NewBusinesses)),
+		},
+		PreviousSeries: previous,
+	}
 }
