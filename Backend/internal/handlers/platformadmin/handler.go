@@ -15,6 +15,7 @@ import (
 	brandingsvc "pay-langgan/internal/services/branding"
 	customersvc "pay-langgan/internal/services/customer"
 	adminsvc "pay-langgan/internal/services/platformadmin"
+	"pay-langgan/internal/services/platformgateway"
 	revenuesvc "pay-langgan/internal/services/revenue"
 	subscriptionsvc "pay-langgan/internal/services/subscription"
 	"pay-langgan/internal/utils"
@@ -31,6 +32,8 @@ type Handler struct {
 	Dashboard    *revenuesvc.DashboardService
 	// Branding stores the PayLanggan logo; nil when asset storage is off.
 	Branding *brandingsvc.Service
+	// Gateway is PayLanggan's own Xendit key.
+	Gateway *platformgateway.Service
 }
 
 // fail maps service errors to responses. Wrapped messages after the base

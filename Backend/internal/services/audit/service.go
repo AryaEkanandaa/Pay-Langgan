@@ -49,6 +49,8 @@ var PlatformActions = map[string]bool{
 	"update_platform_invoice_settings": true,
 	"update_platform_logo":             true,
 	"remove_platform_logo":             true,
+	"update_platform_gateway":          true,
+	"remove_platform_gateway":          true,
 }
 
 type Service struct {

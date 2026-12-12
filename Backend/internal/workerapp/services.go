@@ -17,10 +17,10 @@ import (
 	"pay-langgan/internal/services/identity"
 	"pay-langgan/internal/services/payment"
 	"pay-langgan/internal/services/platformbilling"
+	"pay-langgan/internal/services/platformgateway"
 	"pay-langgan/internal/services/portal"
 	"pay-langgan/internal/services/retention"
 	"pay-langgan/internal/worker"
-	provider "pay-langgan/pkg/payment"
 )
 
 // services is the production Factory: every job shares one worker pool.
@@ -28,7 +28,7 @@ type services struct {
 	cfg      *config.Config
 	db       *database.DB
 	logger   *slog.Logger
-	xendit   *provider.XenditProvider
+	xendit   *platformgateway.Resolver
 	checkout *payment.CheckoutService
 }
 
@@ -103,13 +103,15 @@ func (s *services) Job(name string, settings Settings, opts Options) (worker.Job
 	return worker.Job{}, fmt.Errorf("unknown job %q", name)
 }
 
-func (s *services) xenditProvider() (*provider.XenditProvider, error) {
+// xenditProvider is PayLanggan's Xendit client: the key saved in the Super
+// Admin console, or .env.
+func (s *services) xenditProvider() (*platformgateway.Resolver, error) {
 	if s.xendit == nil {
-		xendit, err := provider.NewXenditProvider(s.cfg.XenditSecretKey, s.cfg.XenditCallbackToken, s.cfg.XenditBaseURL, s.cfg.XenditMock)
+		env, err := platformgateway.EnvClient(s.cfg.XenditSecretKey, s.cfg.XenditCallbackToken, s.cfg.XenditBaseURL, s.cfg.XenditMock)
 		if err != nil {
 			return nil, err
 		}
-		s.xendit = xendit
+		s.xendit = platformgateway.NewResolver(s.db, s.cfg.SecretVaultOrNil(), env, s.cfg.XenditBaseURL, s.cfg.XenditMock)
 	}
 	return s.xendit, nil
 }

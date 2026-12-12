@@ -107,6 +107,21 @@ func TestSuperAdminTOTPPostgres(t *testing.T) {
 		t.Fatalf("new authenticator: %v", err)
 	}
 
+	// A sensitive console change asks for a fresh code, accepted once.
+	confirmCode := totp.Code(recovery.Secret, now+1)
+	if err = auth.ConfirmSuperAdminTOTP(ctx, superID, ""); !errors.Is(err, service.ErrTOTPRequired) {
+		t.Fatalf("confirm without a code: %v", err)
+	}
+	if err = auth.ConfirmSuperAdminTOTP(ctx, superID, confirmCode); err != nil {
+		t.Fatalf("confirm: %v", err)
+	}
+	if err = auth.ConfirmSuperAdminTOTP(ctx, superID, confirmCode); !errors.Is(err, service.ErrTOTPInvalid) {
+		t.Fatalf("confirm code reused: %v", err)
+	}
+	if err = auth.ConfirmSuperAdminTOTP(ctx, "00000000-0000-4000-8000-000000000001", confirmCode); !errors.Is(err, service.ErrTOTPInvalid) {
+		t.Fatalf("a business admin confirmed: %v", err)
+	}
+
 	// A secret copied to another user does not open.
 	const otherID = "00000000-0000-4000-8000-0000000000bb"
 	if _, err = db.Exec(`INSERT INTO users(id,business_id,name,email,password,role,totp_secret,totp_enabled_at) VALUES($1,NULL,'Copy','copy@example.invalid',$2,'super_admin',$3,NOW())`, otherID, hash, sealed); err != nil {

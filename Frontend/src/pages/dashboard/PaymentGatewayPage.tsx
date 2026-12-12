@@ -1,9 +1,9 @@
 ﻿import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, CreditCard, ExternalLink, KeyRound, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import xenditLogo from '../../assets/gateways/xendit.png'
-import midtransLogo from '../../assets/gateways/midtrans.svg'
 import SettingsSection from '../../components/dashboard/SettingsSection'
+import GatewayMark, { gatewayInfo } from '../../components/payment/GatewayMark'
+import XenditCredentialFields from '../../components/payment/XenditCredentialFields'
 import SettingsRow from '../../components/dashboard/SettingsRow'
 import StatusStamp from '../../components/ui/StatusStamp'
 import CopyButton from '../../components/ui/CopyButton'
@@ -21,13 +21,6 @@ import { gatewaySaveError, gatewaySavedNotice, gatewayStatusLabel } from '../../
 
 type Provider = BusinessPaymentGatewayInput['provider']
 const emptyValues = { xenditSecret: '', xenditCallback: '', midtransMID: '', midtransClient: '', midtransServer: '', midtransSignature: '' }
-const gatewayInfo = {
-  xendit: { name: 'Xendit', description: 'Terima pembayaran kartu pelanggan melalui akun Xendit bisnis Anda.', documentation: 'https://docs.xendit.co/docs/payments-integration-setup' },
-  midtrans: { name: 'Midtrans', description: 'Hubungkan akun Midtrans untuk menerima pembayaran kartu pelanggan.', documentation: 'https://docs.midtrans.com/docs/access-keys' },
-}
-function GatewayMark({ provider, compact = false }: { provider: Provider; compact?: boolean }) {
-  return <span className={`flex h-10 ${compact ? 'w-10 px-1' : 'w-20 px-3'} shrink-0 items-center justify-center rounded-xl ${provider === 'midtrans' ? 'bg-[#002f50]' : 'bg-white'}`}><img src={provider === 'xendit' ? xenditLogo : midtransLogo} alt={`Logo ${gatewayInfo[provider].name}`} className="max-h-7 w-full object-contain" /></span>
-}
 
 export default function PaymentGatewayPage() {
   const { auth } = useAuth()
@@ -157,10 +150,7 @@ export default function PaymentGatewayPage() {
             {replacing && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">Menyimpan {gatewayInfo[provider].name} akan menggantikan {gatewayInfo[saved.provider].name} sebagai gateway aktif bisnis.</p>}
             <Select id="gateway-environment" label="Mode akun" value={environment} disabled={saving} onChange={(event) => setEnvironment(event.target.value as 'sandbox' | 'production')}><option value="sandbox">Sandbox (pengujian)</option><option value="production">Production (transaksi nyata)</option></Select>
             {provider === 'xendit' ? <>
-              <Input id="xendit-secret" label="Secret API Key" type={fieldType} autoComplete="new-password" value={values.xenditSecret} onChange={set('xenditSecret')} disabled={saving} required />
-              <p className="!mt-1 text-[11px] leading-relaxed text-body">Ambil dari Settings / Developers / API Keys di dashboard Xendit.</p>
-              <Input id="xendit-callback" label="Webhook Verification Token" type={fieldType} autoComplete="new-password" value={values.xenditCallback} onChange={set('xenditCallback')} disabled={saving} required />
-              <p className="!mt-1 text-[11px] leading-relaxed text-body">Gunakan verification token dari pengaturan webhook akun Xendit.</p>
+              <XenditCredentialFields secret={values.xenditSecret} callback={values.xenditCallback} onSecret={set('xenditSecret')} onCallback={set('xenditCallback')} showSecrets={showSecrets} disabled={saving} />
             </> : <>
               <Input id="midtrans-mid" label="Merchant ID" autoComplete="off" value={values.midtransMID} onChange={set('midtransMID')} disabled={saving} required />
               <Input id="midtrans-client" label="Client Key" autoComplete="off" value={values.midtransClient} onChange={set('midtransClient')} disabled={saving} required />

@@ -57,6 +57,7 @@ type scopeRouter struct {
 	resolver *database.DB
 	// billing is the worker pool used for PayLanggan subscription writes.
 	billing    *database.DB
+	shared     *sharedDeps
 	identity   http.Handler
 	worker     http.Handler
 	platform   http.Handler
@@ -74,9 +75,9 @@ type scopeRouter struct {
 	newTenant func(businessID string) (*tenantApp, error)
 }
 
-func newScopeRouter(cfg *config.Config, resolver, billing *database.DB, identity, worker, platform http.Handler) *scopeRouter {
+func newScopeRouter(cfg *config.Config, resolver, billing *database.DB, shared *sharedDeps, identity, worker, platform http.Handler) *scopeRouter {
 	pools := cfg.TenantPools.Effective()
-	s := &scopeRouter{cfg: cfg, resolver: resolver, billing: billing, identity: identity, worker: worker,
+	s := &scopeRouter{cfg: cfg, resolver: resolver, billing: billing, shared: shared, identity: identity, worker: worker,
 		platform: platform, tenants: make(map[string]*tenantApp), building: make(map[string]*tenantBuild),
 		idleTTL: pools.IdleTTL, maxTenants: pools.Max, hardMaxTenants: pools.HardMax, pools: pools,
 		stop: make(chan struct{})}
@@ -101,7 +102,7 @@ func (s *scopeRouter) openTenant(businessID string) (*tenantApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	app, err := buildApp(s.cfg, db, s.billing)
+	app, err := buildApp(s.cfg, db, s.billing, s.shared)
 	if err != nil {
 		_ = db.Close()
 		return nil, err
