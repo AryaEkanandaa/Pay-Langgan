@@ -1,9 +1,11 @@
-import { useId, useState, type InputHTMLAttributes } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string
   variant?: 'light' | 'dark'
+  /** Shown beside the label, e.g. an InfoTip. Not for password fields. */
+  aside?: ReactNode
 }
 
 const variantClass: Record<'light' | 'dark', { label: string; field: string; toggle: string }> = {
@@ -26,6 +28,7 @@ export default function Input({
   label,
   id,
   variant = 'light',
+  aside,
   className = '',
   type,
   ...props
@@ -33,6 +36,19 @@ export default function Input({
   const styles = variantClass[variant]
   const generatedId = useId()
   const [visible, setVisible] = useState(false)
+
+  if (type !== 'password' && aside) {
+    // An InfoTip or other control beside the label sits outside the <label> element.
+    return (
+      <div className="block text-left">
+        <div className="flex min-h-8 items-center gap-1">
+          <label htmlFor={id} className={`text-[13px] font-medium ${styles.label}`}>{label}</label>
+          {aside}
+        </div>
+        <input id={id} type={type} className={`${fieldBase} !mt-0.5 ${styles.field} ${className}`} {...props} />
+      </div>
+    )
+  }
 
   if (type !== 'password') {
     return (
