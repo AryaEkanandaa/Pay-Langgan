@@ -45,31 +45,33 @@ export default function Pricing() {
         </Reveal>
 
         <Reveal delay={0.1}>
-          <div className="lp-price-card">
-            <div>
-              <p className="lp-h3">{plan.name}</p>
-              <p className="lp-price">
-                <strong className="lp-num">{price}</strong>
-                <span className="lp-muted">per bulan</span>
-              </p>
-              <p className="lp-body">
-                {trial ? `Coba gratis ${plan.trial_days} hari tanpa kartu. ` : ''}Untuk setiap bisnis. Dibayar dari dashboard, dan perpanjangan otomatis bisa dihentikan kapan saja.
-              </p>
-              <div style={{ marginTop: 28 }}>
-                <Link to="/register" className="lp-btn is-primary">
-                  {trial ? `Coba gratis ${plan.trial_days} hari` : 'Daftarkan bisnis'} <ArrowRight size={17} aria-hidden="true" />
-                </Link>
+          <div className="lp-price-shell">
+            <div className="lp-price-card">
+              <div>
+                <p className="lp-h3">{plan.name}</p>
+                <p className="lp-price">
+                  <strong className="lp-num">{price}</strong>
+                  <span className="lp-muted">per bulan</span>
+                </p>
+                <p className="lp-body">
+                  {trial ? `Coba gratis ${plan.trial_days} hari tanpa kartu. ` : ''}Untuk setiap bisnis. Dibayar dari dashboard, dan perpanjangan otomatis bisa dihentikan kapan saja.
+                </p>
+                <div style={{ marginTop: 28 }}>
+                  <Link to="/register" className="lp-btn is-primary">
+                    {trial ? `Coba gratis ${plan.trial_days} hari` : 'Daftarkan bisnis'} <ArrowRight size={17} aria-hidden="true" />
+                  </Link>
+                </div>
               </div>
-            </div>
 
-            <ul className="lp-included">
-              {included.map((item) => (
-                <li key={item}>
-                  <Check size={16} strokeWidth={2.5} aria-hidden="true" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+              <ul className="lp-included">
+                {included.map((item) => (
+                  <li key={item}>
+                    <Check size={16} strokeWidth={2.5} aria-hidden="true" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </Reveal>
       </div>

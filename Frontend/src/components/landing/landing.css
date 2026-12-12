@@ -1,4 +1,4 @@
-/* Landing page. White paper, thin guide rails down the page, light large
+/* Landing page. White paper, a faint square grid behind the hero, light large
    type where the first sentence is dark and the rest is muted. One blue for
    actions, amber only inside the hero ribbon, stamp inks for status.
    Corners: 8px controls, 12px cards. Full dark variant under html.dark. */
@@ -10,7 +10,7 @@
   --lp-surface-2: #f3f6fb;
   --lp-border: rgba(15, 23, 42, 0.09);
   --lp-border-strong: rgba(15, 23, 42, 0.16);
-  --lp-rail: rgba(15, 23, 42, 0.07);
+  --lp-grid: rgba(15, 23, 42, 0.05);
   --lp-text: #0f172a;
   --lp-text-2: #4a5872;
   --lp-text-3: #66738b;
@@ -40,7 +40,7 @@ html.dark .lp {
   --lp-surface-2: #171e33;
   --lp-border: rgba(255, 255, 255, 0.08);
   --lp-border-strong: rgba(255, 255, 255, 0.16);
-  --lp-rail: rgba(255, 255, 255, 0.055);
+  --lp-grid: rgba(255, 255, 255, 0.045);
   --lp-text: #eef2ff;
   --lp-text-2: #b0b9cc;
   --lp-text-3: #949eb3;
@@ -86,43 +86,6 @@ html.dark .lp {
   color: var(--lp-text-3);
 }
 
-/* ---------- Guide rails: the content edges and the centre line, drawn
-   down the whole page so every section sits on the same grid. ---------- */
-
-.lp-rails {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  display: none;
-  pointer-events: none;
-}
-
-@media (min-width: 900px) {
-  .lp-rails {
-    display: block;
-  }
-}
-
-.lp-rails::before,
-.lp-rails::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: min(1124px, calc(100% - 56px));
-  transform: translateX(-50%);
-}
-
-.lp-rails::before {
-  border-inline: 1px solid var(--lp-rail);
-}
-
-.lp-rails::after {
-  width: 1px;
-  background: repeating-linear-gradient(to bottom, var(--lp-rail) 0 6px, transparent 6px 12px);
-}
-
 .lp main,
 .lp-end {
   position: relative;
@@ -152,6 +115,32 @@ html.dark .lp {
 /* The second sentence of a heading: same size, muted ink. */
 .lp-tone {
   color: var(--lp-tone);
+}
+
+/* The changing words of the hero headline. Every word sits in one grid cell
+   so the line keeps the width of the longest and nothing around it jumps. */
+.lp-rotate {
+  position: relative;
+  display: inline-grid;
+  vertical-align: bottom;
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+  overflow: hidden;
+}
+
+.lp-rotate > * {
+  grid-area: 1 / 1;
+}
+
+.lp-rotate-ghost {
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.lp-rotate-word {
+  display: inline-block;
+  white-space: nowrap;
+  color: var(--lp-brand-text);
 }
 
 .lp-h3 {
@@ -361,14 +350,26 @@ html.dark .lp {
   }
 }
 
+/* Faint squares behind the hero, fading out toward the edges. */
+.lp-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--lp-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--lp-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 40% 35%, #000 30%, transparent 75%);
+}
+
 /* The ribbon: wide curved bands in brand blue and amber, entering from the
    top right and leaving past the right edge of the screen. */
 .lp-ribbon {
   position: absolute;
-  top: -18%;
-  right: -28%;
-  width: 118%;
-  height: 92%;
+  top: 44%;
+  right: -45%;
+  width: 100%;
+  height: 60%;
   pointer-events: none;
   opacity: 0.9;
 }
@@ -451,9 +452,25 @@ html.dark .lp-ribbon {
   justify-content: center;
 }
 
+/* The dashboard sits behind the invoice, up and to the right, and runs past
+   the edge of the screen. Phones skip it; the dashboard section shows it. */
+.lp-hero-dash {
+  display: none;
+}
+
 @media (min-width: 1024px) {
   .lp-hero-visual {
-    justify-content: flex-end;
+    justify-content: flex-start;
+    min-height: 520px;
+    padding-top: 150px;
+  }
+
+  .lp-hero-dash {
+    position: absolute;
+    top: 0;
+    left: 70px;
+    display: block;
+    width: 600px;
   }
 }
 
@@ -466,7 +483,7 @@ html.dark .lp-ribbon {
 .lp-invoice {
   position: relative;
   width: 100%;
-  max-width: 420px;
+  max-width: 380px;
   padding: 22px;
   box-shadow: var(--lp-shadow);
 }
@@ -556,6 +573,207 @@ html.dark .lp-ribbon {
   justify-content: space-between;
   min-height: 44px;
   margin-top: 14px;
+}
+
+/* ---------- Dashboard drawing (hero and the dashboard section) ---------- */
+
+.lp-dash {
+  overflow: hidden;
+  border: 1px solid var(--lp-border);
+  border-radius: 12px;
+  background: var(--lp-surface);
+  box-shadow: var(--lp-shadow);
+  font-size: 13px;
+  color: var(--lp-text-2);
+}
+
+.lp-dash-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--lp-border);
+  background: var(--lp-surface-2);
+}
+
+.lp-dash-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.lp-dash-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--lp-border-strong);
+}
+
+.lp-dash-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 768px) {
+  .lp-dash:not(.is-compact) .lp-dash-body {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+}
+
+.lp-dash-side {
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--lp-border);
+}
+
+@media (min-width: 768px) {
+  .lp-dash-side {
+    display: flex;
+  }
+}
+
+.lp-dash-side li {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.lp-dash-side li.is-active {
+  background: var(--lp-brand-soft);
+  color: var(--lp-brand-text);
+}
+
+.lp-dash-main {
+  min-width: 0;
+  padding: 18px 20px 20px;
+}
+
+.lp-dash-title {
+  margin-bottom: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--lp-text);
+}
+
+.lp-dash-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lp-dash-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.lp-dash-kpi,
+.lp-dash-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--lp-border);
+  border-radius: 8px;
+}
+
+.lp-dash-kpi strong {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--lp-text);
+}
+
+.lp-dash-chart .lp-bars {
+  height: 110px;
+  margin-top: 6px;
+}
+
+.lp-dash.is-compact .lp-dash-chart .lp-bars {
+  height: 84px;
+}
+
+.lp-dash-table .lp-row {
+  min-height: 52px;
+}
+
+.lp-dash-end {
+  display: none;
+  margin-left: auto;
+  color: var(--lp-text-2);
+}
+
+@media (min-width: 640px) {
+  .lp-dash-end {
+    display: inline;
+  }
+}
+
+/* ---------- Dashboard section: tabs above a large window ---------- */
+
+.lp-tour-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+@media (min-width: 900px) {
+  .lp-tour-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.lp-tour-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--lp-border);
+  border-radius: 8px;
+  background: var(--lp-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.lp-tour-tab strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--lp-text);
+}
+
+.lp-tour-tab span {
+  display: none;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--lp-text-3);
+}
+
+@media (min-width: 640px) {
+  .lp-tour-tab span {
+    display: block;
+  }
+}
+
+.lp-tour-tab:hover {
+  border-color: var(--lp-border-strong);
+}
+
+.lp-tour-tab.is-active {
+  border-color: var(--lp-brand-text);
+  background: var(--lp-brand-soft);
+}
+
+.lp-tour-tab.is-active strong {
+  color: var(--lp-brand-text);
+}
+
+.lp-tour-stage .lp-dash {
+  min-height: 380px;
 }
 
 /* ---------- Strip of business kinds under the hero ---------- */
@@ -659,6 +877,7 @@ html.dark .lp-ribbon {
 }
 
 .lp-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -669,7 +888,7 @@ html.dark .lp-ribbon {
 }
 
 .lp-tile-text {
-  padding: 24px 24px 20px;
+  padding: 24px 64px 20px 24px;
   font-size: 16px;
   line-height: 1.5;
   font-weight: 500;
@@ -699,6 +918,39 @@ html.dark .lp-ribbon {
 
 .lp-tile-art.is-slate {
   background: var(--lp-tint-slate);
+}
+
+/* Corner button that opens the tile. A click anywhere on the tile opens it
+   too; the button is the keyboard and screen reader path. */
+.lp-tile-open {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--lp-border-strong);
+  background: var(--lp-surface);
+  color: var(--lp-brand-text);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.lp-tile.is-openable {
+  cursor: pointer;
+  transition: border-color 160ms ease;
+}
+
+.lp-tile.is-openable:hover {
+  border-color: var(--lp-border-strong);
+}
+
+.lp-tile.is-openable:hover .lp-tile-open {
+  border-color: var(--lp-brand-text);
+  background: var(--lp-brand-soft);
 }
 
 /* A product screen sitting on the tinted floor of a tile, cut by its bottom edge. */
@@ -941,6 +1193,8 @@ html.dark .lp-ribbon {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  transform-origin: left top;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (min-width: 900px) {
@@ -958,6 +1212,8 @@ html.dark .lp-ribbon {
 
 .lp-step-num {
   display: inline-flex;
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease, border-color 220ms ease, color 220ms ease;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
@@ -969,6 +1225,20 @@ html.dark .lp-ribbon {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--lp-brand-text);
+}
+
+/* Pointing at a step grows its number and fills it with brand blue. */
+@media (hover: hover) {
+  .lp-step:hover {
+    transform: scale(1.06);
+  }
+
+  .lp-step:hover .lp-step-num {
+    transform: scale(1.25);
+    border-color: var(--lp-brand);
+    background: var(--lp-brand);
+    color: #ffffff;
+  }
 }
 
 .lp-step-line {
@@ -1001,12 +1271,43 @@ html.dark .lp-ribbon {
   border-block: 1px solid var(--lp-border);
 }
 
+/* A light runs around the pricing card: a spinning conic gradient behind a
+   1.5px gap between the shell and the card. */
+/* A faint border with one bright light running around it. */
+.lp-price-shell {
+  position: relative;
+  overflow: hidden;
+  padding: 2px;
+  border-radius: 14px;
+  background: var(--lp-border);
+}
+
+/* A square layer, wider than the card, so every edge stays covered while it
+   turns. */
+.lp-price-shell::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 250deg, #2747c9 300deg, #9b5cff 335deg, #ffb703 358deg, transparent 360deg);
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: lp-spin 5s linear infinite;
+}
+
+@keyframes lp-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
 .lp-price-card {
+  position: relative;
   display: grid;
   gap: 40px;
   padding: 32px 24px;
   border-radius: 12px;
-  border: 1px solid var(--lp-border);
   background: var(--lp-surface);
 }
 
@@ -1310,12 +1611,256 @@ html.dark .lp-ctafoot-panel {
   text-decoration-color: #dbe2ff;
 }
 
+/* ---------- Feature detail: a bento tile opened into a panel ---------- */
+
+.lp.lp-detail-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 12px;
+  background: transparent;
+  overflow: visible;
+}
+
+@media (min-width: 768px) {
+  .lp.lp-detail-root {
+    padding: 32px;
+  }
+}
+
+.lp-detail-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 14, 26, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.lp-detail {
+  position: relative;
+  width: 100%;
+  max-width: 1080px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--lp-border);
+  background: var(--lp-surface);
+  box-shadow: 0 40px 90px -30px rgba(10, 14, 26, 0.5);
+}
+
+@media (min-width: 768px) {
+  .lp-detail {
+    max-height: calc(100dvh - 64px);
+  }
+}
+
+.lp-detail-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding: 28px 22px 22px;
+}
+
+@media (min-width: 768px) {
+  .lp-detail-inner {
+    gap: 40px;
+    padding: 48px 48px 40px;
+  }
+}
+
+.lp-detail-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--lp-brand-soft);
+  color: var(--lp-brand-text);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.lp-detail-close:hover {
+  background: color-mix(in srgb, var(--lp-brand-text) 16%, transparent);
+}
+
+.lp-detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+  padding-right: 44px;
+}
+
+.lp-detail-title {
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--lp-text);
+}
+
+/* Two pictures side by side: the panel's own picture, and the tile's screen
+   shown whole and floating instead of cut by the tile's edge. */
+.lp-detail-media {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .lp-detail-media {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lp-detail-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 28px 22px;
+  border-radius: 12px;
+  background: var(--lp-tint-blue);
+}
+
+.lp-detail-pic.is-amber {
+  background: var(--lp-tint-amber);
+}
+
+.lp-detail-pic.is-slate {
+  background: var(--lp-tint-slate);
+}
+
+.lp-detail-pic.is-float {
+  justify-content: flex-start;
+}
+
+.lp-detail-pic.is-float > * {
+  transform: translateX(6%) rotate(-1.5deg);
+}
+
+.lp-detail-pic .lp-screen,
+.lp-screen.is-card {
+  max-width: 400px;
+  border: 1px solid var(--lp-border);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -24px rgba(15, 23, 42, 0.35);
+}
+
+.lp-detail-pic .lp-sep {
+  max-width: 400px;
+  margin: 0;
+}
+
+.lp-mail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--lp-text);
+}
+
+.lp-mail-head svg {
+  color: var(--lp-brand-text);
+}
+
+.lp-screen.is-card p {
+  line-height: 1.6;
+}
+
+.lp-kpis {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+}
+
+.lp-kpi {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.lp-kpi .lp-big {
+  font-size: 22px;
+}
+
+.lp-code {
+  margin: 0;
+  overflow-x: auto;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--lp-text);
+  white-space: pre;
+}
+
+.lp-detail-points {
+  display: grid;
+  gap: 20px;
+}
+
+@media (min-width: 768px) {
+  .lp-detail-points {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 40px;
+  }
+}
+
+.lp-detail-points li {
+  display: flex;
+  gap: 12px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lp-text-2);
+}
+
+.lp-detail-points strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 600;
+  color: var(--lp-text);
+}
+
+.lp-detail-points svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--lp-brand-text);
+}
+
+.lp-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--lp-border);
+}
+
 /* ---------- Reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   .lp-ribbon-band,
-  .lp-marquee-track {
+  .lp-marquee-track,
+  .lp-price-shell::before {
     animation: none;
+  }
+
+  .lp-step,
+  .lp-step-num {
+    transition: none;
   }
 
   .lp-marquee {
