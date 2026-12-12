@@ -203,6 +203,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 func registerPlatformAdminRoutes(protected *echo.Group, a *adminhttp.Handler) {
 	g := protected.Group("/admin", middlewares.RequireRoles(models.RoleSuperAdmin))
 	g.GET("/overview", a.Overview)
+	g.GET("/overview/trends", a.Trends)
 	g.GET("/businesses", a.ListBusinesses)
 	g.GET("/businesses/:id", a.GetBusiness)
 	g.GET("/businesses/:id/users", a.BusinessUsers)

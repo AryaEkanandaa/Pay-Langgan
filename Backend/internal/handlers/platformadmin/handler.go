@@ -19,6 +19,7 @@ import (
 	revenuesvc "pay-langgan/internal/services/revenue"
 	subscriptionsvc "pay-langgan/internal/services/subscription"
 	"pay-langgan/internal/utils"
+	"time"
 
 	"github.com/labstack/echo/v4"
 )
@@ -86,6 +87,23 @@ func (h *Handler) Overview(c echo.Context) error {
 		return fail(c, err, "Ringkasan platform belum dapat dimuat.")
 	}
 	return utils.Success(c, "OK", o)
+}
+
+// Trends returns the ranged platform dashboard (revenue and new businesses)
+// for the ?from/?to window at ?granularity, validated like the business one.
+func (h *Handler) Trends(c echo.Context) error {
+	granularity := c.QueryParam("granularity")
+	if granularity == "" {
+		granularity = "day"
+	}
+	if _, _, err := revenuesvc.ParseDashboardRange(c.QueryParam("from"), c.QueryParam("to"), granularity, time.UTC, time.Now()); err != nil {
+		return utils.BadRequest(c, err.Error())
+	}
+	trends, err := h.Service.Trends(c.Request().Context(), c.QueryParam("from"), c.QueryParam("to"), granularity)
+	if err != nil {
+		return fail(c, err, "Tren platform belum dapat dimuat.")
+	}
+	return utils.Success(c, "OK", trends)
 }
 
 func (h *Handler) ListBusinesses(c echo.Context) error {

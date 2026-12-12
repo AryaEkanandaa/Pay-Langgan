@@ -312,18 +312,19 @@ html.dark .summary-page .glass { background-color: #161c2b; }
   .summary-kpis { grid-template-columns: repeat(5,minmax(0,1fr)); }
   .summary-kpis > :last-child:nth-child(odd) { grid-column: auto; }
   .summary-sales-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .summary-platform-kpis { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .summary-charts { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (min-width: 1800px) {
   .summary-kpis > div { padding: clamp(20px,1.1vw,32px); }
   .summary-charts { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .summary-main-chart { grid-column: span 2; }
-  .summary-charts:not(.summary-sales-charts) > :last-child { grid-column: span 3; }
-  .summary-sales-charts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .summary-charts:not(.summary-sales-charts, .summary-platform-charts) > :last-child { grid-column: span 3; }
+  .summary-sales-charts, .summary-platform-charts { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (min-width: 2800px) {
-  .summary-charts:not(.summary-sales-charts) { grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .summary-charts:not(.summary-sales-charts) > :last-child { grid-column: span 2; }
+  .summary-charts:not(.summary-sales-charts, .summary-platform-charts) { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .summary-charts:not(.summary-sales-charts, .summary-platform-charts) > :last-child { grid-column: span 2; }
 }
 @media (prefers-reduced-motion: reduce) { .summary-page .animate-pulse { animation: none; } .stat-info-popup { transition: none; } }
 
