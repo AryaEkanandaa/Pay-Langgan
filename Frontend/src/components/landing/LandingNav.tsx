@@ -8,12 +8,11 @@ import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { ease } from './motion'
 
-/** Floating glass bar. It gains a backdrop once the page has scrolled, and a
- *  thin progress line along its bottom shows how far down the page you are. */
+/** Full-width bar: clear over the hero, a paper backdrop and hairline once the page scrolls. */
 export default function LandingNav() {
   const { auth } = useAuth()
   const { theme, toggleTheme } = useTheme()
-  const { scrollY, scrollYProgress } = useScroll()
+  const { scrollY } = useScroll()
   const [scrolled, setScrolled] = useState(false)
 
   useMotionValueEvent(scrollY, 'change', (latest) => setScrolled(latest > 24))
@@ -27,7 +26,7 @@ export default function LandingNav() {
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.7, ease }}
     >
-      <div className="lp-nav-bar">
+      <div className="lp-wrap lp-nav-bar">
         <Link to="/" className="lp-brand">
           <img src={logo} alt="" className="lp-brand-mark" />
           <span>PayLanggan</span>
@@ -66,7 +65,6 @@ export default function LandingNav() {
             </>
           )}
         </div>
-        <motion.span className="lp-nav-progress" style={{ scaleX: scrollYProgress }} aria-hidden="true" />
       </div>
     </motion.header>
   )

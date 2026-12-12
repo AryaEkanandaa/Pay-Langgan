@@ -1,71 +1,55 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
+import { CreditCard, Lock, ShieldCheck } from 'lucide-react'
 import StatusStamp from '../ui/StatusStamp'
 import { example } from './data'
-import { CountUp, ease, SpotlightCard, WordsReveal } from './motion'
-import SeparationVisual from './Security'
+import { ease, Reveal } from './motion'
 
+type Tint = 'blue' | 'amber' | 'slate'
+
+/** A bento tile: a two-tone sentence on top, a product screen on a tinted floor below. */
 function Tile({
-  className,
-  title,
-  body,
+  className = '',
+  lead,
+  rest,
+  tint = 'blue',
   index,
   children,
 }: {
-  className: string
-  title: string
-  body: string
+  className?: string
+  lead: string
+  rest: string
+  tint?: Tint
   index: number
   children: ReactNode
 }) {
   return (
     <motion.div
       className={className}
-      initial={{ opacity: 0, y: 32 }}
+      initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-60px' }}
-      transition={{ duration: 0.7, ease, delay: (index % 3) * 0.1 }}
+      transition={{ duration: 0.6, ease, delay: (index % 3) * 0.08 }}
     >
-      <SpotlightCard className="lp-card lp-tile">
-        <div>
-          <h3 className="lp-h3">{title}</h3>
-          <p className="lp-body" style={{ marginTop: 6 }}>
-            {body}
-          </p>
+      <article className="lp-tile">
+        <h3 className="lp-tile-text">
+          {lead} <span className="lp-tone">{rest}</span>
+        </h3>
+        <div className={`lp-tile-art ${tint === 'blue' ? '' : `is-${tint}`}`} aria-hidden="true">
+          {children}
         </div>
-        <div className="lp-tile-ui">{children}</div>
-      </SpotlightCard>
+      </article>
     </motion.div>
   )
 }
 
-/** List rows that slide in one after another when the tile comes into view. */
-function StaggerList({ children }: { children: ReactNode[] }) {
-  return (
-    <motion.ul
-      className="lp-list"
-      initial="hidden"
-      whileInView="shown"
-      viewport={{ once: true, margin: '-40px' }}
-      transition={{ staggerChildren: 0.14, delayChildren: 0.3 }}
-    >
-      {children.map((child, index) => (
-        <motion.li
-          key={index}
-          className="lp-list-item"
-          variants={{
-            hidden: { opacity: 0, x: -18 },
-            shown: { opacity: 1, x: 0, transition: { duration: 0.5, ease } },
-          }}
-        >
-          {child}
-        </motion.li>
-      ))}
-    </motion.ul>
-  )
-}
-
 const revenueBars = [38, 44, 49, 53, 60, 63, 70, 74, 80, 86, 93, 100]
+
+const invoices = [
+  { number: example.invoice, customer: example.customer, amount: example.totalLabel, tone: 'paid', label: 'Lunas' },
+  { number: 'INV-202612-0141', customer: 'CV Maju Bersama', amount: 'Rp 899.000', tone: 'waiting', label: 'Menunggu bayar' },
+  { number: 'INV-202612-0140', customer: 'Apotek Sehat Selalu', amount: 'Rp 349.000', tone: 'void', label: 'Gagal' },
+] as const
 
 const roles = [
   { role: 'Admin', sees: 'Semua bagian' },
@@ -75,154 +59,169 @@ const roles = [
 
 export default function Features() {
   return (
-    <section id="fitur" className="lp-features lp-snap">
+    <section id="fitur" className="lp-section">
       <div className="lp-wrap">
-        <div className="lp-section-head">
-          <span className="lp-kicker">Fitur</span>
-          <WordsReveal text="Semua yang Anda kelola, dari satu dashboard" className="lp-h2" />
-        </div>
+        <Reveal className="lp-section-head">
+          <h2 className="lp-h2">
+            Satu dashboard untuk seluruh tagihan langganan.{' '}
+            <span className="lp-tone">Dari paket dan pelanggan sampai laporan pendapatan, semuanya tersambung.</span>
+          </h2>
+        </Reveal>
 
         <div className="lp-bento">
           <Tile
             index={0}
-            className="lp-tile-cell is-span-2"
-            title="Detail langganan"
-            body="Tambah add-on, pasang kupon, jeda, atau batalkan langganan dari satu halaman."
+            className="is-wide"
+            lead="Invoice terbit otomatis."
+            rest="Bernomor, lengkap dengan add-on dan kupon, lalu terkirim ke email pelanggan setiap periode."
           >
-            <div className="lp-sub-panel">
-              <div className="lp-sub-head">
-                <div>
-                  <strong>{example.customer}</strong>
-                  <p className="lp-muted">
-                    {example.plan}, {example.planPrice} per bulan
-                  </p>
-                </div>
-                <StatusStamp tone="paid">Aktif</StatusStamp>
+            <div className="lp-screen">
+              <p className="lp-screen-title">Invoice Desember</p>
+              <div className="lp-rows">
+                {invoices.map((item) => (
+                  <div key={item.number} className="lp-row">
+                    <span className="lp-row-main">
+                      <strong>{item.customer}</strong>
+                      <span className="lp-muted lp-num">
+                        {item.number}, {item.amount}
+                      </span>
+                    </span>
+                    <StatusStamp tone={item.tone}>{item.label}</StatusStamp>
+                  </div>
+                ))}
               </div>
-              <dl className="lp-sub-rows">
-                <div>
-                  <dt>Tagihan berikutnya</dt>
-                  <dd className="lp-num">15 Jan 2027, Rp 649.000</dd>
-                </div>
-                <div>
-                  <dt>Add-on</dt>
-                  <dd>{example.addon}, 1</dd>
-                </div>
-                <div>
-                  <dt>Kupon</dt>
-                  <dd>HEMAT20, hemat Rp 100.000 bulan pertama</dd>
-                </div>
-                <div>
-                  <dt>Bayar otomatis</dt>
-                  <dd>Aktif, kartu berakhiran 4242</dd>
-                </div>
-              </dl>
-              <div className="lp-sub-actions" aria-hidden="true">
-                <span>Tambah add-on</span>
-                <span>Pasang kupon</span>
-                <span>Jeda</span>
-                <span className="is-danger">Batalkan</span>
+            </div>
+          </Tile>
+
+          <Tile index={1} tint="slate" lead="Pendapatan bulanan." rest="Laporan berulang yang bisa diunduh.">
+            <div className="lp-screen">
+              <p className="lp-muted">Pendapatan bulan ini</p>
+              <p className="lp-big lp-num">Rp 18.450.000</p>
+              <div className="lp-bars">
+                {revenueBars.map((height, index) => (
+                  <motion.span
+                    key={index}
+                    style={{ height: `${height}%` }}
+                    initial={{ scaleY: 0 }}
+                    whileInView={{ scaleY: 1 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.5, ease, delay: 0.15 + index * 0.04 }}
+                  />
+                ))}
               </div>
             </div>
           </Tile>
 
           <Tile
-            index={1}
-            className="lp-tile-cell is-span-1"
-            title="Pendapatan"
-            body="Pendapatan berulang per bulan, dengan laporan yang bisa diunduh."
+            index={2}
+            tint="amber"
+            lead="Checkout di website Anda."
+            rest="Pasang tombol bayar, pelanggan berlangganan dengan kartu kredit."
           >
-            <p className="lp-muted">Pendapatan bulan ini</p>
-            <p className="lp-big lp-num">
-              <CountUp to={18450000} prefix="Rp " duration={2} />
-            </p>
-            <div className="lp-bars" aria-hidden="true">
-              {revenueBars.map((height, index) => (
-                <motion.span
-                  key={index}
-                  style={{ height: `${height}%` }}
-                  initial={{ scaleY: 0 }}
-                  whileInView={{ scaleY: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.6, ease, delay: 0.2 + index * 0.05 }}
-                />
-              ))}
+            <div className="lp-screen">
+              <p className="lp-screen-title">{example.plan}</p>
+              <p className="lp-muted" style={{ marginBottom: 12 }}>
+                {example.planPrice} per bulan
+              </p>
+              <div className="lp-field">
+                <CreditCard size={16} />
+                <span className="lp-num">4242 4242 4242 4242</span>
+              </div>
+              <div className="lp-pay-btn">Bayar {example.planPrice}</div>
             </div>
           </Tile>
 
           <Tile
-            index={2}
-            className="lp-tile-cell is-span-1"
-            title="Tim dengan peran"
-            body="Setiap anggota tim hanya melihat bagian yang menjadi tugasnya."
+            index={3}
+            lead="Portal pelanggan."
+            rest="Pelanggan masuk lewat tautan email, melihat tagihan, dan melanjutkan pembayaran."
           >
-            <StaggerList>
-              {roles.map((item) => (
-                <Fragment key={item.role}>
-                  <span className="lp-role">{item.role}</span>
-                  <span className="lp-muted">{item.sees}</span>
-                </Fragment>
-              ))}
-            </StaggerList>
+            <div className="lp-screen">
+              <p className="lp-screen-title">Langganan Anda</p>
+              <div className="lp-rows">
+                <div className="lp-row">
+                  <span className="lp-row-main">
+                    <strong>{example.plan}</strong>
+                    <span className="lp-muted">Tagihan berikutnya 15 Jan 2027</span>
+                  </span>
+                  <StatusStamp tone="paid">Aktif</StatusStamp>
+                </div>
+                <div className="lp-row">
+                  <span className="lp-row-main">
+                    <strong className="lp-num">{example.invoice}</strong>
+                    <span className="lp-muted lp-num">{example.totalLabel}</span>
+                  </span>
+                  <StatusStamp tone="waiting">Menunggu bayar</StatusStamp>
+                </div>
+              </div>
+            </div>
           </Tile>
 
           <Tile
-            index={0}
-            className="lp-tile-cell is-span-1"
-            title="Email pelanggan"
-            body="Tagihan, pengingat, dan pembayaran gagal tercatat lengkap."
+            index={4}
+            tint="slate"
+            lead="Tim dengan peran."
+            rest="Setiap anggota hanya melihat bagian yang menjadi tugasnya."
           >
-            <StaggerList>
-              {[
-                <>
-                  <span>Invoice {example.invoice}</span>
-                  <StatusStamp tone="paid">Terkirim</StatusStamp>
-                </>,
-                <>
-                  <span>Pengingat jatuh tempo</span>
-                  <StatusStamp tone="paid">Terkirim</StatusStamp>
-                </>,
-                <>
-                  <span>Pembayaran gagal</span>
-                  <StatusStamp tone="waiting">Antre</StatusStamp>
-                </>,
-              ]}
-            </StaggerList>
+            <div className="lp-screen">
+              <div className="lp-rows">
+                {roles.map((item) => (
+                  <div key={item.role} className="lp-row">
+                    <span className="lp-role">{item.role}</span>
+                    <span className="lp-muted">{item.sees}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </Tile>
 
-          <Tile
-            index={1}
-            className="lp-tile-cell is-span-1"
-            title="Pembayaran"
-            body="Transaksi dari Xendit dan Midtrans terkumpul di satu tabel."
+          <motion.div
+            className="is-full"
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-60px' }}
+            transition={{ duration: 0.6, ease }}
           >
-            <StaggerList>
-              {[
-                <>
-                  <span>{example.customer}</span>
-                  <StatusStamp tone="paid">Lunas</StatusStamp>
-                </>,
-                <>
-                  <span>CV Maju Bersama</span>
-                  <StatusStamp tone="waiting">Menunggu</StatusStamp>
-                </>,
-                <>
-                  <span>Apotek Sehat Selalu</span>
-                  <StatusStamp tone="void">Gagal</StatusStamp>
-                </>,
-              ]}
-            </StaggerList>
-          </Tile>
-
-
-          <Tile
-            index={2}
-            className="lp-tile-cell is-span-2 is-security"
-            title="Data setiap bisnis terpisah sepenuhnya"
-            body="Pelanggan, invoice, dan pembayaran milik satu bisnis tidak pernah bisa dilihat oleh bisnis lain. Pemisahannya dijaga oleh sistem di setiap akses."
-          >
-            <SeparationVisual />
-          </Tile>
+            <article className="lp-tile is-split">
+              <h3 className="lp-tile-text">
+                Data setiap bisnis terpisah sepenuhnya.{' '}
+                <span className="lp-tone">
+                  Pelanggan, invoice, dan pembayaran milik satu bisnis tidak pernah bisa dilihat bisnis lain. Pemisahannya
+                  dijaga sistem di setiap akses.
+                </span>
+              </h3>
+              <div className="lp-tile-art is-slate" aria-hidden="true">
+                <div className="lp-sep">
+                  <div className="lp-sep-panel">
+                    <p>Bisnis Anda</p>
+                    <ul>
+                      {['Toko Sinar Jaya', 'Apotek Sehat', 'Warung Berkah'].map((row) => (
+                        <li key={row}>{row}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="lp-sep-wall">
+                    <span>
+                      <ShieldCheck size={16} />
+                    </span>
+                  </div>
+                  <div className="lp-sep-panel is-other">
+                    <p>Bisnis lain</p>
+                    <ul>
+                      {[72, 96, 64].map((width) => (
+                        <li key={width}>
+                          <span className="lp-skeleton" style={{ width }} />
+                        </li>
+                      ))}
+                    </ul>
+                    <span className="lp-sep-lock">
+                      <Lock size={15} /> Tidak bisa diakses
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </motion.div>
         </div>
       </div>
     </section>
