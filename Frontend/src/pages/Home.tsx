@@ -4,7 +4,7 @@ import Hero from '../components/landing/Hero'
 import HowItWorks from '../components/landing/HowItWorks'
 import Features from '../components/landing/Features'
 import Pricing from '../components/landing/Pricing'
-import { FinalCta, LandingFooter } from '../components/landing/FinalCta'
+import CtaFooter from '../components/landing/CtaFooter'
 import useSectionSnap from '../components/landing/useSectionSnap'
 import '../components/landing/landing.css'
 
@@ -22,11 +22,10 @@ export default function Home() {
           <HowItWorks />
           <Features />
           <Pricing />
-          <div className="lp-end lp-snap">
-            <FinalCta />
-            <LandingFooter />
-          </div>
         </main>
+        <div className="lp-end lp-snap">
+          <CtaFooter />
+        </div>
       </div>
     </MotionConfig>
   )

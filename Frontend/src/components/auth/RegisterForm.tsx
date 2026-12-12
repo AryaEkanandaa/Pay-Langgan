@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Input from '../ui/Input'
 import SubmitButton from '../ui/SubmitButton'
 import GoogleButton from '../ui/GoogleButton'
@@ -9,11 +9,16 @@ import AuthDivider from './AuthDivider'
 
 export default function RegisterForm() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { login: setAuth } = useAuth()
 
   const [businessName, setBusinessName] = useState('')
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  // The landing footer passes the typed email in router state, never in the URL.
+  const [email, setEmail] = useState(() => {
+    const prefill = (location.state as { email?: unknown } | null)?.email
+    return typeof prefill === 'string' ? prefill : ''
+  })
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
