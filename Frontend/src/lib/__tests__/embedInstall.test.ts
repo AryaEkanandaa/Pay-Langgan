@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { installProgress, installSummary, normalizeWebsite } from '../embedInstall'
+import { installProgress, installSummary, normalizeWebsite, readingStepIndex } from '../embedInstall'
 
 const now = new Date('2026-12-03T10:00:00Z')
 
@@ -57,5 +57,24 @@ describe('installProgress', () => {
     const noButtons = installProgress({ ...site, install_status: 'installed', last_seen_at: '2026-12-03T09:57:00Z', checkout_buttons: 0 }, now)
     expect(noButtons[1]).toMatchObject({ done: false, status: 'Belum ada tombol terlihat' })
     expect(noButtons[2].done).toBe(true)
+  })
+})
+
+describe('readingStepIndex', () => {
+  it('is the first card before any card reaches the line', () => {
+    expect(readingStepIndex([300, 900, 1500], 200, false)).toBe(0)
+  })
+
+  it('is the last card whose top passed the line', () => {
+    expect(readingStepIndex([-600, 150, 800], 200, false)).toBe(1)
+    expect(readingStepIndex([-1200, -400, 200], 200, false)).toBe(2)
+  })
+
+  it('is the last card at the bottom of the page', () => {
+    expect(readingStepIndex([-900, -100, 450], 200, true)).toBe(2)
+  })
+
+  it('is -1 without cards', () => {
+    expect(readingStepIndex([], 200, false)).toBe(-1)
   })
 })

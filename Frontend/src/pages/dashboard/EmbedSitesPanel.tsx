@@ -369,7 +369,7 @@ export default function EmbedSitesPanel() {
         </StepCard>
       </div>
 
-      <aside className="min-w-0 space-y-6 min-[1100px]:sticky min-[1100px]:top-6" aria-label="Preview dan bantuan">
+      <aside className="min-w-0 space-y-6 min-[1100px]:sticky min-[1100px]:top-[132px]" aria-label="Preview dan bantuan">
         {activeSite && <GlassPanel className="!p-4 sm:!p-6">
           <h2 className="text-[16px] font-semibold text-ink">Preview {mode === 'button' ? 'tombol' : 'tabel harga'}</h2>
           <div className="mt-4">

@@ -58,3 +58,17 @@ export function normalizeWebsite(value: string): string | null {
     return null
   }
 }
+
+/**
+ * Which step card the reader is on: the last card whose top has passed
+ * `line` (the bottom of the sticky progress bar plus a little room). Before
+ * any card passes it, that is the first card. At the bottom of the page the
+ * last card is current, since a short last card may never reach the line.
+ */
+export function readingStepIndex(cardTops: number[], line: number, atBottom: boolean): number {
+  if (cardTops.length === 0) return -1
+  if (atBottom) return cardTops.length - 1
+  let index = 0
+  cardTops.forEach((top, i) => { if (top <= line) index = i })
+  return index
+}

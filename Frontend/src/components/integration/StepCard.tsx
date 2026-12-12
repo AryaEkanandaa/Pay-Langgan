@@ -16,7 +16,7 @@ interface StepCardProps {
 /** One numbered install step. The progress bar links to it by id. */
 export default function StepCard({ id, number, title, tip, locked = false, children }: StepCardProps) {
   const headingId = `${id}-judul`
-  return <GlassPanel id={id} role="region" aria-labelledby={headingId} tabIndex={-1} className="scroll-mt-6 !p-4 outline-none sm:!p-6">
+  return <GlassPanel id={id} role="region" aria-labelledby={headingId} tabIndex={-1} className="scroll-mt-6 sm:scroll-mt-[196px] md:scroll-mt-[132px] !p-4 outline-none sm:!p-6">
     <div className="flex items-center gap-3">
       <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-full text-[14px] font-bold ${locked ? 'doc-line border text-body' : 'bg-brand/10 text-brand dark:bg-blue-400/15 dark:text-blue-300'}`}>{number}</span>
       <h2 id={headingId} className={`text-[16px] font-semibold ${locked ? 'text-body' : 'text-ink'}`}>{title}</h2>
