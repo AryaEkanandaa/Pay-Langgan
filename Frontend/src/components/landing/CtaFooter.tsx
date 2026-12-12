@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Mail } from 'lucide-react'
 import logo from '../../assets/logo_paylanggan.png'
 import { navLinks } from '../../data/navigation'
-import { Reveal, WordsReveal } from './motion'
+import { Reveal } from './motion'
 
 /**
  * Closing call to action and site footer in one dark panel. The email typed
@@ -55,7 +55,9 @@ export default function CtaFooter() {
 
           <div className="lp-ctafoot-main">
             <div className="lp-ctafoot-copy">
-              <WordsReveal text="Mulai tagih pelanggan Anda bulan ini." className="lp-h2" />
+              <Reveal>
+                <h2 className="lp-h2">Mulai tagih pelanggan Anda bulan ini.</h2>
+              </Reveal>
               <Reveal delay={0.2}>
                 <p className="lp-ctafoot-lead">
                   Daftarkan bisnis, hubungkan Xendit atau Midtrans, dan invoice pertama siap terbit hari ini juga.
