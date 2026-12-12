@@ -4,7 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowRight, CreditCard, FileText, Mail } from 'lucide-react'
 import StatusStamp from '../ui/StatusStamp'
 import { example } from './data'
-import { ease } from './motion'
+import { ease, RotatingWord } from './motion'
+import DashboardWindow from './DashboardWindow'
 
 /** Invoice life in the hero: issued, then emailed, then paid, on a loop. */
 type Phase = 0 | 1 | 2
@@ -69,6 +70,14 @@ function HeroInvoice() {
 
   return (
     <div className="lp-hero-visual" aria-hidden="true">
+      <motion.div
+        className="lp-hero-dash"
+        initial={{ opacity: 0, x: 40 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.9, ease, delay: 0.2 }}
+      >
+        <DashboardWindow view="ringkasan" compact />
+      </motion.div>
       <motion.div
         initial={{ opacity: 0, y: 32 }}
         animate={{ opacity: 1, y: 0 }}
@@ -153,14 +162,19 @@ function rise(delay: number) {
 export default function Hero() {
   return (
     <section className="lp-hero">
+      <div className="lp-grid" aria-hidden="true" />
       <Ribbon />
 
       <div className="lp-wrap lp-hero-grid">
         <div className="lp-hero-copy">
-          <motion.h1 className="lp-h1" {...rise(0.05)}>
-            Tagihan langganan yang terbit sendiri.{' '}
-            <span className="lp-tone">
-              Invoice, email, dan pembayaran berjalan setiap periode.
+          <motion.h1
+            className="lp-h1"
+            aria-label="Tagihan langganan yang terbit, terkirim, dan lunas sendiri."
+            {...rise(0.05)}
+          >
+            <span aria-hidden="true">
+              Tagihan langganan yang{' '}
+              <RotatingWord words={['terbit sendiri.', 'terkirim sendiri.', 'lunas sendiri.']} />
             </span>
           </motion.h1>
 

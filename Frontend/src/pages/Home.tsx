@@ -2,6 +2,7 @@ import { MotionConfig } from 'motion/react'
 import LandingNav from '../components/landing/LandingNav'
 import Hero from '../components/landing/Hero'
 import BusinessStrip from '../components/landing/BusinessStrip'
+import DashboardTour from '../components/landing/DashboardTour'
 import HowItWorks from '../components/landing/HowItWorks'
 import Features from '../components/landing/Features'
 import Pricing from '../components/landing/Pricing'
@@ -14,11 +15,11 @@ export default function Home() {
     // and shows every section in its final state.
     <MotionConfig reducedMotion="user">
       <div className="lp">
-        <div className="lp-rails" aria-hidden="true" />
         <LandingNav />
         <main>
           <Hero />
           <BusinessStrip />
+          <DashboardTour />
           <HowItWorks />
           <Features />
           <Pricing />
