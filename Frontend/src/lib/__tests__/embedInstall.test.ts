@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { installSummary, normalizeWebsite } from '../embedInstall'
+import { installProgress, installSummary, normalizeWebsite } from '../embedInstall'
 
 const now = new Date('2026-12-03T10:00:00Z')
 
@@ -31,5 +31,31 @@ describe('normalizeWebsite', () => {
     expect(normalizeWebsite('https://toko.example/harga')).toBeNull()
     expect(normalizeWebsite('http://toko.example')).toBeNull()
     expect(normalizeWebsite('https://toko.example?x=1')).toBeNull()
+  })
+})
+
+describe('installProgress', () => {
+  const site = { revoked_at: null, install_status: 'not_seen' as const, last_seen_at: null, checkout_buttons: null }
+
+  it('has nothing done before an integration ID exists', () => {
+    const steps = installProgress(null, now)
+    expect(steps.map((step) => step.id)).toEqual(['skrip', 'tombol', 'periksa'])
+    expect(steps.every((step) => !step.done)).toBe(true)
+    expect(steps.map((step) => step.status)).toEqual(['Belum ada ID integrasi', 'Belum ada tombol terlihat', 'Belum terdeteksi'])
+  })
+
+  it('marks the script step done for an active ID only', () => {
+    expect(installProgress(site, now)[0]).toMatchObject({ done: true, status: 'Skrip siap disalin' })
+    expect(installProgress({ ...site, revoked_at: '2026-12-01T00:00:00Z' }, now)[0].done).toBe(false)
+  })
+
+  it('reads buttons and detection from the latest ping', () => {
+    const seen = installProgress({ ...site, install_status: 'installed', last_seen_at: '2026-12-03T09:57:00Z', checkout_buttons: 2 }, now)
+    expect(seen[1]).toMatchObject({ done: true, status: '2 tombol terlihat di website' })
+    expect(seen[2].done).toBe(true)
+    expect(seen[2].status).toMatch(/^Terdeteksi 3 menit.*lalu$/)
+    const noButtons = installProgress({ ...site, install_status: 'installed', last_seen_at: '2026-12-03T09:57:00Z', checkout_buttons: 0 }, now)
+    expect(noButtons[1]).toMatchObject({ done: false, status: 'Belum ada tombol terlihat' })
+    expect(noButtons[2].done).toBe(true)
   })
 })
