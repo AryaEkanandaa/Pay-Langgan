@@ -383,7 +383,7 @@ func (s *scopeRouter) resolve(r *http.Request) (http.Handler, string, error) {
 			return nil, id, err
 		}
 		// Mail provider events (bounces, complaints) are platform-wide.
-		if parts[3] == "email" && parts[4] == "ses" {
+		if parts[3] == "email" && (parts[4] == "ses" || parts[4] == "brevo") {
 			return s.worker, "", nil
 		}
 		if parts[3] == "xendit" && parts[4] == "platform-payment-sessions" {

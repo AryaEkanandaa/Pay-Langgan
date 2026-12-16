@@ -127,6 +127,7 @@ func RegisterRoutes(e *echo.Echo, h *AllHandlers, jwtSecret string) {
 	api.POST("/webhooks/xendit/platform-payment-sessions", h.PlatformBilling.Webhook)
 	if h.EmailEvents != nil {
 		api.POST("/webhooks/email/ses", h.EmailEvents.SES)
+		api.POST("/webhooks/email/brevo", h.EmailEvents.Brevo)
 	}
 
 	protected := api.Group("")

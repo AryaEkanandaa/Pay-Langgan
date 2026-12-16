@@ -23,7 +23,9 @@ type Config struct {
 	MailFromName      string
 	// SESTopicARN is the SNS topic that delivers SES bounce and complaint
 	// notifications; webhooks from any other topic are rejected.
-	SESTopicARN       string
+	SESTopicARN string
+	// BrevoWebhookToken is the bearer token Brevo sends with its webhooks.
+	BrevoWebhookToken string
 	EmailDeliveryMode string
 	EmailPreviewDir   string
 	EmailRendererURL  string
@@ -117,6 +119,7 @@ func Load() *Config {
 		S3Insecure:        getBool("S3_INSECURE", false),
 		MailFromName:      getEnv("MAIL_FROM_NAME", "PayLanggan"),
 		SESTopicARN:       getEnv("SES_SNS_TOPIC_ARN", ""),
+		BrevoWebhookToken: getEnv("BREVO_WEBHOOK_TOKEN", ""),
 		EmailDeliveryMode: getEnv("EMAIL_DELIVERY_MODE", "disabled"),
 		EmailPreviewDir:   getEnv("EMAIL_PREVIEW_DIR", "../.tmp/email-preview"),
 		EmailRendererURL:  getEnv("EMAIL_RENDERER_URL", ""),

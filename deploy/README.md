@@ -123,6 +123,10 @@ Isi nilai bertanda `[isi]`:
   SMTP (`…@smtp-brevo.com`) dan `SMTP_PASSWORD` = SMTP key, keduanya dari
   *SMTP & API* di dashboard Brevo. `MAIL_FROM` harus pengirim yang sudah
   diverifikasi di Brevo. `SES_SNS_TOPIC_ARN` dibiarkan kosong.
+  Agar alamat yang memantul otomatis diblokir, isi `BREVO_WEBHOOK_TOKEN` dengan
+  teks acak yang panjang, lalu buat webhook transactional di Brevo ke
+  `https://app.domainmu.com/api/v1/webhooks/email/brevo` (hard bounce, invalid
+  email, spam) dengan token yang sama sebagai bearer token.
 - **S3/R2:** `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`,
   dan `PUBLIC_ASSET_URL`.
 
