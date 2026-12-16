@@ -28,22 +28,39 @@ type HistoryItem struct {
 	PaidAt          *time.Time `db:"paid_at" json:"paid_at"`
 }
 
-const historyRows = `WITH attempts AS (
+// historyRows starts from the invoices of the business and looks up their
+// attempts. Filters are added only when they are used: an optional filter such
+// as ($2=” OR i.id=$2) hides how many rows match, and the cached generic plan
+// then repeated the whole attempts subquery for every invoice. MATERIALIZED
+// keeps the invoice list evaluated once.
+func historyRows(invoiceID, subscriptionID, status string, args *[]any) string {
+	filter := func(clause, value string) string {
+		if value == "" {
+			return ""
+		}
+		*args = append(*args, value)
+		return fmt.Sprintf(clause, len(*args))
+	}
+	return `WITH tenant_invoices AS MATERIALIZED (
+ SELECT i.id,i.invoice_number,i.subscription_id,i.amount,c.id AS customer_id,c.name AS customer_name
+ FROM invoices i JOIN subscriptions s ON s.id=i.subscription_id JOIN customers c ON c.id=s.customer_id
+ WHERE c.business_id=$1` + filter(` AND i.id=$%d`, invoiceID) + filter(` AND s.id=$%d`, subscriptionID) + `
+), attempts AS (
  SELECT 'checkout:'||cs.id::text AS id,cs.invoice_id,cs.payment_id,cs.id AS checkout_id,NULL::uuid AS autopay_charge_id,cs.provider,
  COALESCE(p.amount,i.amount) AS amount,COALESCE(p.status,cs.status) AS status,cs.status AS session_status,
- cs.last_error AS failure_code,cs.review_required,cs.created_at,p.paid_at
- FROM checkout_sessions cs JOIN invoices i ON i.id=cs.invoice_id LEFT JOIN payments p ON p.id=cs.payment_id
+ cs.last_error AS failure_code,cs.review_required,cs.created_at,p.paid_at,
+ i.invoice_number,i.subscription_id,i.customer_id,i.customer_name
+ FROM tenant_invoices i JOIN checkout_sessions cs ON cs.invoice_id=i.id LEFT JOIN payments p ON p.id=cs.payment_id
  UNION ALL
  SELECT 'payment:'||p.id::text,p.invoice_id,p.id,NULL,ac.id,p.provider,p.amount,p.status,ac.status,
- ac.failure_code,COALESCE(ac.status='review_required',FALSE),p.created_at,p.paid_at
- FROM payments p LEFT JOIN autopay_charges ac ON ac.payment_id=p.id
+ ac.failure_code,COALESCE(ac.status='review_required',FALSE),p.created_at,p.paid_at,
+ i.invoice_number,i.subscription_id,i.customer_id,i.customer_name
+ FROM tenant_invoices i JOIN payments p ON p.invoice_id=i.id LEFT JOIN autopay_charges ac ON ac.payment_id=p.id
  WHERE NOT EXISTS(SELECT 1 FROM checkout_sessions cs WHERE cs.payment_id=p.id)
 ), history AS (
- SELECT a.*,i.invoice_number,i.subscription_id,c.id AS customer_id,c.name AS customer_name FROM attempts a
- JOIN invoices i ON i.id=a.invoice_id JOIN subscriptions s ON s.id=i.subscription_id
- JOIN customers c ON c.id=s.customer_id WHERE c.business_id=$1
- AND (NULLIF($2, '') IS NULL OR i.id=NULLIF($2, '')::uuid) AND (NULLIF($3, '') IS NULL OR s.id=NULLIF($3, '')::uuid) AND ($4::text='' OR a.status=$4)
+ SELECT * FROM attempts` + filter(` WHERE status=$%d`, status) + `
 ) `
+}
 
 func (s *CheckoutService) PaymentHistory(ctx context.Context, businessID string, invoiceID, subscriptionID string, page, limit int, status string) ([]HistoryItem, int, error) {
 	if businessID == "" || (invoiceID != "" && !utils.IsID(invoiceID)) || (subscriptionID != "" && !utils.IsID(subscriptionID)) || page < 1 || limit < 1 || limit > 100 {
@@ -54,13 +71,14 @@ func (s *CheckoutService) PaymentHistory(ctx context.Context, businessID string,
 	default:
 		return nil, 0, utils.ErrBadRequest
 	}
-	args := []any{businessID, invoiceID, subscriptionID, status}
+	args := []any{businessID}
+	rows := historyRows(invoiceID, subscriptionID, status, &args)
 	var total int
-	if err := s.db.GetContext(ctx, &total, historyRows+`SELECT count(*) FROM history`, args...); err != nil {
+	if err := s.db.GetContext(ctx, &total, rows+`SELECT count(*) FROM history`, args...); err != nil {
 		return nil, 0, err
 	}
 	items := []HistoryItem{}
-	if err := s.db.SelectContext(ctx, &items, historyRows+`SELECT * FROM history ORDER BY created_at DESC,id DESC LIMIT $5 OFFSET $6`, append(args, limit, (int64(page)-1)*int64(limit))...); err != nil {
+	if err := s.db.SelectContext(ctx, &items, rows+fmt.Sprintf(`SELECT * FROM history ORDER BY created_at DESC,id DESC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2), append(args, limit, (int64(page)-1)*int64(limit))...); err != nil {
 		return nil, 0, err
 	}
 	return items, total, nil
