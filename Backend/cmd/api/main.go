@@ -226,7 +226,7 @@ func buildApp(cfg *config.Config, db, billingDB *database.DB, shared *sharedDeps
 		Subscription:        subscriptionHandler,
 		Invoice:             invoiceHandler,
 		InvoiceEmail:        &billinghttp.EmailHandler{Invoice: invoiceService, Checkout: checkoutService, Config: cfg},
-		EmailEvents:         &emaileventshttp.Handler{Service: suppression.NewService(db, cfg.SESTopicARN)},
+		EmailEvents:         &emaileventshttp.Handler{Service: suppression.NewService(db, cfg.SESTopicARN, cfg.BrevoWebhookToken)},
 		Branding:            &brandinghttp.Handler{Service: brandingsvc.NewService(db, assetStore)},
 		Portal:              &portalhttp.Handler{Service: portalsvc.NewService(db, cfg), Invoice: invoiceService, Checkout: checkoutService},
 		Checkout:            checkoutHandler,

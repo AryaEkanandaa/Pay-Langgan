@@ -205,3 +205,14 @@ func TestTenantPoolsFullAnswer(t *testing.T) {
 		t.Fatalf("answer: %d %v %s", recorder.Code, recorder.Header(), recorder.Body.String())
 	}
 }
+
+func TestMailProviderWebhooksUseWorkerPool(t *testing.T) {
+	worker := http.NewServeMux()
+	s := &scopeRouter{worker: worker}
+	for _, provider := range []string{"ses", "brevo"} {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/email/"+provider, nil)
+		if handler, businessID, err := s.resolve(r); err != nil || businessID != "" || handler != http.Handler(worker) {
+			t.Errorf("%s: business %q, error %v", provider, businessID, err)
+		}
+	}
+}

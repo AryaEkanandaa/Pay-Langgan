@@ -1,6 +1,6 @@
 // Package suppression records addresses that must not receive email:
-// permanent bounces and complaints reported by Amazon SES through SNS, and
-// manual blocks. Every email worker checks the list before sending.
+// permanent bounces and complaints reported by Amazon SES (through SNS) or
+// Brevo, and manual blocks. Every email worker checks the list before sending.
 package suppression
 
 import (
@@ -27,22 +27,24 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-// Errors returned by HandleSNS.
+// Errors returned by HandleSNS and HandleBrevo.
 var (
-	ErrNotConfigured = errors.New("SES notifications are not configured")
-	ErrInvalid       = errors.New("invalid SNS message")
+	ErrNotConfigured = errors.New("mail provider notifications are not configured")
+	ErrInvalid       = errors.New("invalid mail provider notification")
 )
 
 // snsHost accepts only Amazon SNS endpoints for certificates and
 // subscription confirmations.
 var snsHost = regexp.MustCompile(`^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$`)
 
-// Service handles SES notifications. TopicARN is the only SNS topic accepted
-// (SES_SNS_TOPIC_ARN).
+// Service handles mail provider notifications. TopicARN is the only SNS topic
+// accepted (SES_SNS_TOPIC_ARN). BrevoToken is the bearer token Brevo must send
+// (BREVO_WEBHOOK_TOKEN). An empty value turns that provider off.
 type Service struct {
-	DB       sqlx.ExtContext
-	TopicARN string
-	Client   *http.Client
+	DB         sqlx.ExtContext
+	TopicARN   string
+	BrevoToken string
+	Client     *http.Client
 	// AllowHost overrides the SNS host check (tests only).
 	AllowHost func(host string) bool
 
@@ -51,8 +53,8 @@ type Service struct {
 }
 
 // NewService returns a service with a short-timeout HTTP client.
-func NewService(db sqlx.ExtContext, topicARN string) *Service {
-	return &Service{DB: db, TopicARN: topicARN, Client: &http.Client{Timeout: 5 * time.Second}}
+func NewService(db sqlx.ExtContext, topicARN, brevoToken string) *Service {
+	return &Service{DB: db, TopicARN: topicARN, BrevoToken: strings.TrimSpace(brevoToken), Client: &http.Client{Timeout: 5 * time.Second}}
 }
 
 type snsMessage struct {
@@ -294,16 +296,21 @@ func Addresses(message string) ([]string, string, error) {
 	}
 	var result []string
 	for _, value := range raw {
-		address, err := mail.ParseAddress(value)
-		if err != nil {
-			continue
-		}
-		email := strings.ToLower(strings.TrimSpace(address.Address))
-		if email != "" && len(email) <= 320 {
+		if email, ok := normalizeAddress(value); ok {
 			result = append(result, email)
 		}
 	}
 	return result, reason, nil
+}
+
+// normalizeAddress returns the address the way email_suppressions stores it.
+func normalizeAddress(value string) (string, bool) {
+	address, err := mail.ParseAddress(value)
+	if err != nil {
+		return "", false
+	}
+	email := strings.ToLower(strings.TrimSpace(address.Address))
+	return email, email != "" && len(email) <= 320
 }
 
 func (s *Service) record(ctx context.Context, message string) (int, error) {
@@ -311,10 +318,14 @@ func (s *Service) record(ctx context.Context, message string) (int, error) {
 	if err != nil || len(addresses) == 0 {
 		return 0, err
 	}
+	return s.suppress(ctx, addresses, reason, "ses")
+}
+
+func (s *Service) suppress(ctx context.Context, addresses []string, reason, source string) (int, error) {
 	for _, email := range addresses {
 		// A complaint is stronger than a bounce and is never downgraded.
-		if _, err = s.DB.ExecContext(ctx, `INSERT INTO email_suppressions(email,reason,source) VALUES($1,$2,'ses')
- ON CONFLICT(email) DO UPDATE SET reason=CASE WHEN email_suppressions.reason='complaint' THEN 'complaint' ELSE EXCLUDED.reason END`, email, reason); err != nil {
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO email_suppressions(email,reason,source) VALUES($1,$2,$3)
+ ON CONFLICT(email) DO UPDATE SET reason=CASE WHEN email_suppressions.reason='complaint' THEN 'complaint' ELSE EXCLUDED.reason END`, email, reason, source); err != nil {
 			return 0, err
 		}
 	}
