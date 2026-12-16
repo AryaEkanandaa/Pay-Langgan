@@ -2,7 +2,9 @@ package payment_test
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,5 +143,91 @@ func TestTenantRLSIsolatesReadsAndWrites(t *testing.T) {
 	}
 	if _, err := scoped.Exec(`INSERT INTO email_suppressions(email,reason,source) VALUES('new@example.com','manual','tenant')`); err == nil {
 		t.Fatal("tenant inserted a suppression")
+	}
+}
+
+// Policies below customers check only their direct parent and rely on the
+// parent's policy (migration 83). This follows the whole chain for a second
+// business: its rows stay hidden, and a tenant cannot link its own rows to
+// them.
+func TestTenantRLSFollowsOwnershipChain(t *testing.T) {
+	db := paymentTestDB(t)
+	const own, other = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+	if _, err := db.Exec(`INSERT INTO businesses(id,name) VALUES ('262acc66-6817-5440-bee6-6a5fbe4a2aba','Other Business');
+ INSERT INTO services(id,business_id,name) VALUES ('` + other + `','262acc66-6817-5440-bee6-6a5fbe4a2aba','Other');
+ INSERT INTO products(id,service_id,name) VALUES ('` + other + `','` + other + `','Other');
+ INSERT INTO plans(id,product_id,name,price,billing_cycle) VALUES ('` + other + `','` + other + `','Other',90000,'monthly');
+ INSERT INTO customers(id,business_id,name,email) VALUES ('` + other + `','262acc66-6817-5440-bee6-6a5fbe4a2aba','Other','other@example.com');
+ INSERT INTO subscriptions(id,customer_id,plan_id,status,start_date) VALUES ('` + other + `','` + other + `','` + other + `','active',NOW());
+ INSERT INTO invoices(id,subscription_id,invoice_number,amount,status) VALUES ('` + other + `','` + other + `','INV-OTHER',90000,'pending');
+ INSERT INTO invoice_items(invoice_id,item_type,description,unit_price,subtotal) VALUES ('` + other + `','plan','Other',90000,90000),('` + own + `','plan','Own',150000,150000);
+ INSERT INTO payments(id,invoice_id,provider,provider_transaction_id,amount,status) VALUES ('` + other + `','` + other + `','xendit','other',90000,'pending'),('` + own + `','` + own + `','xendit','own',150000,'pending');
+ INSERT INTO checkout_sessions(id,business_id,invoice_id,payment_id,public_token_hash,reference_id,provider,status,expires_at) VALUES
+ ('` + other + `','262acc66-6817-5440-bee6-6a5fbe4a2aba','` + other + `','` + other + `',repeat('a',64),'other','xendit','active',NOW()+interval '1 day'),
+ ('` + own + `','b4e3c702-c7fa-595f-a950-3a764254372b','` + own + `','` + own + `',repeat('b',64),'own','xendit','active',NOW()+interval '1 day')`); err != nil {
+		t.Fatal(err)
+	}
+	var schema string
+	if err := db.Get(&schema, `SELECT current_schema()`); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Load()
+	open := func(role, scope string) *sqlx.DB {
+		scoped, err := sqlx.Connect("postgres", fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s search_path=%s options='-c role=%s -c app.business_id=%s'",
+			cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPassword, cfg.DBName, cfg.DBSSLMode, schema, role, scope))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { scoped.Close() })
+		return scoped
+	}
+	tables := []string{"plans", "subscriptions", "invoices", "invoice_items", "payments", "checkout_sessions"}
+	tenant := open("paylanggan_tenant", "b4e3c702-c7fa-595f-a950-3a764254372b")
+	unscoped := open("paylanggan_tenant", "")
+	for _, table := range tables {
+		var mine, none, total int
+		if err := tenant.Get(&mine, `SELECT count(*) FROM `+table); err != nil || mine != 1 {
+			t.Fatalf("tenant saw %d rows in %s: %v", mine, table, err)
+		}
+		if err := unscoped.Get(&none, `SELECT count(*) FROM `+table); err != nil || none != 0 {
+			t.Fatalf("a connection without a business saw %d rows in %s: %v", none, table, err)
+		}
+		if err := db.Get(&total, `SELECT count(*) FROM `+table); err != nil || total != 2 {
+			t.Fatalf("fixture has %d rows in %s: %v", total, table, err)
+		}
+	}
+	for name, query := range map[string]string{
+		"subscription on another business's plan":      `UPDATE subscriptions SET plan_id='` + other + `' WHERE id='` + own + `'`,
+		"subscription for another business's customer": `INSERT INTO subscriptions(customer_id,plan_id,status,start_date) VALUES ('` + other + `','` + own + `','active',NOW())`,
+		"plan on another business's product":           `INSERT INTO plans(product_id,name,price,billing_cycle) VALUES ('` + other + `','X',1,'monthly')`,
+		"invoice on another business's subscription":   `INSERT INTO invoices(subscription_id,invoice_number,amount,status) VALUES ('` + other + `','INV-X',1,'pending')`,
+		"item on another business's invoice":           `INSERT INTO invoice_items(invoice_id,item_type,description,unit_price,subtotal) VALUES ('` + other + `','plan','X',1,1)`,
+		"payment on another business's invoice":        `INSERT INTO payments(invoice_id,provider,provider_transaction_id,amount,status) VALUES ('` + other + `','xendit','x',1,'pending')`,
+		"checkout with another business's payment":     `UPDATE checkout_sessions SET payment_id='` + other + `' WHERE id='` + own + `'`,
+	} {
+		_, err := tenant.Exec(query)
+		var pqErr *pq.Error
+		if !errors.As(err, &pqErr) || pqErr.Code != "42501" {
+			t.Errorf("%s: want a row-level security error, got %v", name, err)
+		}
+	}
+	for _, table := range tables {
+		for _, query := range []string{`UPDATE ` + table + ` SET id=id WHERE id<>$1`, `DELETE FROM ` + table + ` WHERE id<>$1`} {
+			if table == "invoice_items" {
+				query = strings.Replace(query, "id<>$1", "invoice_id<>$1", 1)
+			}
+			result, err := tenant.Exec(query, own)
+			if err != nil {
+				// No DELETE grant on some tables is fine as well.
+				var pqErr *pq.Error
+				if errors.As(err, &pqErr) && pqErr.Code == "42501" {
+					continue
+				}
+				t.Fatal(query, err)
+			}
+			if n, _ := result.RowsAffected(); n != 0 {
+				t.Errorf("%s changed %d rows of another business", query, n)
+			}
+		}
 	}
 }
